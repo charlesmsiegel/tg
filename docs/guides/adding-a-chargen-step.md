@@ -203,6 +203,9 @@ Write the remap as a `tg_schema` migration (procedure and rules in
 only characters still in creation, and map old positions to new ones in one `update()` per
 distinct shift (a mapping with several shifts can use `Case`/`When` in a single update):
 
+Replace `CURRENT_LEAF` with the filename stem of the current leaf from
+`python manage.py showmigrations tg_schema --plan`.
+
 ```python
 """Thrall chargen gained a Pact step at position 5: move unfinished thralls past it."""
 
@@ -222,13 +225,15 @@ def move_thrall_positions(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("tg_schema", "0008_unique_scene_read_status")]
+    dependencies = [("tg_schema", "CURRENT_LEAF")]
     operations = [migrations.RunPython(move_thrall_positions, migrations.RunPython.noop)]
 ```
 
 A positional shift cannot be made repeatable by filtering, because a moved row looks like any
 other row at its new position. It relies on Django recording the migration as applied, so keep
-it in a migration of its own and test that one run moves each position exactly once.
+it in a migration of its own and test that one run moves each position exactly once. Use
+the [maintenance pre-check](../operations/maintenance.md#releasing-a-schema-change) and
+apply it through `migrate`.
 
 ## Interactive (htmx) workflows
 

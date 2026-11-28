@@ -10,14 +10,17 @@ The step-by-step recipe is in [Changing the schema](../guides/changing-the-schem
 
 | Database | Tables come from |
 |----------|------------------|
-| Test database | The current models. `tg.test_runner.LocalMigrationTestRunner` disables migrations for local apps that have none, Django creates their tables directly, then the `tg_schema` migrations run and find nothing to do. |
+| Test database | The current models. `tg.test_runner.LocalMigrationTestRunner` disables migrations for local apps that have none, Django creates their tables directly, then the `tg_schema` migrations run. |
 | Fresh installation | [`setup_db.sh`](../../setup_db.sh) runs `reset_db --yes`, `makemigrations` and `migrate`, so each local app gets an initial migration generated from the current models on that machine. |
 | Existing installation | [`update.sh`](../../update.sh) runs `git pull`, `makemigrations`, `migrate` and `collectstatic`. Locally generated migrations and the committed `tg_schema` migrations together bring the database up to date. |
 
 ## Local apps have no committed migrations
 
-The model-owning apps (`accounts`, `characters`, `core`, `game`, `items`, `locations`) commit
-only `migrations/__init__.py`. [`.gitignore`](../../.gitignore) contains:
+Installed Django apps from this checkout keep no committed local migration files
+beyond `migrations/__init__.py`. The separate `tg_schema` app owns the committed
+chain. The import guard derives the app list from Django's installed-app registry in
+[`tg_schema/tests/test_schema_helpers.py`](../../tg_schema/tests/test_schema_helpers.py).
+[`.gitignore`](../../.gitignore) contains:
 
 ```text
 */migrations/*
@@ -50,8 +53,9 @@ Consequences:
   `setup_db.sh` or `makemigrations`), the runner leaves that app alone and the test database is
   built by running those files. Stale generated files can then make tests fail in ways a clean
   checkout does not.
-- `tg_schema` has committed migrations, so they run during test database setup, after the local
-  tables exist. Because every one of them is guarded, they make no changes there.
+- `tg_schema` migrations run during test database setup after the local tables exist.
+  See the [migration inventory](../../tg_schema/docs/migrations.md) for the guards and
+  effects of each migration.
 
 ### `reset_db` and `setup_db.sh`
 
@@ -87,7 +91,7 @@ classes, and change only what is missing.
 | Ignore the `apps` argument of the `RunPython` function. | On the databases these migrations serve, the local apps have no migration state, so the historical registry does not contain their models. | `test_every_migration_runs_when_its_models_are_gone` calls each function as `operation.code(None, editor)`. |
 | Return early, never fail, when a model, field, table or column is gone. | A later release that renames or removes it owns that change; the old migration must keep running. | `test_every_migration_runs_when_its_models_are_gone` patches `apps.get_model` to raise `LookupError` and runs every migration. |
 | Be idempotent: add only missing columns, filter data fixes to rows still in the old state, check for a constraint before creating it. | Fresh and test databases already match the models, and a migration may meet a database that was patched another way. | Per-migration tests ("existing columns are left alone", "a rerun changes nothing"). |
-| Run a backfill that depends on a new column only when `add_missing_columns` reports that column as added. | In that release the model matches the data being written; on later releases the model may have moved on. | `0004` and its test. |
+| Use an added-column gate for a backfill specific to that creation path. When every host needs the backfill, guard on column presence and filter to rows still needing the update. | A generated local `AddField` can create the destination before `tg_schema` runs. | `0004` covers the added-column path. |
 | Query through the migration's connection (`.using(schema_editor.connection.alias)`, `schema_editor.connection.cursor()`). | Migrations can run against a non-default database alias. | Code review. |
 | In raw SQL, name the table, columns and index as module constants, quote them with `connection.ops.quote_name`, and check them with `table_names` / `table_columns` first. | The live model must not change what an old migration does. | `0008` and its test. |
 | Use `migrations.RunPython.noop` as the reverse. | Reversing leaves added columns and fixed data in place. | Code review. |
@@ -121,6 +125,13 @@ Document the rule a data migration applies in its module docstring.
 | [`0006_sheet_cover_facts`](../../tg_schema/migrations/0006_sheet_cover_facts.py) | Adds `characters.Werewolf.deed_name`. | Column |
 | [`0007_assign_story_chronicles`](../../tg_schema/migrations/0007_assign_story_chronicles.py) | Assigns unassigned stories to the one chronicle their `StoryXPRequest` characters share. | Data |
 | [`0008_unique_scene_read_status`](../../tg_schema/migrations/0008_unique_scene_read_status.py) | Deletes orphaned `game_userscenereadstatus` rows, merges duplicates, and adds the unique index `unique_user_scene_read_status` on `(user_id, scene_id)`. Raw SQL. | Data and constraint |
+| [`0009_human_age_limits`](../../tg_schema/migrations/0009_human_age_limits.py) | Replaces the named Human age and apparent-age checks to permit values from 0 to 65,535 or NULL. | Constraint |
+| [`0010_unique_weekly_xp_request`](../../tg_schema/migrations/0010_unique_weekly_xp_request.py) | Keeps one request per week and character, preferring an approved request and then the oldest, and adds a unique index on the pair. | Data and constraint |
+| [`0011_retire_custom_visibility`](../../tg_schema/migrations/0011_retire_custom_visibility.py) | Maps the retired `CUS` visibility value to `PRI` on the owning tables. | Data |
+| [`0012_protect_player_reality_zones`](../../tg_schema/migrations/0012_protect_player_reality_zones.py) | Adds `RealityZone.is_player_zone` and marks currently linked zones so they remain private if the last place is removed. | Column and data |
+| [`0013_mummy_title_seed_key`](../../tg_schema/migrations/0013_mummy_title_seed_key.py) | Adds a nullable, unique seed key to Mummy titles. | Column and constraint |
+| [`0014_dynasty_seed_key`](../../tg_schema/migrations/0014_dynasty_seed_key.py) | Adds a nullable, unique seed key to Dynasties. | Column and constraint |
+| [`0015_ritual_lore_keys`](../../tg_schema/migrations/0015_ritual_lore_keys.py) | Converts resolvable ritual Lore IDs to stable property names and retains unresolved IDs. | Data |
 
 Models that rely on a migration say so in a comment, for example
 `game.models.UserSceneReadStatus` (0008) and `locations.models.mage.chantry` (0002).
@@ -131,9 +142,8 @@ Models that rely on a migration say so in a comment, for example
 migration files for the local apps, a new model field produces two changes in the same
 `migrate` run: the locally generated `AddField` migration and the committed `tg_schema`
 migration. Django builds its plan from the leaf migration of each app in sorted app-label order,
-and every local app with models (`accounts`, `characters`, `core`, `game`, `items`, `locations`)
-sorts before `tg_schema`, so the generated migration adds the column first and the guarded
-`tg_schema` migration finds it present and does nothing. On a database whose local migration
+and the current local apps with models sort before `tg_schema`. The generated migration
+adds the column first, and the guarded `tg_schema` migration skips it. On a database whose local migration
 state does not record the change, the generated migration does not exist or is already marked
 applied, and the `tg_schema` migration adds the column.
 
