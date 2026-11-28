@@ -164,7 +164,8 @@ module docstring. Run them from the repository root.
 | `scripts/build_route_policy_manifest.py` | Generate a starting route-policy manifest when classifying newly routed views. See [Authorization](../architecture/authorization.md). |
 | `scripts/find_dead_code.py` | Report dead-code candidates (URL names, views, templates, tags, symbols). |
 | `scripts/template_similarity.py` | Report identical and near-identical templates. |
-| `scripts/inventory_model_routes.py`, `scripts/inventory_chargen_views.py` | Read-only inventories of item/location routes and character-creation views. |
+| `scripts/inventory_model_routes.py` | Print a read-only inventory of item and location routes. |
+| `scripts/find_duplicate_chargen_views.py [--output PATH]` | Report character-creation view families and groups with identical or similarly shaped methods. Runs without Django. |
 
 ## See also
 
