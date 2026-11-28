@@ -45,6 +45,10 @@ CLOSE_DENIED = 4403
 POST_FIELDS = ("character", "display_name", "message")
 
 
+class InvalidSceneMessage(ValueError):
+    """A client frame did not match the scene socket protocol."""
+
+
 class SceneChatConsumer(AsyncWebsocketConsumer):
     """Live posts for one scene; see the module docstring for the protocol."""
 
@@ -102,7 +106,7 @@ class SceneChatConsumer(AsyncWebsocketConsumer):
                 reply = await self.sync_reply(data.get("after"))
             else:
                 reply = self.notice(["Unknown action."])
-        except ValueError as exc:
+        except InvalidSceneMessage as exc:
             reply = self.notice([str(exc)])
         except Exception:
             logger.exception("Error processing scene %s socket message", self.scene_id)
@@ -111,16 +115,16 @@ class SceneChatConsumer(AsyncWebsocketConsumer):
 
     def decode(self, text_data):
         if text_data is None:  # a binary frame
-            raise ValueError("Invalid message format.")
+            raise InvalidSceneMessage("Invalid message format.")
         limit = settings.DATA_UPLOAD_MAX_MEMORY_SIZE
         if limit is not None and len(text_data) > limit:
-            raise ValueError("Message too large.")
+            raise InvalidSceneMessage("Message too large.")
         try:
             data = json.loads(text_data)
-        except json.JSONDecodeError as exc:
-            raise ValueError("Invalid message format.") from exc
+        except ValueError as exc:
+            raise InvalidSceneMessage("Invalid message format.") from exc
         if not isinstance(data, dict):
-            raise ValueError("Invalid message format.")
+            raise InvalidSceneMessage("Invalid message format.")
         return data
 
     @database_sync_to_async
@@ -144,7 +148,7 @@ class SceneChatConsumer(AsyncWebsocketConsumer):
         # JSON numbers only: a string cursor is a client bug, not a request.
         after = scene_chat.post_cursor(after) if not isinstance(after, str) else None
         if after is None:
-            raise ValueError("Invalid message format.")
+            raise InvalidSceneMessage("Invalid message format.")
         scene = self.visible_scene()
         if scene is None:
             return None

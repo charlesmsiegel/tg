@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from unittest.mock import patch
 
 from asgiref.sync import async_to_sync
 from channels.db import database_sync_to_async
@@ -303,6 +304,20 @@ class PostTests(SocketTestBase):
         self.assertIn("Invalid message format.", not_object)
         self.assertIn("Unknown action.", unknown)
         self.assertIn("Still here", ok)
+
+    def test_unrelated_write_error_gets_a_generic_socket_notice(self):
+        async def scenario():
+            owner = await self.open("owner")
+            try:
+                await self.send(owner, action="post", message="Hello")
+                return await owner.receive_from(timeout=5)
+            finally:
+                await owner.disconnect()
+
+        with patch.object(scene_chat, "create_post", side_effect=ValueError("Write failed")):
+            reply = self.run_async(scenario)
+        self.assertIn("Could not process message.", reply)
+        self.assertNotIn("Write failed", reply)
 
     def test_binary_frame_is_a_format_error_not_a_size_error(self):
         async def scenario():

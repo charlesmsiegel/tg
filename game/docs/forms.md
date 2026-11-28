@@ -127,7 +127,7 @@ The template hides a form whose `gameline` choices are empty.
 - `JournalEntryForm`: `date` and `message`. Constructor: `JournalEntryForm(data=None,
   *, instance)` where `instance` is the `Journal`. `save()` returns
   `instance.add_post(date, message)`, which applies point tags and dice commands.
-  A malformed command raises `ValueError`, and `JournalEntryCreateView` reports the
+  A malformed command raises `MalformedDiceCommand`, and `JournalEntryCreateView` reports the
   failure.
 - `STResponseForm`: `st_message`. Constructor: `STResponseForm(data=None, *, entry,
   prefix=...)`; the journal page prefixes each with `entry-<pk>`. `save()` writes

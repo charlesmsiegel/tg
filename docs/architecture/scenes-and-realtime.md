@@ -82,7 +82,7 @@ consumer and the HTTP fallback both use it:
   `waiting_for_st` and `st_message`, creates **no** post and returns `None` (the scene then
   appears under "Scenes Needing Attention" on storytellers' dashboards);
 - runs `process_message()` for transcript posts. A malformed dice command raises
-  `ValueError` and rolls back point spends and cast additions;
+  `MalformedDiceCommand`, leaves point totals intact, and rolls back cast additions;
 - clears `waiting_for_st` when a character owned by a storyteller of the scene's chronicle
   and gameline posts;
 - creates the `Post` and calls `UserSceneReadStatus.objects.record_post()`.
@@ -96,8 +96,9 @@ expected format.")`. A successful transcript post calls
 
 `process_message(character, message)` in `game/models.py` runs inside a transaction and
 returns `(text_to_store, roll_data)`. If the dice command is malformed it raises
-`ValueError`, and the point spends it had already saved are rolled back, so a refused
-message costs nothing.
+`MalformedDiceCommand`, a subclass of `ValueError`. The point update and dice roll
+share a transaction. A refusal rolls back the database update and leaves the caller's
+character instance unchanged.
 
 **Point spends** anywhere in the message change the character before the roll:
 

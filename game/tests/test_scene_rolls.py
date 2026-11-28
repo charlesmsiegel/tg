@@ -6,6 +6,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 
 from characters.models.core.human import Human
+from characters.models.mummy.mummy import Mummy
 from game.models import Post, Scene, process_message
 from game.rolls import roll_strip
 from game.selectors import scene_post
@@ -144,6 +145,34 @@ class RollParsingTests(SceneChatBase):
 
         self.character.refresh_from_db()
         self.assertEqual(self.character.temporary_willpower, 2)
+
+    def test_refused_command_preserves_an_unsaved_characters_model_state(self):
+        character = Human(
+            name="Unsaved roller",
+            owner=self.character.owner,
+            chronicle=self.scene.chronicle,
+            temporary_willpower=3,
+        )
+        original_db = character._state.db
+
+        with self.assertRaises(ValueError):
+            process_message(character, "#WP /roll abc")
+
+        self.assertTrue(character._state.adding)
+        self.assertEqual(character._state.db, original_db)
+        self.assertIsNone(character.pk)
+        self.assertEqual(character.temporary_willpower, 3)
+
+    def test_point_tag_roll_uses_traits_updated_by_saving_the_character(self):
+        mummy = Mummy.objects.create(
+            name="Roller", owner=self.character.owner, web="isis", sekhem=2
+        )
+        mummy.sekhem = 3
+
+        _, roll = process_message(mummy, "#WP /stat Ka Rating")
+
+        self.assertEqual(roll["pool"], 30)
+        self.assertEqual(mummy.ka_rating, 30)
 
     def test_refused_command_preserves_cast_and_storyteller_request(self):
         self.scene.characters.remove(self.character)

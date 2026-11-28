@@ -16,7 +16,7 @@ from game.forms import (
     StoryForm,
     STResponseForm,
 )
-from game.models import Chronicle, Journal, JournalEntry, Scene
+from game.models import Chronicle, Journal, JournalEntry, MalformedDiceCommand, Scene
 from game.security import can_read_private_record, can_view_scene, readable_chronicles
 from game.views import ChronicleDetailView, can_close_scene, can_create_scene
 
@@ -128,7 +128,7 @@ class JournalEntryCreateView(JournalActionView):
     def perform(self, form):
         try:
             form.save()
-        except ValueError as exc:
+        except MalformedDiceCommand as exc:
             raise ActionFailed("Command does not match the expected format.") from exc
 
 

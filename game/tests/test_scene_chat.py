@@ -254,6 +254,11 @@ class CreatePostTests(SceneChatBase):
             scene_chat.create_post(self.scene, self.form("Leap /extended nonsense"))
         self.assertFalse(Post.objects.filter(scene=self.scene).exists())
 
+    def test_unrelated_post_error_is_not_reported_as_a_malformed_command(self):
+        with patch.object(self.scene, "add_post", side_effect=ValueError("Write failed")):
+            with self.assertRaisesMessage(ValueError, "Write failed"):
+                scene_chat.create_post(self.scene, self.form("Hello"))
+
     def test_broadcast_only_after_commit(self):
         listener = GroupListener(self.scene)
         with self.captureOnCommitCallbacks() as callbacks:

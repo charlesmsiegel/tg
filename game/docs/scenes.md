@@ -84,7 +84,7 @@ with `scene_chat.create_post(scene, form)` inside a transaction.
   reports "Message sent to the storyteller." The scene then appears under "Scenes
   needing attention" on storytellers' profiles.
 - Runs `process_message` for transcript posts. A malformed command raises
-  `ValueError` and rolls back any point spends and cast additions.
+  `MalformedDiceCommand`, leaves point totals intact, and rolls back cast additions.
 - A later post by a character whose owner can manage the scene's scope clears
   `waiting_for_st`.
 - Creates the `Post` with its `roll` data and calls
@@ -124,8 +124,8 @@ Checked in this order:
 | `/roll` | `/roll <dice> [difficulty <d>] [True\|False]` | One roll |
 
 Difficulty defaults to 6. The trailing `True` means a relevant specialty. A command that
-does not match its pattern raises `ValueError`; the transaction rolls back any point
-spends, so a refused message costs nothing.
+does not match its pattern raises `MalformedDiceCommand`. The transaction rolls back
+point changes and keeps the caller's character instance at its original values.
 
 Each roll is `roll_result(...)`: `{"dice": [...], "difficulty", "successes", "botch"}`,
 built on `core.utils.dice`. A botch is a roll with no successes and at least one 1;
