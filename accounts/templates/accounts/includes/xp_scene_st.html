@@ -12,13 +12,14 @@
                       method="post"
                       action="{% url 'accounts:scene_xp_award' scene_pk=scenexp_form.scene.pk %}">
                     {% csrf_token %}
+                    {{ scenexp_form.award_version }}
                     <span class="tl-tile__meta">
                         <span>{{ scenexp_form.scene.chronicle|default:"Scene" }}</span>
                         {% if scenexp_form.scene.location %}<span>{{ scenexp_form.scene.location }}</span>{% endif %}
                     </span>
                     <a class="tl-xpcard__name" href="{{ scenexp_form.scene.get_absolute_url }}">{{ scenexp_form.scene.name }}</a>
                     <div class="tl-stack">
-                        {% for field in scenexp_form %}
+                        {% for field in scenexp_form.visible_fields %}
                             <label class="tl-check">{{ field }} {{ field.label }}</label>
                         {% empty %}
                             <p class="tl-note">No player characters in this scene.</p>

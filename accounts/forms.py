@@ -100,11 +100,17 @@ class ProfileUpdateForm(forms.ModelForm):
 class SceneXP(forms.Form):
     """Form for awarding XP to characters in a scene."""
 
+    # A tab rendered before the switch to character IDs must reload before awarding XP.
+    award_version = forms.ChoiceField(choices=[("1", "1")], initial="1", widget=forms.HiddenInput)
+
     def __init__(self, *args, **kwargs):
         self.scene = kwargs.pop("scene")
         super().__init__(*args, **kwargs)
+        self.characters_by_field = {}
         for character in self.scene.characters.player_characters():
-            self.fields[f"{character.name}"] = forms.BooleanField(required=False)
+            field_name = f"character_{character.pk}"
+            self.characters_by_field[field_name] = character
+            self.fields[field_name] = forms.BooleanField(required=False, label=character.name)
 
     def save(self):
         """Save XP awards using the Scene model's business logic."""
@@ -112,8 +118,10 @@ class SceneXP(forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
-        # Map character names to Character objects, preserving the boolean value
-        return {self.scene.characters.get(name=k): v for k, v in cleaned_data.items()}
+        return {
+            character: cleaned_data[field_name]
+            for field_name, character in self.characters_by_field.items()
+        }
 
 
 class StoryXP(forms.Form):

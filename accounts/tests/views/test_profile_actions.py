@@ -44,21 +44,67 @@ class TestSceneXPAwardView(TestCase):
             name="Test Scene", chronicle=self.chronicle, finished=True
         )
         self.scene.characters.add(self.char)
+        self.award_version = {f"scene_{self.scene.pk}-award_version": "1"}
+
+    def test_pre_upgrade_submission_leaves_scene_xp_pending(self):
+        self.client.force_login(self.st_user)
+        url = reverse("accounts:scene_xp_award", kwargs={"scene_pk": self.scene.pk})
+
+        response = self.client.post(url, {f"scene_{self.scene.pk}-{self.char.name}": "on"})
+
+        self.assertEqual(response.status_code, 302)
+        self.char.refresh_from_db()
+        self.scene.refresh_from_db()
+        self.assertEqual(self.char.xp, 0)
+        self.assertFalse(self.scene.xp_given)
 
     def test_st_can_award_xp(self):
         self.client.force_login(self.st_user)
         url = reverse("accounts:scene_xp_award", kwargs={"scene_pk": self.scene.pk})
-        response = self.client.post(url, {f"scene_{self.scene.pk}-{self.char.name}": "on"})
+        response = self.client.post(
+            url, {**self.award_version, f"scene_{self.scene.pk}-character_{self.char.pk}": "on"}
+        )
         self.assertEqual(response.status_code, 302)
         self.char.refresh_from_db()
         self.scene.refresh_from_db()
         self.assertEqual(self.char.xp, 1)
         self.assertTrue(self.scene.xp_given)
 
+    def test_st_can_award_xp_to_both_same_named_characters_from_profile(self):
+        other = Human.objects.create(
+            name=self.char.name, owner=self.user, chronicle=self.chronicle, status="App"
+        )
+        self.scene.characters.add(other)
+        self.client.force_login(self.st_user)
+        profile_url = reverse("accounts:profile", kwargs={"pk": self.st_user.profile.pk})
+        award_url = reverse("accounts:scene_xp_award", kwargs={"scene_pk": self.scene.pk})
+        fields = [f"scene_{self.scene.pk}-character_{char.pk}" for char in (self.char, other)]
+
+        page = self.client.get(profile_url, {"tab": "experience"})
+        self.assertContains(page, f'name="scene_{self.scene.pk}-award_version" value="1"', count=1)
+        for field in fields:
+            with self.subTest(field=field):
+                self.assertContains(page, f'name="{field}"', count=1)
+
+        response = self.client.post(
+            award_url, {**self.award_version, **dict.fromkeys(fields, "on")}
+        )
+        self.assertRedirects(
+            response, f"{profile_url}?tab=experience", fetch_redirect_response=False
+        )
+        self.char.refresh_from_db()
+        other.refresh_from_db()
+        self.scene.refresh_from_db()
+        self.assertEqual(self.char.xp, 1)
+        self.assertEqual(other.xp, 1)
+        self.assertTrue(self.scene.xp_given)
+
     def test_award_returns_to_experience_tab(self):
         self.client.force_login(self.st_user)
         url = reverse("accounts:scene_xp_award", kwargs={"scene_pk": self.scene.pk})
-        response = self.client.post(url, {f"scene_{self.scene.pk}-{self.char.name}": "on"})
+        response = self.client.post(
+            url, {**self.award_version, f"scene_{self.scene.pk}-character_{self.char.pk}": "on"}
+        )
         profile_url = reverse("accounts:profile", kwargs={"pk": self.st_user.profile.pk})
         self.assertRedirects(
             response, f"{profile_url}?tab=experience", fetch_redirect_response=False
@@ -88,7 +134,7 @@ class TestSceneXPAwardView(TestCase):
         """Awarding twice (stale tab) redirects gracefully, no extra XP."""
         self.client.force_login(self.st_user)
         url = reverse("accounts:scene_xp_award", kwargs={"scene_pk": self.scene.pk})
-        data = {f"scene_{self.scene.pk}-{self.char.name}": "on"}
+        data = {**self.award_version, f"scene_{self.scene.pk}-character_{self.char.pk}": "on"}
         self.client.post(url, data)
         response = self.client.post(url, data)
         self.assertEqual(response.status_code, 302)

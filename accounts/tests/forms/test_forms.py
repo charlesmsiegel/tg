@@ -207,13 +207,33 @@ class TestSceneXPForm(TestCase):
     def test_form_creates_fields_for_non_npc_characters(self):
         """Test that form creates fields for non-NPC characters only."""
         form = SceneXP(scene=self.scene)
-        self.assertIn("Character One", form.fields)
-        self.assertIn("Character Two", form.fields)
-        self.assertNotIn("NPC Character", form.fields)
+        self.assertCountEqual(
+            [field.name for field in form.visible_fields()],
+            [f"character_{self.char1.pk}", f"character_{self.char2.pk}"],
+        )
+
+    def test_same_named_characters_have_distinct_fields_and_clean_without_queries(self):
+        self.char2.name = self.char1.name
+        self.char2.save(update_fields=["name"])
+        first_field = f"character_{self.char1.pk}"
+        second_field = f"character_{self.char2.pk}"
+        form = SceneXP(data={"award_version": "1", first_field: "on"}, scene=self.scene)
+
+        self.assertCountEqual(
+            [field.name for field in form.visible_fields()], [first_field, second_field]
+        )
+        self.assertEqual(form.fields[first_field].label, self.char1.name)
+        self.assertEqual(form.fields[second_field].label, self.char2.name)
+        with self.assertNumQueries(0):
+            self.assertTrue(form.is_valid())
+        self.assertEqual(form.cleaned_data, {self.char1: True, self.char2: False})
 
     def test_form_awards_xp_to_selected_characters(self):
         """Test that form awards XP correctly."""
-        form = SceneXP(data={"Character One": True, "Character Two": False}, scene=self.scene)
+        form = SceneXP(
+            data={"award_version": "1", f"character_{self.char1.pk}": "on"},
+            scene=self.scene,
+        )
         self.assertTrue(form.is_valid())
         form.save()
         self.char1.refresh_from_db()
@@ -225,8 +245,8 @@ class TestSceneXPForm(TestCase):
 
     def test_form_marks_scene_xp_given(self):
         """Test that scene is marked as XP given."""
-        form = SceneXP(data={"Character One": False}, scene=self.scene)
-        form.is_valid()
+        form = SceneXP(data={"award_version": "1"}, scene=self.scene)
+        self.assertTrue(form.is_valid())
         form.save()
         self.scene.refresh_from_db()
         self.assertTrue(self.scene.xp_given)
