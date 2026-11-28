@@ -573,7 +573,7 @@ class TestMageCreateView(TestCase):
     def setUp(self):
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.valid_data = {
             "name": "Test Mage",
             "owner": self.st.id,
@@ -725,7 +725,7 @@ class TestMageHumanUpdateView(TestCase):
     def setUp(self):
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.mage = Mage.objects.create(
             name="Test Mage",
             description="Test",

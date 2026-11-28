@@ -233,7 +233,7 @@ class TestMummyUpdateView(TestCase):
         self.other_user = User.objects.create_user(username="other", password="password")
         self.st = User.objects.create_user(username="st", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.mummy = Mummy.objects.create(
             name="Test Mummy", owner=self.owner, chronicle=self.chronicle
         )
@@ -263,7 +263,7 @@ class TestMtRHumanUpdateView(TestCase):
         self.owner = User.objects.create_user(username="owner", password="password")
         self.st = User.objects.create_user(username="st", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.human = MtRHuman.objects.create(
             name="Test Human", owner=self.owner, chronicle=self.chronicle
         )

@@ -72,7 +72,7 @@ class Command(BaseCommand):
         """Gather comprehensive chronicle statistics."""
         stats = {
             "chronicle": self.chronicle,
-            "storytellers": list(self.chronicle.storytellers.all()),
+            "storytellers": list(self.chronicle.gameline_storytellers.all()),
             "scenes": {},
             "characters": {},
             "xp": {},

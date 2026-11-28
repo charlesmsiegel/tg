@@ -219,7 +219,7 @@ class TestVtMHumanCreateRoute(TestCase):
     def setUp(self):
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.valid_data = {
             "name": "Test VtMHuman",
             "owner": self.st.id,
@@ -297,7 +297,7 @@ class TestVtMHumanUpdateView(TestCase):
     def setUp(self):
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.vtmhuman = VtMHuman.objects.create(
             name="Test VtMHuman",
             description="Test",

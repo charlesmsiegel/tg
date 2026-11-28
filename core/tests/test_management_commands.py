@@ -40,7 +40,7 @@ class ManagementCommandTestBase(TestCase):
             mood="Gothic Horror",
             year=2024,
         )
-        cls.chronicle.storytellers.add(cls.st_user)
+        cls.chronicle.gameline_storytellers.add(cls.st_user)
 
         # Create test characters
         cls.character = Human.objects.create(

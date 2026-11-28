@@ -21,7 +21,7 @@ class TestEarthboundDetailView(TestCase):
         )
         self.st = User.objects.create_user(username="st", email="st@test.com", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
         self.earthbound = Earthbound.objects.create(
             name="Test Earthbound",
@@ -98,7 +98,7 @@ class TestEarthboundUpdateView(TestCase):
         )
         self.st = User.objects.create_user(username="st", email="st@test.com", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
         self.earthbound = Earthbound.objects.create(
             name="Test Earthbound",
@@ -143,7 +143,7 @@ class TestEarthbound404Handling(TestCase):
             username="testuser", email="test@test.com", password="password"
         )
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.user)
+        self.chronicle.gameline_storytellers.add(self.user)
 
     def test_earthbound_detail_returns_404_for_invalid_pk(self):
         """Test that earthbound detail returns 404 for non-existent character."""

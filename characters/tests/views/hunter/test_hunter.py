@@ -127,7 +127,7 @@ class TestHunterUpdateView(TestCase):
         self.other_user = User.objects.create_user(username="other", password="password")
         self.st = User.objects.create_user(username="st", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.hunter = Hunter.objects.create(
             name="Test Hunter", owner=self.owner, chronicle=self.chronicle
         )

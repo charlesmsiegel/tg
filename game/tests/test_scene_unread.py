@@ -4,6 +4,8 @@ import re
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
+from django.core.cache import cache
 from django.db import connection
 from django.template.loader import render_to_string
 from django.test.utils import CaptureQueriesContext
@@ -299,7 +301,11 @@ class ScenePageDividerTests(ReadMarkerBase):
     def test_query_count_does_not_grow_with_posts(self):
         def count():
             self.set_status(read=False, marker=Post.objects.filter(scene=self.scene).first())
-            self.client.force_login(self.users["owner"])
+            owner = self.users["owner"]
+            self.client.force_login(owner)
+            # Measure both requests with the same template and model cache state.
+            cache.delete(f"notification_count_{owner.pk}")
+            ContentType.objects.clear_cache()
             with CaptureQueriesContext(connection) as context:
                 response = self.client.get(self.scene.get_absolute_url())
             self.assertIsNotNone(self.divider(response))

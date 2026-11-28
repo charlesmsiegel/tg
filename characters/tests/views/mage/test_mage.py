@@ -27,7 +27,7 @@ class TestMageDetailView(TestCase):
         )
         self.st = User.objects.create_user(username="st", email="st@test.com", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
         self.mage = Mage.objects.create(
             name="Test Mage",
@@ -104,7 +104,7 @@ class TestMageCreateView(TestCase):
         self.client = Client()
         self.st = User.objects.create_user(username="st", email="st@test.com", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
         # Create required objects
         self.nature = Archetype.objects.create(name="Survivor")
@@ -187,7 +187,7 @@ class TestMageUpdateView(TestCase):
         )
         self.st = User.objects.create_user(username="st", email="st@test.com", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
         self.mage = Mage.objects.create(
             name="Test Mage",
@@ -404,7 +404,7 @@ class TestMageView404Handling(TestCase):
             username="testuser", email="test@test.com", password="password"
         )
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.user)
+        self.chronicle.gameline_storytellers.add(self.user)
 
     def test_mage_detail_returns_404_for_invalid_pk(self):
         """Test that mage detail returns 404 for non-existent character."""

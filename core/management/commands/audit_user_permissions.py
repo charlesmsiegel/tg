@@ -83,7 +83,7 @@ class Command(BaseCommand):
         chronicles = Chronicle.objects.all()
 
         for chronicle in chronicles:
-            sts = chronicle.storytellers.all()
+            sts = chronicle.gameline_storytellers.all()
             st_names = ", ".join(st.username for st in sts) if sts.exists() else "None"
             self.stdout.write(f"{chronicle.name} (ID: {chronicle.id})")
             self.stdout.write(f"  STs: {st_names}")
@@ -167,7 +167,7 @@ class Command(BaseCommand):
                 is_st = user in st_users
 
                 # Get chronicles
-                chronicles = Chronicle.objects.filter(storytellers=user)
+                chronicles = Chronicle.objects.filter(gameline_storytellers=user)
                 chronicle_names = ", ".join(c.name for c in chronicles)
 
                 # Profile data

@@ -34,7 +34,9 @@ class ResetDemoDataTests(TestCase):
         for username in ("demo_st", "demo_player"):
             user = User.objects.get(username=username)
             self.assertTrue(user.check_password("s3cret-pass"))
-        self.assertTrue(Chronicle.objects.filter(storytellers__username="demo_st").exists())
+        self.assertTrue(
+            Chronicle.objects.filter(gameline_storytellers__username="demo_st").exists()
+        )
         self.assertIn("s3cret-pass", output)
 
     @override_settings(DEBUG=True)

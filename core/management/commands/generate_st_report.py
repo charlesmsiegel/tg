@@ -40,7 +40,7 @@ class Command(BaseCommand):
         if options["st_username"]:
             try:
                 st_user = User.objects.get(username=options["st_username"])
-                chronicles = Chronicle.objects.filter(storytellers=st_user)
+                chronicles = Chronicle.objects.filter(gameline_storytellers=st_user)
                 report_title = f"ST Report for {st_user.username}"
             except User.DoesNotExist:
                 raise CommandError(f"User {options['st_username']} not found") from None
@@ -78,7 +78,7 @@ class Command(BaseCommand):
             output.append("-" * 70)
 
             # Storytellers
-            sts = chronicle.storytellers.all()
+            sts = chronicle.gameline_storytellers.all()
             st_names = ", ".join(st.username for st in sts) if sts.exists() else "None"
             output.append(f"Storytellers: {st_names}")
             output.append("")

@@ -271,7 +271,7 @@ class TestSafehouseViews(TestCase):
         """Test safehouse update view."""
         st = User.objects.create_user(username="st_user", password="password")
         chronicle = Chronicle.objects.create(name="Test Chronicle")
-        chronicle.storytellers.add(st)
+        chronicle.gameline_storytellers.add(st)
         chronicle.head_st = st
         chronicle.save(update_fields=["head_st"])
         safehouse = Safehouse.objects.create(
@@ -290,7 +290,7 @@ class TestSafehouseViews(TestCase):
         """Test updating safehouse via POST."""
         st = User.objects.create_user(username="st_user", password="password")
         chronicle = Chronicle.objects.create(name="Test Chronicle")
-        chronicle.storytellers.add(st)
+        chronicle.gameline_storytellers.add(st)
         chronicle.head_st = st
         chronicle.save(update_fields=["head_st"])
         safehouse = Safehouse.objects.create(

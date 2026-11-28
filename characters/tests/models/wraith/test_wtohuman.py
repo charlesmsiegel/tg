@@ -198,7 +198,7 @@ class TestWtOHumanCreateRoute(TestCase):
     def setUp(self):
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.valid_data = {
             "name": "Test WtOHuman",
             "concept": "Test Concept",
@@ -227,7 +227,7 @@ class TestWtOHumanUpdateView(TestCase):
     def setUp(self):
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.wtohuman = WtOHuman.objects.create(
             name="Test WtOHuman",
             description="Test",

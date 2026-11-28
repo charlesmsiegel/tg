@@ -159,9 +159,8 @@ def scene_cast(scene):
 def scene_post_window(scene, *, before=None, limit=SCENE_POST_WINDOW):
     """The latest ``limit`` posts (or the ``limit`` before post id ``before``).
 
-    Returns ``(posts, has_earlier)``; posts are oldest first, ready for
-    ``_post.html``. Ids order posts: they follow ``datetime_created`` for every
-    post the app creates, and they are what live clients compare.
+    Returns ``(posts, has_earlier)`` in transcript order, ready for ``_post.html``.
+    Post IDs are the cursor for the model, unread markers and live clients.
     """
     queryset = Post.objects.for_scene_optimized(scene)
     if before is not None:

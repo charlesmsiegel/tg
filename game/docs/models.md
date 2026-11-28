@@ -12,6 +12,9 @@ Models that inherit `core.base.ValidatedSaveMixin` run `full_clean()` on every
 others (`Scene`, `Post`, `UserSceneReadStatus`, `Journal`, `JournalEntry`,
 `StoryXPRequest`, `XPSpendingRequest`, `FreebieSpendingRecord`) are plain Django models.
 
+`ObjectType`, `SettingElement`, `Gameline`, `Chronicle` and `Story` use the shared
+`validate_non_empty_name` field validator to reject whitespace-only names.
+
 ## Relationship overview
 
 ```text
@@ -74,7 +77,7 @@ seeded by [`populate_db/aa_gamelines.py`](../../populate_db/aa_gamelines.py). Th
 | `name` | Required (validated non-blank) |
 | `head_st` | `ForeignKey(User, SET_NULL)`, related name `chronicles_as_head_st`: the storyteller with full control |
 | `game_storytellers` | `ManyToManyField(User)`, related name `chronicles_as_game_st`: view-only storytellers |
-| `storytellers` | `ManyToManyField(User, through="STRelationship")` |
+| `gameline_storytellers` | `ManyToManyField(User, through="STRelationship")`. Each relationship grants storyteller authority for its assigned game line. |
 | `theme`, `mood` | Free text, optional |
 | `common_knowledge_elements` | `ManyToManyField(SettingElement)` |
 | `year` | `IntegerField`, default 2022; must be between 1000 and 9999 when set |
@@ -92,7 +95,7 @@ Methods:
   a `LocationModel` or a location name.
 - `add_setting_element(name, description)`: get-or-create and attach.
 - `players`: cached property, the distinct users owning a character in the chronicle.
-- `storyteller_list()`: comma-separated usernames from `storytellers`.
+- `storyteller_list()` returns comma-separated usernames from `gameline_storytellers`.
 - `is_head_st(user)`, `is_game_st(user)`.
 
 ### STRelationship
@@ -176,12 +179,13 @@ Methods:
 - `add_post(character, display, message)`: the model-level posting rule. See
   [scenes](scenes.md#posting). Returns the new `Post`, or `None` for a storyteller
   message or a malformed dice command.
-- `close()`: sets `finished`, enrolls every character in the `Week` ending on the
-  Sunday on or after the latest post's date (today if there are no posts), and saves.
+- `close()` sets `finished`, enrolls every character in the `Week` ending on the
+  Sunday on or after the greatest post timestamp's date (today if there are no posts),
+  and saves.
 - `award_xp(character_awards)`: `{character: bool}`; 1 XP per `True`, atomic, raises
   `ValidationError` when `xp_given` is already set.
-- `most_recent_post()`, `total_posts()`, `total_characters()`, `get_absolute_url()`
-  (`game:scene`).
+- `most_recent_post()` returns the final post in transcript order.
+- `total_posts()`, `total_characters()`, `get_absolute_url()` (`game:scene`).
 
 `__str__` returns `name`; for an empty name (or `''`) it returns the location (or
 "Scene") and `date_of_scene`, falling back to `date_played`.
@@ -194,12 +198,12 @@ Methods:
 | `display_name` | Name shown on the post (defaults to the character's name in `add_post`) |
 | `scene` | `ForeignKey(Scene, SET_NULL)` |
 | `message` | Stored text, with any dice roll written out as HTML |
-| `datetime_created` | Default `now`, indexed |
+| `datetime_created` | Default `now`, indexed, and read-only in admin forms |
 | `roll` | `JSONField`, nullable: the dice command's outcome as data (`roll_record`) |
 
-Ordered by `datetime_created`, with indexes on `-datetime_created`,
-`(scene, -datetime_created)` and `(character, -datetime_created)`. The scene code
-orders by `pk`, which follows creation order for posts the app creates.
+Posts order by primary key, as do live windows and unread markers. Timestamps
+still determine weekly enrollment. The timestamp indexes cover `-datetime_created`,
+`(scene, -datetime_created)` and `(character, -datetime_created)`.
 
 - `Post.objects.for_scene_optimized(scene)` joins `character` and `character__owner`.
 - `roll_strip` (cached property) returns `game.rolls.roll_strip(self.roll)`: the roll

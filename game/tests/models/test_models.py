@@ -12,14 +12,16 @@ Tests cover:
 from datetime import date, timedelta
 
 from django.conf import settings
+from django.contrib.admin import AdminSite
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.utils.timezone import now
 
 from characters.models.core import Human
 from core.constants import XPApprovalStatus
 from core.models import CharacterTemplate
+from game.admin import PostAdmin
 from game.models import (
     Chronicle,
     FreebieSpendingRecord,
@@ -39,6 +41,7 @@ from game.models import (
     XPSpendingRequest,
     get_next_sunday,
 )
+from game.selectors import scene_post_window
 from locations.models.core import LocationModel
 
 
@@ -164,9 +167,12 @@ class TestChronicleAdvanced(TestCase):
         self.assertEqual(total, 2)
 
     def test_chronicle_can_have_storytellers(self):
-        """Test that chronicles can have storytellers."""
         gameline = Gameline.objects.create(name="Test Gameline")
-        # STRelationship should link user to chronicle
+        head = User.objects.create_user("head")
+        game_st = User.objects.create_user("game-st")
+        self.chronicle.head_st = head
+        self.chronicle.save(update_fields=["head_st"])
+        self.chronicle.game_storytellers.add(game_st)
 
         STRelationship.objects.create(
             user=self.user,
@@ -174,9 +180,17 @@ class TestChronicleAdvanced(TestCase):
             gameline=gameline,
         )
 
-        # Verify relationship exists
-        st_rels = STRelationship.objects.filter(chronicle=self.chronicle)
-        self.assertEqual(st_rels.count(), 1)
+        self.assertEqual(self.chronicle.head_st, head)
+        self.assertQuerySetEqual(self.chronicle.game_storytellers.all(), [game_st])
+        self.assertQuerySetEqual(self.chronicle.gameline_storytellers.all(), [self.user])
+
+    def test_game_name_fields_reject_whitespace(self):
+        for model in (Chronicle, Gameline, ObjectType, SettingElement, Story):
+            with self.subTest(model=model.__name__):
+                name_field = model._meta.get_field("name")
+                with self.assertRaises(ValidationError) as error:
+                    name_field.clean(" \t", model())
+                self.assertEqual([item.code for item in error.exception.error_list], ["required"])
 
     def test_chronicle_can_have_players(self):
         """Test that chronicles can have player characters."""
@@ -1611,8 +1625,47 @@ class TestPostModel(TestCase):
 
         posts = Post.objects.for_scene_optimized(self.scene)
         self.assertEqual(posts.count(), 2)
-        # Should be ordered by datetime_created ascending
         self.assertEqual(posts.first().message, "First post")
+
+    def test_default_post_order_matches_the_live_window_with_imported_timestamps(self):
+        timestamp = now()
+        posts = [
+            Post.objects.create(
+                scene=self.scene, character=self.character, datetime_created=created
+            )
+            for created in (timestamp, timestamp - timedelta(days=1), timestamp)
+        ]
+
+        self.assertQuerySetEqual(Post.objects.filter(scene=self.scene), posts)
+        window, has_earlier = scene_post_window(self.scene)
+        self.assertEqual(window, posts)
+        self.assertFalse(has_earlier)
+        self.assertEqual(self.scene.most_recent_post(), posts[-1])
+
+    def test_post_admin_displays_creation_time_as_read_only(self):
+        post_admin = PostAdmin(Post, AdminSite())
+        request = RequestFactory().get("/admin/game/post/")
+        request.user = self.user
+
+        self.assertNotIn("datetime_created", post_admin.get_form(request).base_fields)
+        self.assertIn("datetime_created", post_admin.get_readonly_fields(request))
+
+    def test_weekly_enrollment_uses_the_greatest_post_timestamp(self):
+        latest = now() - timedelta(days=7)
+        self.scene.characters.add(self.character)
+        Post.objects.create(scene=self.scene, character=self.character, datetime_created=latest)
+        Post.objects.create(
+            scene=self.scene,
+            character=self.character,
+            datetime_created=latest - timedelta(days=7),
+        )
+
+        self.scene.close()
+
+        week = Week.objects.get()
+        self.assertEqual(week.end_date, get_next_sunday(latest.date()))
+        self.assertQuerySetEqual(week.characters.all(), [self.character])
+        self.assertQuerySetEqual(week.finished_scenes(), [self.scene])
 
 
 class TestUserSceneReadStatus(TestCase):

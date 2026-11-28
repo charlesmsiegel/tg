@@ -21,7 +21,7 @@ class TestDtFHumanDetailView(TestCase):
         )
         self.st = User.objects.create_user(username="st", email="st@test.com", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
         self.human = DtFHuman.objects.create(
             name="Test Human",
@@ -98,7 +98,7 @@ class TestDtFHumanUpdateView(TestCase):
         )
         self.st = User.objects.create_user(username="st", email="st@test.com", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
         self.human = DtFHuman.objects.create(
             name="Test Human",
@@ -143,7 +143,7 @@ class TestDtFHuman404Handling(TestCase):
             username="testuser", email="test@test.com", password="password"
         )
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.user)
+        self.chronicle.gameline_storytellers.add(self.user)
 
     def test_dtfhuman_detail_returns_404_for_invalid_pk(self):
         """Test that dtfhuman detail returns 404 for non-existent character."""

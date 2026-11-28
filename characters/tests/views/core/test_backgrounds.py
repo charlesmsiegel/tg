@@ -99,7 +99,7 @@ class TestHumanBackgroundsViewPermissions(TestCase):
         # Create an ST with a chronicle
         st = User.objects.create_user(username="st", password="password")
         chronicle = Chronicle.objects.create(name="Test Chronicle")
-        chronicle.storytellers.add(st)
+        chronicle.gameline_storytellers.add(st)
         self.human.chronicle = chronicle
         self.human.save()
 

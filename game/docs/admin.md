@@ -16,7 +16,7 @@ permissions); the project's route policies do not cover `/admin/`.
 |-------|-------------|--------------|--------------------|-------|
 | `Chronicle` | `ChronicleAdmin` | name, head ST, `storyteller_list`, headings, year, `total_scenes` | Filter: headings, year. Search: name, theme, mood | Fieldsets: Basic Information (name, headings, year), Narrative (theme, mood, common knowledge), Storytellers (head ST, game storytellers), Game Configuration (allowed objects). Horizontal pickers for the three many-to-many fields. |
 | `Scene` | `SceneAdmin` | name, chronicle, location, finished, XP given, waiting for ST, `num_pcs`, `total_posts` | Filter: chronicle, finished, XP given, waiting for ST | `num_pcs` counts non-NPC characters |
-| `Post` | `PostAdmin` | character, display name, scene, message | Filter: scene, character, display name | |
+| `Post` | `PostAdmin` | character, display name, scene, message | Filter: scene, character, display name | `datetime_created` is read-only |
 | `SettingElement` | `SettingElementAdmin` | name, gameline, description | Filter: gameline. Search: name, description | |
 | `ObjectType` | `ObjectTypeAdmin` | name, type, gameline | Filter: type, gameline. Search: name | |
 | `Gameline` | `GamelineAdmin` | name | Search: name | |

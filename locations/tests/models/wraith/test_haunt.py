@@ -272,7 +272,7 @@ class TestHauntViews(TestCase):
         """Test haunt update view."""
         st = User.objects.create_user(username="st_user", password="password")
         chronicle = Chronicle.objects.create(name="Test Chronicle")
-        chronicle.storytellers.add(st)
+        chronicle.gameline_storytellers.add(st)
         chronicle.head_st = st
         chronicle.save(update_fields=["head_st"])
         haunt = Haunt.objects.create(
@@ -291,7 +291,7 @@ class TestHauntViews(TestCase):
         """Test updating haunt via POST."""
         st = User.objects.create_user(username="st_user", password="password")
         chronicle = Chronicle.objects.create(name="Test Chronicle")
-        chronicle.storytellers.add(st)
+        chronicle.gameline_storytellers.add(st)
         chronicle.head_st = st
         chronicle.save(update_fields=["head_st"])
         haunt = Haunt.objects.create(

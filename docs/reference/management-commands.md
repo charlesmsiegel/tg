@@ -376,7 +376,7 @@ five listed); characters by status and PC/NPC.
 
 | Option | Effect |
 |--------|--------|
-| `--st-username USERNAME` | Chronicles where this user is in `storytellers`. Takes precedence over `--chronicle`. |
+| `--st-username USERNAME` | Chronicles where this user is in `gameline_storytellers`. Takes precedence over `--chronicle`. |
 | `--chronicle ID` | One chronicle. |
 | `--output FILE` | Write to a file instead of stdout. |
 

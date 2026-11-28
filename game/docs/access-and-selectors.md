@@ -109,8 +109,8 @@ Public object cards elsewhere remain available to chronicle members.
 | `with_author_roles(scene, posts)` | Sets `author_is_st` on each post |
 | `scene_storyteller_ids(scene, user_ids)` | The subset of `user_ids` who may manage the scene: staff, superusers, the chronicle's head ST, and users with an `STRelationship` for the scene's chronicle whose `Gameline.name` matches `settings.GAMELINES[scene.gameline]["name"]`. One query. |
 
-Post windows order by `pk`, not `datetime_created`: ids follow creation order for posts
-the app creates, and live clients compare ids. Every window passes through
+Post windows use the model's primary-key order, which is also the order live clients
+use for their cursors. Every window passes through
 `with_author_roles`, so templates can style storyteller posts without a query per post.
 
 ### Read markers

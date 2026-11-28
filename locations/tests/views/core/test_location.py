@@ -71,7 +71,7 @@ class TestLocationTypeNavigation(TestCase):
     def test_created_location_belongs_to_selected_chronicle(self):
         user = User.objects.create_user(username="creator")
         chronicle = Chronicle.objects.create(name="Selected Chronicle")
-        chronicle.storytellers.add(user)
+        chronicle.gameline_storytellers.add(user)
         self.client.force_login(user)
         response = self.client.post(
             f"{reverse('locations:create:location')}?chronicle={chronicle.pk}",

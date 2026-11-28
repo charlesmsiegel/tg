@@ -48,7 +48,7 @@ class VtMHumanViewTestCase(TestCase):
             password="testpassword",
         )
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
 
 class TestVtMHumanDetailView(VtMHumanViewTestCase):

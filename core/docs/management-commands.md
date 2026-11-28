@@ -171,7 +171,7 @@ there. `--export-before-archive` runs `export_chronicle --pretty` for each into
 
 `export_chronicle CHRONICLE_ID [--output FILE] [--pretty] [--exclude-scenes]
 [--include-users]`. Writes JSON with the chronicle (Django serializer format, plus the
-usernames of its `storytellers`), its characters, items, locations, setting elements,
+usernames of its `gameline_storytellers`), its characters, items, locations, setting elements,
 scenes and journals (unless `--exclude-scenes`) and weekly and story XP requests.
 `--include-users` adds the storytellers' and character owners' username, e-mail and
 name; password hashes, flags and permissions are never exported. The default file name is

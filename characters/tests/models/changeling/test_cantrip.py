@@ -178,7 +178,7 @@ class TestCantripCreateView(TestCase):
     def setUp(self):
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.url = Cantrip.get_creation_url()
         self.st.is_staff = True
         self.st.save(update_fields=["is_staff"])
@@ -212,7 +212,7 @@ class TestCantripUpdateView(TestCase):
     def setUp(self):
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.cantrip = Cantrip.objects.create(
             name="Test Cantrip",
             art="wayfare",

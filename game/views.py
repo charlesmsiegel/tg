@@ -161,7 +161,7 @@ class ChronicleDetailView(LoginRequiredMixin, DetailView):
     SCENE_STATUSES = ("all", "active", "completed")
 
     def get_queryset(self):
-        return super().get_queryset().prefetch_related("storytellers", "allowed_objects")
+        return super().get_queryset().prefetch_related("gameline_storytellers", "allowed_objects")
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

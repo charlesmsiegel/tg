@@ -31,7 +31,7 @@ class TestLocationCreationFormSetup(TestCase):
 
         # Create chronicle for ST relationship
         cls.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        cls.chronicle.storytellers.add(cls.st_user)
+        cls.chronicle.gameline_storytellers.add(cls.st_user)
 
         # Create location ObjectTypes
         ObjectType.objects.get_or_create(name="node", type="loc", gameline="mta")

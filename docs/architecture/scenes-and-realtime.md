@@ -20,9 +20,9 @@ All of these live in [`game/models.py`](../../game/models.py).
 
 **`Post`**: one message. Fields: `scene`, `character` (null for a post without a
 character), `display_name`, `message`, `datetime_created`, and `roll` (a JSON copy of a
-dice command's outcome, null for other posts). Posts are ordered by `datetime_created`, but
-the code that pages and compares posts orders by primary key, because ids follow creation
-order for every post the app writes and are what live clients compare.
+dice command's outcome, null for other posts). Posts use primary-key order throughout
+the transcript, including pagination and live clients. Weekly enrollment uses the post
+timestamps.
 `Post.objects.for_scene_optimized(scene)` joins the character and its owner.
 
 **`UserSceneReadStatus`**: one row per user and scene, enforced by the unique constraint

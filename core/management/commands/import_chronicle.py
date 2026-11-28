@@ -158,7 +158,7 @@ class Command(BaseCommand):
                 mapped_username = user_map.get(username, username)
                 try:
                     user = User.objects.get(username=mapped_username)
-                    chronicle.storytellers.add(user)
+                    chronicle.gameline_storytellers.add(user)
                 except User.DoesNotExist:
                     self.stdout.write(
                         self.style.WARNING(f"  Storyteller {mapped_username} not found, skipping")
