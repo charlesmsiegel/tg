@@ -122,6 +122,17 @@ class TestJournal(TestCase):
         self.assertIsNotNone(entry)
         self.assertEqual(entry.journal, self.journal)
 
+    def test_journal_add_post_raises_for_a_malformed_roll(self):
+        self.character.temporary_willpower = 3
+        self.character.save(update_fields=["temporary_willpower"])
+
+        with self.assertRaises(ValueError):
+            self.journal.add_post(now(), "#WP /roll abc")
+
+        self.character.refresh_from_db()
+        self.assertEqual(self.character.temporary_willpower, 3)
+        self.assertFalse(self.journal.all_entries().exists())
+
     def test_journal_belongs_to_character(self):
         """Test that journals belong to specific characters."""
         # Compare by pk since Journal.character is FK to CharacterModel (polymorphic)

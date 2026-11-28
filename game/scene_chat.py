@@ -19,8 +19,6 @@ from game.text import straighten_quotes
 
 logger = logging.getLogger(__name__)
 
-STORYTELLER_PREFIX = "@storyteller"
-
 # Group event types; Channels calls the consumer method with "." replaced by "_".
 POST_CREATED = "scene.post"
 CHARACTER_JOINED = "scene.characters"
@@ -82,11 +80,7 @@ def create_post(scene, form):
     except ValueError as exc:
         raise ActionFailed("Command does not match the expected format.") from exc
     if post is None:
-        # add_post returns None both for storyteller messages and for commands
-        # it could not parse; only the first is a success.
-        if message.lower().startswith(STORYTELLER_PREFIX):
-            return ServiceResult.ok("Message sent to the storyteller.")
-        raise ActionFailed("Command does not match the expected format.")
+        return ServiceResult.ok("Message sent to the storyteller.")
     broadcast(scene.pk, POST_CREATED, post_id=post.pk)
     return ServiceResult.ok("Post added successfully!", obj=post)
 

@@ -176,9 +176,9 @@ Ordering: `-date_of_scene`, `-date_played`.
 Methods:
 
 - `add_character(character)`: adds a character (or looks one up by name).
-- `add_post(character, display, message)`: the model-level posting rule. See
-  [scenes](scenes.md#posting). Returns the new `Post`, or `None` for a storyteller
-  message or a malformed dice command.
+- `add_post(character, display, message)` returns the new `Post` or `None` for a
+  storyteller note. A malformed dice command raises `ValueError` and rolls back
+  the posting transaction. See [scenes](scenes.md#posting).
 - `close()` sets `finished`, enrolls every character in the `Week` ending on the
   Sunday on or after the greatest post timestamp's date (today if there are no posts),
   and saves.
@@ -302,9 +302,9 @@ any `CharacterModel` subclass, and ignores the `IntegrityError` of a concurrent 
 
 - `owner` and `chronicle` properties return the character's, so permission checks can
   treat a journal like the character.
-- `add_post(date, message)`: runs the message through `message_processing` (point
-  spends and dice commands, as in scenes), converts `date` to an aware datetime and
-  creates a `JournalEntry`. Returns `None` if the dice command is malformed.
+- `add_post(date, message)` applies point tags and dice commands to the concrete
+  character, converts `date` to an aware datetime, and creates a `JournalEntry`.
+  A malformed command raises `ValueError` and leaves the journal unchanged.
 - `all_entries()`, `get_absolute_url()` (`game:journal`).
 
 ### JournalEntry

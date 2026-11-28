@@ -126,7 +126,10 @@ class JournalEntryCreateView(JournalActionView):
         return kwargs
 
     def perform(self, form):
-        form.save()
+        try:
+            form.save()
+        except ValueError as exc:
+            raise ActionFailed("Command does not match the expected format.") from exc
 
 
 class JournalResponseView(JournalActionView):

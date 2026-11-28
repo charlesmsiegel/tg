@@ -518,10 +518,13 @@ class Scene(models.Model):
     def total_posts(self):
         return Post.objects.filter(scene=self).count()
 
+    @transaction.atomic
     def add_post(self, character, display, message, *, storyteller=False):
-        """Record a post. ``storyteller`` says the poster may answer a storyteller
-        request in this scope; the caller decides that with ``PermissionManager``."""
-        # Handle None character (ST posts)
+        """Return the new post, or None for a note addressed to the storyteller.
+
+        The caller supplies ``storyteller`` when the poster can answer requests in
+        this scope. Malformed dice commands raise ValueError and roll back the post.
+        """
         if character is not None:
             if character not in self.characters.all():
                 self.add_character(character)
@@ -532,13 +535,10 @@ class Scene(models.Model):
             self.st_message = message[len("@storyteller ") :]
             self.save()
             return None
+        message, roll = process_message(character, message)
         if character is not None and self.waiting_for_st and storyteller:
             self.waiting_for_st = False
             self.save()
-        try:
-            message, roll = process_message(character, message)
-        except ValueError:
-            return
         post = Post.objects.create(
             character=character, message=message, display_name=display, scene=self, roll=roll
         )
@@ -775,11 +775,10 @@ class Journal(models.Model):
         """Return the character's chronicle for permission checks."""
         return self.character.chronicle if self.character else None
 
+    @transaction.atomic
     def add_post(self, date, message):
-        try:
-            message = message_processing(self.character, message)
-        except ValueError:
-            return
+        """Create a journal entry, raising ValueError for a malformed dice command."""
+        message = message_processing(self.character.get_real_instance(), message)
         # Convert date to timezone-aware datetime if needed
         if isinstance(date, datetime):
             aware_date = date if date.tzinfo is not None else make_aware(date)
@@ -851,10 +850,19 @@ def process_message(character, message):
     it as before, and the roll as data (``roll_record``) for the roll strip, or
     ``None`` when the message has no dice command. Raises ``ValueError`` when a
     dice command is malformed; the point spends saved before the command was
-    parsed are then rolled back, so a refused message costs nothing.
+    parsed are rolled back. The character instance also keeps its original
+    point totals so a caller can reuse it after a refused message.
     """
-    with transaction.atomic():
-        return _process_message(character, message)
+    original_attributes = vars(character).copy() if character is not None else None
+    try:
+        with transaction.atomic():
+            return _process_message(character, message)
+    except ValueError:
+        # A transaction rolls back the saved fields, but the caller keeps this instance.
+        if original_attributes is not None:
+            vars(character).clear()
+            vars(character).update(original_attributes)
+        raise
 
 
 def _process_message(character, message):

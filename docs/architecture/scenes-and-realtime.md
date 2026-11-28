@@ -81,16 +81,16 @@ consumer and the HTTP fallback both use it:
 - treats a message starting with `@storyteller` as a note to the storytellers: it sets
   `waiting_for_st` and `st_message`, creates **no** post and returns `None` (the scene then
   appears under "Scenes Needing Attention" on storytellers' dashboards);
+- runs `process_message()` for transcript posts. A malformed dice command raises
+  `ValueError` and rolls back point spends and cast additions;
 - clears `waiting_for_st` when a character owned by a storyteller of the scene's chronicle
   and gameline posts;
-- runs `process_message()` (point spends and dice, below); a malformed dice command
-  returns `None` without posting;
 - creates the `Post` and calls `UserSceneReadStatus.objects.record_post()`.
 
-`create_post()` turns the `None` results apart: a storyteller note succeeds with "Message
-sent to the storyteller."; anything else raises `ActionFailed("Command does not match the
-expected format.")`. On success it calls `broadcast(scene.pk, POST_CREATED,
-post_id=post.pk)`.
+`create_post()` reports a storyteller note as "Message sent to the storyteller."
+It converts malformed commands to `ActionFailed("Command does not match the
+expected format.")`. A successful transcript post calls
+`broadcast(scene.pk, POST_CREATED, post_id=post.pk)`.
 
 ## Dice commands and the roll strip
 

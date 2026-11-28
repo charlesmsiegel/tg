@@ -203,6 +203,29 @@ class JournalActionTests(GameActionTestBase):
         )
         self.assertRedirects(response, self.journal.get_absolute_url())
 
+    def test_malformed_roll_is_reported_as_a_failed_journal_entry(self):
+        self.login_as("owner")
+        url = reverse("game:journal_add_entry", kwargs={"pk": self.journal.pk})
+        for command in ("/roll abc", "#WP /roll abc"):
+            with self.subTest(command=command):
+                response = self.client.post(url, {"date": "2024-01-01", "message": command})
+                self.assertRedirects(response, self.journal.get_absolute_url())
+                self.assertEqual(
+                    _messages(response), ["Command does not match the expected format."]
+                )
+                self.assertFalse(self.journal.all_entries().exists())
+
+    def test_valid_roll_is_stored_in_the_journal_entry(self):
+        self.login_as("owner")
+        response = self.client.post(
+            reverse("game:journal_add_entry", kwargs={"pk": self.journal.pk}),
+            {"date": "2024-01-01", "message": "Tried to sneak /roll 5"},
+        )
+
+        self.assertRedirects(response, self.journal.get_absolute_url())
+        self.assertEqual(_messages(response), ["Journal entry added successfully!"])
+        self.assertIn("Tried to sneak: roll of 5 dice", self.journal.all_entries().get().message)
+
     def new_entry(self):
         return JournalEntry.objects.create(
             journal=self.journal,
