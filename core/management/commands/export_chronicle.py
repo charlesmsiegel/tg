@@ -133,7 +133,7 @@ class Command(BaseCommand):
         data = json.loads(serialize("json", [chronicle]))[0]
 
         # Add storyteller usernames
-        data["storytellers"] = [st.username for st in chronicle.storytellers.all()]
+        data["storytellers"] = [st.username for st in chronicle.gameline_storytellers.all()]
 
         return data
 
@@ -205,7 +205,7 @@ class Command(BaseCommand):
         """Export identity fields of chronicle STs and character owners."""
         # Get all STs and character owners
         user_ids = set()
-        user_ids.update(chronicle.storytellers.values_list("id", flat=True))
+        user_ids.update(chronicle.gameline_storytellers.values_list("id", flat=True))
 
         character_owners = (
             CharacterModel.objects.filter(chronicle=chronicle)

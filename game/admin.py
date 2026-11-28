@@ -67,6 +67,7 @@ class SceneAdmin(admin.ModelAdmin):
 class PostAdmin(admin.ModelAdmin):
     list_display = ("character", "display_name", "scene", "message")
     list_filter = ("scene", "character", "display_name")
+    readonly_fields = ("datetime_created",)
 
 
 @admin.register(SettingElement)

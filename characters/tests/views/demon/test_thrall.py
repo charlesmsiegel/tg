@@ -21,7 +21,7 @@ class TestThrallDetailView(TestCase):
         )
         self.st = User.objects.create_user(username="st", email="st@test.com", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
         self.thrall = Thrall.objects.create(
             name="Test Thrall",
@@ -98,7 +98,7 @@ class TestThrallUpdateView(TestCase):
         )
         self.st = User.objects.create_user(username="st", email="st@test.com", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
         self.thrall = Thrall.objects.create(
             name="Test Thrall",
@@ -143,7 +143,7 @@ class TestThrall404Handling(TestCase):
             username="testuser", email="test@test.com", password="password"
         )
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.user)
+        self.chronicle.gameline_storytellers.add(self.user)
 
     def test_thrall_detail_returns_404_for_invalid_pk(self):
         """Test that thrall detail returns 404 for non-existent character."""

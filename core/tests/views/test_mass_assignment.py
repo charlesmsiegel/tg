@@ -340,7 +340,7 @@ class TestCharacterMassAssignment(TestCase):
             username="attacker", email="attacker@test.com", password="password"
         )
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
         self.human = Human.objects.create(
             name="Test Human",

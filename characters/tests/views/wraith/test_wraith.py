@@ -28,7 +28,7 @@ class TestWraithDetailView(TestCase):
         )
         self.st = User.objects.create_user(username="st", email="st@test.com", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
         self.wraith = Wraith.objects.create(
             name="Test Wraith",
@@ -350,7 +350,7 @@ class TestWraithUpdateView(TestCase):
         )
         self.st = User.objects.create_user(username="st", email="st@test.com", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
         self.wraith = Wraith.objects.create(
             name="Test Wraith",
@@ -376,7 +376,7 @@ class TestWraithView404Handling(TestCase):
             username="testuser", email="test@test.com", password="password"
         )
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.user)
+        self.chronicle.gameline_storytellers.add(self.user)
 
     def test_wraith_detail_returns_404_for_invalid_pk(self):
         """Test that wraith detail returns 404 for non-existent character."""

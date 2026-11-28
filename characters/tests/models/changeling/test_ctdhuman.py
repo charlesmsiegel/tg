@@ -230,7 +230,7 @@ class TestCtDHumanCreateRoute(TestCase):
     def setUp(self):
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.valid_data = {
             "name": "CtDHuman",
             "owner": self.st.id,
@@ -317,7 +317,7 @@ class TestCtDHumanUpdateView(TestCase):
     def setUp(self):
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.ctdhuman = CtDHuman.objects.create(
             name="Test CtDHuman",
             description="Test description",
@@ -415,7 +415,7 @@ class TestCtDHumanBasicsView(TestCase):
         self.player = User.objects.create_user(username="User1", password="12345")
         self.st = User.objects.create_user(username="ST", password="12345")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
     def test_basics_view_requires_login(self):
         """Test that the basics view requires login."""
@@ -451,7 +451,7 @@ class TestCtDHumanExtrasView(TestCase):
     def setUp(self):
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         changeling_setup()
         self.ctdhuman = CtDHuman.objects.create(
             name="Test CtDHuman",
@@ -495,7 +495,7 @@ class TestCtDHumanCharacterCreationView(TestCase):
     def setUp(self):
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         changeling_setup()
 
     def test_creation_view_dispatches_to_correct_step(self):

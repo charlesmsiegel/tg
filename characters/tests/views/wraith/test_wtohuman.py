@@ -52,7 +52,7 @@ class TestWtOHumanBasicsView(TestCase):
         """An unscoped create page grants no chronicle ST controls."""
         st = User.objects.create_user(username="st", email="st@test.com", password="password")
         chronicle = Chronicle.objects.create(name="Test Chronicle")
-        chronicle.storytellers.add(st)
+        chronicle.gameline_storytellers.add(st)
 
         self.client.login(username="st", password="password")
         url = reverse("characters:wraith:create:wto_human")
@@ -245,7 +245,7 @@ class TestWtOHumanUpdateView(TestCase):
         )
         self.st = User.objects.create_user(username="st", email="st@test.com", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
         self.wtohuman = WtOHuman.objects.create(
             name="Test WtOHuman",
@@ -280,7 +280,7 @@ class TestWtOHumanView404Handling(TestCase):
             username="testuser", email="test@test.com", password="password"
         )
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.user)
+        self.chronicle.gameline_storytellers.add(self.user)
 
     def test_template_select_returns_404_for_invalid_pk(self):
         """Test that template select returns 404 for non-existent character."""

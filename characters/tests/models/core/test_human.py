@@ -842,7 +842,7 @@ class TestHumanCreateView(TestCase):
     def setUp(self):
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.valid_data = {
             "name": "Test Human",
             "owner": self.st.id,
@@ -888,7 +888,7 @@ class TestHumanUpdateView(TestCase):
         self.st = User.objects.create_user(username="ST", password="password")
         # The chronicle's head storyteller: a scoped editor, who gets the full form.
         self.chronicle = Chronicle.objects.create(name="Test Chronicle", head_st=self.st)
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.human = Human.objects.create(
             name="Test Human",
             owner=self.st,

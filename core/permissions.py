@@ -678,7 +678,7 @@ class PermissionManager:
 
         # Every assigned ST may read full objects in their chronicle, even
         # when their gameline assignment does not permit mutation.
-        if PermissionManager._model_has_field(chronicle_model, "storytellers"):
+        if PermissionManager._model_has_field(chronicle_model, "st_relationships"):
             filters |= Q(chronicle__st_relationships__user=user)
 
         return filters

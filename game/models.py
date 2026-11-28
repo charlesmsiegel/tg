@@ -24,7 +24,7 @@ from game.rolls import roll_strip as build_roll_strip
 
 
 class ObjectType(ValidatedSaveMixin, models.Model):
-    name = models.CharField(max_length=100, default="")
+    name = models.CharField(max_length=100, default="", validators=[validate_non_empty_name])
     type = models.CharField(
         default="",
         max_length=100,
@@ -49,11 +49,6 @@ class ObjectType(ValidatedSaveMixin, models.Model):
         super().clean()
         errors = {}
 
-        try:
-            validate_non_empty_name(self.name, "Object type name")
-        except ValidationError as e:
-            errors["name"] = e.messages[0]
-
         # Validate type is in valid choices (ObjectType-specific)
         valid_types = ["char", "loc", "obj"]
         if self.type not in valid_types:
@@ -69,7 +64,7 @@ class ObjectType(ValidatedSaveMixin, models.Model):
 
 
 class SettingElement(ValidatedSaveMixin, models.Model):
-    name = models.CharField(max_length=100, default="")
+    name = models.CharField(max_length=100, default="", validators=[validate_non_empty_name])
     description = models.TextField(default="")
     gameline = models.CharField(
         max_length=10,
@@ -85,36 +80,12 @@ class SettingElement(ValidatedSaveMixin, models.Model):
     def get_absolute_url(self):
         return reverse("game:setting_element:detail", kwargs={"pk": self.pk})
 
-    def clean(self):
-        """Validate setting element data before saving."""
-        super().clean()
-        errors = {}
-
-        # Validate name is not empty
-        if not self.name or not self.name.strip():
-            errors["name"] = "Setting element name is required"
-
-        if errors:
-            raise ValidationError(errors)
-
 
 class Gameline(ValidatedSaveMixin, models.Model):
-    name = models.CharField(max_length=100, default="")
+    name = models.CharField(max_length=100, default="", validators=[validate_non_empty_name])
 
     def __str__(self):
         return self.name
-
-    def clean(self):
-        """Validate gameline data before saving."""
-        super().clean()
-        errors = {}
-
-        # Validate name is not empty
-        if not self.name or not self.name.strip():
-            errors["name"] = "Gameline name is required"
-
-        if errors:
-            raise ValidationError(errors)
 
 
 class ChronicleQuerySet(models.QuerySet):
@@ -132,8 +103,13 @@ class ChronicleQuerySet(models.QuerySet):
 
 
 class Chronicle(ValidatedSaveMixin, models.Model):
-    name = models.CharField(max_length=100, default="")
-    storytellers = models.ManyToManyField(User, blank=True, through="STRelationship")
+    name = models.CharField(max_length=100, default="", validators=[validate_non_empty_name])
+    gameline_storytellers = models.ManyToManyField(
+        User,
+        blank=True,
+        through="STRelationship",
+        help_text="Storytellers with authority scoped to their assigned game lines",
+    )
 
     # Head storyteller (primary ST with full control)
     head_st = models.ForeignKey(
@@ -195,7 +171,7 @@ class Chronicle(ValidatedSaveMixin, models.Model):
         return reverse("game:npc", kwargs={"pk": self.pk})
 
     def storyteller_list(self):
-        return ", ".join([x.username for x in self.storytellers.all()])
+        return ", ".join([x.username for x in self.gameline_storytellers.all()])
 
     def add_setting_element(self, name, description):
         se = SettingElement.objects.get_or_create(name=name, description=description)[0]
@@ -243,10 +219,6 @@ class Chronicle(ValidatedSaveMixin, models.Model):
         """Validate chronicle data before saving."""
         super().clean()
         errors = {}
-
-        # Validate name is not empty
-        if not self.name or not self.name.strip():
-            errors["name"] = "Chronicle name is required"
 
         # Validate year is reasonable
         if self.year and (self.year < 1000 or self.year > 9999):
@@ -323,7 +295,7 @@ class STRelationship(ValidatedSaveMixin, models.Model):
 
 
 class Story(ValidatedSaveMixin, models.Model):
-    name = models.CharField(max_length=100, default="")
+    name = models.CharField(max_length=100, default="", validators=[validate_non_empty_name])
     xp_given = models.BooleanField(default=False)
     # Stories created before they belonged to a chronicle have none; the chronicle
     # page lists only its own stories and shows the unassigned ones to its managers.
@@ -340,18 +312,6 @@ class Story(ValidatedSaveMixin, models.Model):
 
     def get_absolute_url(self):
         return reverse("game:story:detail", kwargs={"pk": self.pk})
-
-    def clean(self):
-        """Validate story data before saving."""
-        super().clean()
-        errors = {}
-
-        # Validate name is not empty
-        if not self.name or not self.name.strip():
-            errors["name"] = "Story name is required"
-
-        if errors:
-            raise ValidationError(errors)
 
     @transaction.atomic
     def award_xp(self, character_awards):
@@ -534,11 +494,10 @@ class Scene(models.Model):
 
     def close(self):
         self.finished = True
-        latest_post = Post.objects.filter(scene=self).order_by("-datetime_created").first()
-        if latest_post is None:
-            from_date = date.today()
-        else:
-            from_date = latest_post.datetime_created.date()
+        latest_post_time = Post.objects.filter(scene=self).aggregate(
+            latest=Max("datetime_created")
+        )["latest"]
+        from_date = latest_post_time.date() if latest_post_time is not None else date.today()
 
         sunday_date = get_next_sunday(from_date)
 
@@ -587,7 +546,7 @@ class Scene(models.Model):
         return post
 
     def most_recent_post(self):
-        return Post.objects.filter(scene=self).order_by("-datetime_created").first()
+        return Post.objects.filter(scene=self).order_by("-pk").first()
 
     def award_xp(self, character_awards):
         """Award XP to characters based on dict of {character: bool}.
@@ -747,7 +706,7 @@ class Post(models.Model):
     display_name = models.CharField(max_length=100)
     scene = models.ForeignKey("game.Scene", on_delete=models.SET_NULL, null=True, db_index=True)
     message = models.TextField(default="")
-    datetime_created = models.DateTimeField(default=now, db_index=True)
+    datetime_created = models.DateTimeField(default=now, db_index=True, editable=False)
     # The dice command's outcome (``roll_record``) for the roll strip; the roll is
     # also written out in ``message``. Null for other posts and older rolls.
     roll = models.JSONField(null=True, blank=True, default=None)
@@ -765,7 +724,7 @@ class Post(models.Model):
             # Character-based queries (get all posts by a character chronologically)
             models.Index(fields=["character", "-datetime_created"]),
         ]
-        ordering = ["datetime_created"]
+        ordering = ["pk"]
 
     def __str__(self):
         if self.display_name:

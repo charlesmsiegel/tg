@@ -303,7 +303,7 @@ covered in [Adding reference data](../guides/adding-reference-data.md).
 All in [`game/models.py`](../../game/models.py):
 
 - **`Chronicle`**: a campaign. `head_st` (FK `User`) has full control; `game_storytellers`
-  (M2M `User`) may read everything but not edit; `storytellers` is an M2M to `User` through
+  (M2M `User`) have view-only access. `gameline_storytellers` is an M2M to `User` through
   **`STRelationship`** (`user`, `chronicle`, `gameline` → `game.Gameline`, unique together),
   which grants storyteller rights for one gameline. Also `theme`, `mood`, `year`, `headings`,
   `common_knowledge_elements` (M2M `SettingElement`) and `allowed_objects` (M2M `ObjectType`).

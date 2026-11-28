@@ -22,7 +22,7 @@ comes from chronicle_overview(), already filtered to what the viewer may read.
 {% endblock cover_title %}
 {% block cover_body %}
     <div class="tl-facts">
-        {% with storytellers=object.storytellers.distinct %}
+        {% with storytellers=object.gameline_storytellers.distinct %}
             {% if storytellers %}
                 <div class="tl-facts__row">
                     <span class="tl-facts__k">Storyteller{{ storytellers|length|pluralize }}</span>

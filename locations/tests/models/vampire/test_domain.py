@@ -225,7 +225,7 @@ class TestDomainViews(TestCase):
         """Test domain update view."""
         st = User.objects.create_user(username="st_user", password="password")
         chronicle = Chronicle.objects.create(name="Test Chronicle")
-        chronicle.storytellers.add(st)
+        chronicle.gameline_storytellers.add(st)
         chronicle.head_st = st
         chronicle.save(update_fields=["head_st"])
         domain = Domain.objects.create(
@@ -245,7 +245,7 @@ class TestDomainViews(TestCase):
         """Test updating domain via POST."""
         st = User.objects.create_user(username="st_user", password="password")
         chronicle = Chronicle.objects.create(name="Test Chronicle")
-        chronicle.storytellers.add(st)
+        chronicle.gameline_storytellers.add(st)
         chronicle.head_st = st
         chronicle.save(update_fields=["head_st"])
         domain = Domain.objects.create(

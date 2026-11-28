@@ -47,7 +47,7 @@ Unticked characters get nothing, but the scene is still marked awarded.
 A `Week` is identified by its `end_date` (a Sunday in practice); `start_date` is
 `end_date - 7 days` and both ends are inclusive.
 
-**Enrollment.** `Scene.close()` finds the date of the scene's latest post (today if
+**Enrollment.** `Scene.close()` takes the date of the greatest post timestamp (today if
 there is none), takes `get_next_sunday()` of it (the same day if it is a Sunday),
 gets or creates the `Week` with that `end_date`, and adds every character in the scene
 to `Week.characters`. Marking a scene finished through `SceneUpdateView` does not run

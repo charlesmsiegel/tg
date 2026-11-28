@@ -18,7 +18,7 @@ class ExportChronicleUsersTests(TestCase):
         self.st = User.objects.create_user("st", email="st@example.com", password="st-pass")
         self.player = User.objects.create_user("player", password="player-pass")
         self.chronicle = Chronicle.objects.create(name="Exported")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         Human.objects.create(name="PC", owner=self.player, chronicle=self.chronicle)
         handle, self.path = tempfile.mkstemp(suffix=".json")
         os.close(handle)

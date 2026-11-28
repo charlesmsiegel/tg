@@ -108,7 +108,7 @@ class VampireChargenTestCase(TestCase):
             password="testpassword",
         )
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.chronicle.head_st = self.st
         self.chronicle.save(update_fields=["head_st"])
 

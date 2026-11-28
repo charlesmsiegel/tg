@@ -21,7 +21,7 @@ class TestMageCreationForm(TestCase):
         self.player = User.objects.create_user(username="Test", password="password")
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
         self.affiliation = MageFaction.objects.filter(parent=None).first()
         self.faction = MageFaction.objects.filter(parent=self.affiliation).first()

@@ -29,7 +29,7 @@ class WtAHumanViewTestCase(TestCase):
             email="st@test.com",
             password="stpassword",
         )
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.chronicle.head_st = self.st
         self.chronicle.save(update_fields=["head_st"])
 

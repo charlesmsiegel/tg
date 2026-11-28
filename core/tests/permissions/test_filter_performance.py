@@ -12,7 +12,8 @@ from django.test import TestCase, override_settings
 from characters.models.core.character import Character
 from core.models import Observer
 from core.permissions import PermissionManager
-from game.models import Chronicle
+from game.models import Chronicle, Gameline, STRelationship
+from locations.models.core import LocationModel
 
 
 class FilterQuerysetPerformanceTest(TestCase):
@@ -110,6 +111,25 @@ class FilterQuerysetPerformanceTest(TestCase):
         qs = PermissionManager.filter_queryset_for_user(self.game_st, Character.objects.all())
         self.assertIn(self.owned_character, qs)
         self.assertIn(self.player_character, qs)
+
+    def test_gameline_st_sees_full_characters_and_locations_in_their_chronicle(self):
+        gameline_st = User.objects.create_user("perf_gameline_st")
+        gameline = Gameline.objects.create(name="Mage: the Ascension")
+        STRelationship.objects.create(user=gameline_st, chronicle=self.chronicle, gameline=gameline)
+        location = LocationModel.objects.create(name="Library", chronicle=self.chronicle)
+        LocationModel.objects.create(name="Other Library", chronicle=self.other_chronicle)
+
+        characters = PermissionManager.filter_full_view_characters_for_user(
+            gameline_st, Character.objects.all()
+        )
+        locations = PermissionManager.filter_full_view_locations_for_user(
+            gameline_st, LocationModel.objects.all()
+        )
+
+        self.assertCountEqual(
+            characters, [self.owned_character, self.player_character, self.unfinished_character]
+        )
+        self.assertQuerySetEqual(locations, [location])
 
     def test_player_sees_chronicle_characters(self):
         """A player can discover public cards at every creation status."""

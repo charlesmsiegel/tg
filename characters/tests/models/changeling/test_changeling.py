@@ -575,7 +575,7 @@ class TestChangelingCreateRoute(TestCase):
     def setUp(self):
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.valid_data = {
             "name": "Changeling",
             "owner": self.st.id,
@@ -691,7 +691,7 @@ class TestChangelingUpdateView(TestCase):
     def setUp(self):
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         self.changeling = Changeling.objects.create(
             name="Test Changeling",
             owner=self.st,
@@ -1071,7 +1071,7 @@ class TestChangelingBasicsView(TestCase):
         self.player = User.objects.create_user(username="User1", password="12345")
         self.st = User.objects.create_user(username="ST", password="12345")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
     def test_basics_view_requires_login(self):
         """Test that the basics view requires login."""
@@ -1114,7 +1114,7 @@ class TestChangelingArtsRealmsValidation(TestCase):
     def setUp(self):
         self.st = User.objects.create_user(username="ST", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
         changeling_setup()
         self.changeling = Changeling.objects.create(
             name="Test Changeling",

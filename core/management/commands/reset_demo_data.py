@@ -124,7 +124,7 @@ class Command(BaseCommand):
             year=2025,
             headings="vtm_heading",
         )
-        chronicle.storytellers.add(User.objects.get(username="demo_st"))
+        chronicle.gameline_storytellers.add(User.objects.get(username="demo_st"))
         chronicle.save()
 
         self.stdout.write(f"  ✓ Created demo chronicle: {chronicle.name} (ID: {chronicle.id})")

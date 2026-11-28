@@ -30,7 +30,7 @@ class TestSorcererDetailView(TestCase):
         )
         self.st = User.objects.create_user(username="st", email="st@test.com", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
         self.sorcerer = Sorcerer.objects.create(
             name="Test Sorcerer",
@@ -228,7 +228,7 @@ class TestSorcererUpdateView(TestCase):
         )
         self.st = User.objects.create_user(username="st", email="st@test.com", password="password")
         self.chronicle = Chronicle.objects.create(name="Test Chronicle")
-        self.chronicle.storytellers.add(self.st)
+        self.chronicle.gameline_storytellers.add(self.st)
 
         self.sorcerer = Sorcerer.objects.create(
             name="Test Sorcerer",
