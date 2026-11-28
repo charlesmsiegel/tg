@@ -59,6 +59,21 @@ class BuildRoutePolicyManifestTests(SimpleTestCase):
             )
         self.assertEqual(MANIFEST.read_bytes(), before)
 
+    def test_explicit_manifest_destination_replaces_the_temporary_manifest(self):
+        with TemporaryDirectory() as directory:
+            reviewed = Path(directory) / "route_policy_manifest.py"
+            reviewed.write_bytes(MANIFEST.read_bytes())
+            candidate = "core.views.test_candidate.NewView"
+            with (
+                mock.patch.object(generator, "MANIFEST", reviewed),
+                mock.patch.object(
+                    generator, "build_policies", return_value=VIEW_POLICIES | {candidate: "LOGIN"}
+                ),
+            ):
+                generator.main(["--output", str(reviewed)])
+
+            self.assertIn(f"\n{candidate}\n", reviewed.read_text(encoding="utf-8"))
+
     def test_diff_is_empty_for_the_reviewed_manifest(self):
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):

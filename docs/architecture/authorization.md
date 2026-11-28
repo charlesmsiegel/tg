@@ -138,8 +138,10 @@ Every routed target and the `default_redirect` target must have a policy too.
   prints a candidate to stdout and carries forward existing reviewed policies for the routed
   views. Item and location registries keep their own policies. Use
   `python scripts/build_route_policy_manifest.py --diff` to see the proposed changes or
-  `--output PATH` to write a candidate to an explicitly chosen file. Review each suggested
-  policy for a new view before adding it to the manifest.
+  `--output PATH` to write a candidate to an explicitly chosen file. The diff shows
+  entries for removed routes as deletions. Review each suggested policy for a new view
+  before adding it to the manifest. To replace the manifest with the candidate, explicitly
+  pass `--output core/route_policy_manifest.py` after reviewing the diff.
 
 The runtime never generates policies.
 
