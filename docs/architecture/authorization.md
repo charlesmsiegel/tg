@@ -132,8 +132,9 @@ Every routed target and the `default_redirect` target must have a policy too.
 ### Building the manifest
 
 - [`scripts/inventory_authorization_routes.py`](../../scripts/inventory_authorization_routes.py)
-  prints the effective URL/view inventory, including every `DictView` branch, as Markdown. It is
-  read-only: `python scripts/inventory_authorization_routes.py > route-inventory.md`.
+  prints the effective URL and view inventory, including `DictView` branches. Use the
+  default Markdown format or pass `--format tsv`. The report shows the declared policy
+  and the login requirement described in `core.access_policy.POLICY_LOGIN`.
 - [`scripts/build_route_policy_manifest.py`](../../scripts/build_route_policy_manifest.py)
   prints a candidate to stdout and carries forward existing reviewed policies for the routed
   views. Item and location registries keep their own policies. Use
@@ -142,6 +143,13 @@ Every routed target and the `default_redirect` target must have a policy too.
   entries for removed routes as deletions. Review each suggested policy for a new view
   before adding it to the manifest. To replace the manifest with the candidate, explicitly
   pass `--output core/route_policy_manifest.py` after reviewing the diff.
+
+The generator, audits and route guards use the typed records from
+[`core/route_inventory.py`](../../core/route_inventory.py). The shared walker records
+namespaced URL patterns, router branches and the actual target views. Character-creation
+steps come from the mappings on routers with `chargen_router` enabled. The inventory
+shows invalid targets, and the generator requires every target to resolve and each
+project policy name to identify one view.
 
 The runtime never generates policies.
 

@@ -15,6 +15,7 @@ from characters.models.core import CharacterModel
 from core.api.auth import LoginView
 from core.registries import get_registry
 from core.route_policy_manifest import VIEW_POLICIES
+from core.views.generic import DictView
 from scripts import build_route_policy_manifest as generator
 
 MANIFEST = Path(__file__).resolve().parents[2] / "core" / "route_policy_manifest.py"
@@ -114,3 +115,26 @@ class BuildRoutePolicyManifestTests(SimpleTestCase):
         reviewed = "core.api.auth.LoginView"
         classify.assert_called_once_with(candidate, ProposedCharacterDetailView, set())
         self.assertEqual(policies, {candidate: "OBJECT_DETAIL", reviewed: VIEW_POLICIES[reviewed]})
+
+    def test_invalid_router_branch_blocks_candidate_generation(self):
+        class BrokenRouter(DictView):
+            view_mapping = {"missing": None}
+
+        resolver = SimpleNamespace(url_patterns=[path("broken/", BrokenRouter.as_view())])
+        with (
+            mock.patch.object(generator, "get_resolver", return_value=resolver),
+            self.assertRaisesRegex(ValueError, r"broken/.*missing"),
+        ):
+            generator.build_policies()
+
+    def test_distinct_callbacks_cannot_share_a_project_policy_name(self):
+        first = type("AmbiguousView", (DetailView,), {"__module__": __name__})
+        second = type("AmbiguousView", (DetailView,), {"__module__": __name__})
+        resolver = SimpleNamespace(
+            url_patterns=[path("first/", first.as_view()), path("second/", second.as_view())]
+        )
+        with (
+            mock.patch.object(generator, "get_resolver", return_value=resolver),
+            self.assertRaisesRegex(ValueError, "AmbiguousView"),
+        ):
+            generator.build_policies()

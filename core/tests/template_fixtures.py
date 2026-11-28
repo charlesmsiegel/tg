@@ -19,11 +19,12 @@ from django.apps import apps
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, models, transaction
-from django.urls import URLPattern, URLResolver, get_resolver, reverse
+from django.urls import get_resolver, reverse
 from django.urls.exceptions import NoReverseMatch
 
 from characters.models.core import CharacterModel
 from characters.models.core.specialty import Specialty
+from core.route_inventory import iter_patterns
 from game.models import Chronicle, Gameline, Post, Scene, STRelationship
 from items.models.core import ItemModel
 from locations.models.core import LocationModel
@@ -218,20 +219,16 @@ def _slug(*parts):
 
 def list_urls():
     """Every routed list/index page of the object apps that takes no arguments."""
-
-    def walk(patterns, namespaces=()):
-        for pattern in patterns:
-            if isinstance(pattern, URLResolver):
-                scope = namespaces + ((pattern.namespace,) if pattern.namespace else ())
-                yield from walk(pattern.url_patterns, scope)
-            elif isinstance(pattern, URLPattern) and pattern.name:
-                name = ":".join((*namespaces, pattern.name))
-                if namespaces and namespaces[0] in {"characters", "items", "locations", "game"}:
-                    if "list" in name.split(":") or pattern.name in {"index", "chronicles"}:
-                        yield name
-
+    names = {
+        leaf.name
+        for leaf in iter_patterns(get_resolver().url_patterns)
+        if leaf.name
+        and leaf.namespaces
+        and leaf.namespaces[0] in {"characters", "items", "locations", "game"}
+        and ("list" in leaf.name.split(":") or leaf.pattern.name in {"index", "chronicles"})
+    }
     urls = {}
-    for name in sorted(set(walk(get_resolver().url_patterns))):
+    for name in sorted(names):
         try:
             urls[name] = reverse(name)
         except NoReverseMatch:

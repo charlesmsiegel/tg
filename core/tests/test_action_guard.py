@@ -9,9 +9,10 @@ from django.test import SimpleTestCase
 from django.urls import get_resolver
 from django.views.generic import DetailView
 
-from core.views.generic import DictView
+from core.access_policy import PROJECT_PREFIXES
+from core.route_inventory import walk
 
-APPS = ("accounts", "characters", "core", "game", "items", "locations", "widgets")
+APPS = tuple(prefix.removesuffix(".") for prefix in PROJECT_PREFIXES)
 
 
 def _view_modules():
@@ -61,34 +62,13 @@ class ActionGuardTests(SimpleTestCase):
         self.assertEqual(offenders, [], "Give each action its own endpoint (core.actions)")
 
     def test_routed_detail_views_do_not_handle_post(self):
-        seen, offenders = set(), []
-
-        def visit(view):
-            if not isinstance(view, type) or view in seen:
-                return
-            seen.add(view)
-            if issubclass(view, DictView):
-                mapping = view.view_mapping
-                if isinstance(mapping, property):
-                    mapping = view().view_mapping
-                for target in dict(mapping).values():
-                    visit(target)
-                visit(view.default_redirect)
-                return
-            if (
-                issubclass(view, DetailView)
-                and view.__module__.startswith(tuple(f"{app}." for app in APPS))
-                and hasattr(view, "post")
-            ):
-                offenders.append(f"{view.__module__}.{view.__qualname__}")
-
-        def walk(patterns):
-            for pattern in patterns:
-                if hasattr(pattern, "url_patterns"):
-                    walk(pattern.url_patterns)
-                else:
-                    visit(getattr(pattern.callback, "view_class", None))
-
-        walk(get_resolver().url_patterns)
+        seen = {row.view for row in walk(get_resolver().url_patterns) if isinstance(row.view, type)}
+        offenders = {
+            f"{view.__module__}.{view.__qualname__}"
+            for view in seen
+            if issubclass(view, DetailView)
+            and view.__module__.startswith(PROJECT_PREFIXES)
+            and hasattr(view, "post")
+        }
         self.assertGreater(len(seen), 100)
         self.assertEqual(sorted(offenders), [])

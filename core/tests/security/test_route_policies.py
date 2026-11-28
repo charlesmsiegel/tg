@@ -8,22 +8,18 @@ from django.test import RequestFactory, SimpleTestCase
 from django.urls import get_resolver
 
 from characters.models.core import CharacterModel, Group
-from core.access_policy import PROJECT_PREFIXES, authorize_route, route_policy
+from core.access_policy import authorize_route, route_policy
 from core.models import CharacterTemplate
 from core.registries import get_registry
+from core.route_inventory import project_targets, walk
 from core.route_policy_manifest import POLICIES, VIEW_POLICIES
 from items.models.core import ItemModel
 from locations.models.core import LocationModel
-from scripts.inventory_authorization_routes import walk
 
 
 class RoutePolicyTests(SimpleTestCase):
     def test_every_project_route_and_router_target_has_one_policy(self):
-        names = {
-            row[2]
-            for row in walk(get_resolver().url_patterns)
-            if row[2].startswith(PROJECT_PREFIXES)
-        }
+        names = project_targets(walk(get_resolver().url_patterns))
         registered = {
             action.view_path: action.policy
             for app in ("items", "locations")
@@ -32,14 +28,12 @@ class RoutePolicyTests(SimpleTestCase):
         }
         self.assertFalse(registered.keys() & VIEW_POLICIES.keys(), "Policy has two sources")
         declared = VIEW_POLICIES | registered
-        self.assertEqual(names, declared.keys())
+        self.assertEqual(names.keys(), declared.keys())
         self.assertEqual(
             sum(len(group) for group in POLICIES.values()) + len(registered), len(names)
         )
         for name, policy in declared.items():
-            module, class_name = name.rsplit(".", 1)
-            target = getattr(importlib.import_module(module), class_name)
-            self.assertEqual(route_policy(target), policy, name)
+            self.assertEqual(route_policy(names[name]), policy, name)
 
     def test_unknown_route_has_no_implicit_fallback(self):
         class NewUnreviewedView:

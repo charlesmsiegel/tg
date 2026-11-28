@@ -1,32 +1,35 @@
 """Read-only item/location route inventory: python scripts/inventory_model_routes.py."""
 
+# The standalone command configures Django before importing project views.
+# ruff: noqa: E402
+
 import json
 import os
 import sys
 from pathlib import Path
 
-import django
-from django.urls import URLResolver, get_resolver
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "tg.settings")
+    import django
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "tg.settings")
+    django.setup()
+
+from django.urls import get_resolver
+
+from core.access_policy import route_name
+from core.route_inventory import iter_patterns
 
 
 def inventory(patterns, prefix="", namespaces=()):
-    for pattern in patterns:
-        route = prefix + str(pattern.pattern)
-        if isinstance(pattern, URLResolver):
-            scope = namespaces + ((pattern.namespace,) if pattern.namespace else ())
-            yield from inventory(pattern.url_patterns, route, scope)
-        elif namespaces and namespaces[0] in {"items", "locations"}:
-            view = getattr(pattern.callback, "view_class", pattern.callback)
+    for leaf in iter_patterns(patterns, prefix=prefix, namespaces=namespaces):
+        if leaf.namespaces and leaf.namespaces[0] in {"items", "locations"}:
             yield {
-                "name": ":".join((*namespaces, pattern.name or "")),
-                "path": route,
-                "view": f"{view.__module__}.{view.__name__}",
+                "name": leaf.name or ":".join((*leaf.namespaces, "")),
+                "path": leaf.route,
+                "view": route_name(leaf.view),
             }
 
 
 if __name__ == "__main__":
-    django.setup()
     print(json.dumps(list(inventory(get_resolver().url_patterns)), indent=2))

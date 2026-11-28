@@ -222,6 +222,7 @@ There is no `show_urls` command. Two read-only scripts print route tables:
 
 ```bash
 python scripts/inventory_authorization_routes.py > route-inventory.md   # every route and router branch, with its guard
+python scripts/inventory_authorization_routes.py --format tsv > route-inventory.tsv
 python scripts/inventory_model_routes.py                                # item and location routes as JSON
 ```
 

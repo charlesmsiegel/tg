@@ -11,7 +11,6 @@ registries. Review the suggestions for any newly routed views.
 
 import argparse
 import difflib
-import importlib
 import os
 import sys
 from collections import defaultdict
@@ -33,13 +32,12 @@ from django.urls import get_resolver
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from characters.models.core import CharacterModel
-from core.access_policy import PROJECT_PREFIXES
 from core.actions import ObjectActionView
 from core.registries import get_registry
+from core.route_inventory import project_targets, walk
 from core.route_policy_manifest import POLICIES, VIEW_POLICIES
 from core.services.approval import ApprovalService
 from core.views.generic import DictView
-from scripts.inventory_authorization_routes import walk
 
 PLAYER_MODELS = tuple(
     CharacterModel if kind == "character" else model
@@ -92,19 +90,11 @@ def build_policies():
         for entry in get_registry(app)
         for action in entry.actions.values()
     }
-    names = {row[2] for row in rows if row[2].startswith(PROJECT_PREFIXES)} - registered
-    step_names = {
-        row[2]
-        for row in rows
-        if row[1]
-        and row[1].rsplit("/", 1)[-1].isdigit()
-        and row[0].startswith(("characters/", "locations/"))
-    }
-    policies = {name: VIEW_POLICIES[name] for name in names & VIEW_POLICIES.keys()}
-    for name in sorted(names - policies.keys()):
-        module, class_name = name.rsplit(".", 1)
-        view = getattr(importlib.import_module(module), class_name)
-        policies[name] = classify(name, view, step_names)
+    targets = {name: view for name, view in project_targets(rows).items() if name not in registered}
+    step_names = {row.name for row in rows if row.chargen_step}
+    policies = {name: VIEW_POLICIES[name] for name in targets.keys() & VIEW_POLICIES.keys()}
+    for name in sorted(targets.keys() - policies.keys()):
+        policies[name] = classify(name, targets[name], step_names)
     return policies
 
 
