@@ -16,6 +16,7 @@ import os
 import sys
 from collections import defaultdict
 from pathlib import Path
+from shutil import copymode
 from tempfile import NamedTemporaryFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -142,9 +143,15 @@ def write_candidate(output, source):
     try:
         with file:
             file.write(source)
+        if output.exists():
+            copymode(output, staged)
         staged.replace(output)
     finally:
-        staged.unlink(missing_ok=True)
+        if staged.exists():
+            # A failed replacement can leave a read-only staging file on Windows.
+            if sys.platform == "win32":
+                staged.chmod(0o600)
+            staged.unlink()
 
 
 def main(argv=None):

@@ -285,7 +285,7 @@ base class:
 
 The route policy generator derives its player-object models from
 `ApprovalService.OBJECT_MODEL_MAP`. It uses `CharacterModel` for the character entry
-to cover the base model and all subclasses. [Route policy generator](../../scripts/build_route_policy_manifest.py) · [Approval service](../../core/services/approval.py)
+to cover the base model and all subclasses (see [the approval service](../../core/services/approval.py)).
 Reference models that subclass `Model` also have `owner`, `chronicle` and `status` columns.
 Their routes follow the public and staff policies in the table above.
 

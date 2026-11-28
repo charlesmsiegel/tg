@@ -2,6 +2,7 @@ import ast
 import contextlib
 import io
 from pathlib import Path
+from shutil import copymode
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import mock
@@ -69,10 +70,12 @@ class BuildRoutePolicyManifestTests(SimpleTestCase):
                 mock.patch.object(
                     generator, "build_policies", return_value=VIEW_POLICIES | {candidate: "LOGIN"}
                 ),
+                mock.patch.object(generator, "copymode", wraps=copymode) as preserve_mode,
             ):
                 generator.main(["--output", str(reviewed)])
 
             self.assertIn(f"\n{candidate}\n", reviewed.read_text(encoding="utf-8"))
+            self.assertEqual(preserve_mode.call_args.args[0], reviewed)
 
     def test_diff_is_empty_for_the_reviewed_manifest(self):
         stdout = io.StringIO()
