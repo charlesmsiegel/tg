@@ -6,7 +6,7 @@ from django.apps import AppConfig
 from django.test import SimpleTestCase, override_settings
 
 from core.local_apps import project_app_configs
-from scripts import template_similarity
+from scripts import screenshot_settings, template_similarity
 
 
 class ProjectAppTests(SimpleTestCase):
@@ -38,8 +38,6 @@ class ProjectAppTests(SimpleTestCase):
             self.assertEqual(template_similarity.collect(root), [included])
 
     def test_screenshot_settings_keep_guarded_migrations(self):
-        from scripts import screenshot_settings
-
         self.assertEqual(
             screenshot_settings.MIGRATION_MODULES,
             dict.fromkeys(

@@ -2,14 +2,25 @@
 
 Named leaves describe mounted URLs. Audit rows retain each branch and the
 actual view object so each consumer can use routing evidence without resolving
-a dotted name or inferring policy from a URL string.
+a dotted name or inferring policy from a URL string. Standalone tools configure
+Django at their entry points before importing this library.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.urls import URLPattern, URLResolver
 from django.views import View
+
+from core.access_policy import PROJECT_PREFIXES, route_name
+from core.mixins import (
+    CharacterOwnerOrSTMixin,
+    OwnerRequiredMixin,
+    PermissionRequiredMixin,
+    StorytellerRequiredMixin,
+)
+from core.views.generic import DictView
 
 ROUTER_TARGET_ATTRS = ("view_mapping", "default_redirect", "public_view_class")
 FALLBACK_BRANCHES = {"default_redirect": "<default>", "public_view_class": "<public>"}
@@ -70,9 +81,6 @@ def is_chargen_step(router, attribute):
 
 def descendants(view_class, trail=(), *, initkwargs=None, prefix=""):
     """Yield nested router branches while keeping malformed mappings visible."""
-    # Named URL enumeration can be imported before the Django app registry is ready.
-    from core.views.generic import DictView
-
     if not isinstance(view_class, type) or not issubclass(view_class, DictView):
         return
     # A mounted router can dispatch to the same class with its default kwargs.
@@ -108,15 +116,6 @@ def descendants(view_class, trail=(), *, initkwargs=None, prefix=""):
 
 
 def _class_gate(view, initkwargs):
-    from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
-
-    from core.mixins import (
-        CharacterOwnerOrSTMixin,
-        OwnerRequiredMixin,
-        PermissionRequiredMixin,
-        StorytellerRequiredMixin,
-    )
-
     mro = view.__mro__
     if PermissionRequiredMixin in mro:
         permission = initkwargs.get(
@@ -137,8 +136,6 @@ def _class_gate(view, initkwargs):
 
 
 def _describe(route, branch, view, *, error="", chargen_step=False, initkwargs=None):
-    from core.access_policy import route_name
-
     if view is None:
         return RoutedTarget(route, branch, error, None, "mapping error", "no", "unknown")
     name = route_name(view)
@@ -171,8 +168,6 @@ def walk(patterns):
 
 def project_targets(rows):
     """Require an unambiguous, complete audit before using it to review policies."""
-    from core.access_policy import PROJECT_PREFIXES
-
     targets = {}
     for row in rows:
         if row.view is None:
