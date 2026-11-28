@@ -283,11 +283,11 @@ base class:
 | Write access | Staff only (`STAFF_WRITE`) | Owner while a draft, scoped storytellers, staff |
 | Approval | None | `Un` → `Sub` → `App` workflow |
 
-The player-object list matches `PLAYER_MODELS` in
-[`scripts/build_route_policy_manifest.py`](../../scripts/build_route_policy_manifest.py) and
-the types in `ApprovalService.OBJECT_MODEL_MAP` ([`core/services/approval.py`](../../core/services/approval.py)),
-which uses `Character` rather than `CharacterModel`. Reference models that subclass `Model` still have `owner`,
-`chronicle` and `status` columns; their routes do not use them for access.
+The route policy generator derives its player-object models from
+`ApprovalService.OBJECT_MODEL_MAP`. It uses `CharacterModel` for the character entry
+to cover the base model and all subclasses (see [the approval service](../../core/services/approval.py)).
+Reference models that subclass `Model` also have `owner`, `chronicle` and `status` columns.
+Their routes follow the public and staff policies in the table above.
 
 Many non-polymorphic models (for example `Book`, `Language`, `NewsItem`, `HouseRule`,
 `accounts.Profile`, `game.Chronicle`, `game.Story`, `game.Week`) mix in
