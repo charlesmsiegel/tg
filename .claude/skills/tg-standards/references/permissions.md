@@ -41,8 +41,8 @@ every route can be enumerated and tested in one place.
 Add manifest entries to the matching `frozenset` in sorted order, as the dotted
 `module.ClassName` of the class that URL routing resolves. Remove the entry when you remove
 the view: `test_every_project_route_and_router_target_has_one_policy` fails on stale
-entries too. `scripts/build_route_policy_manifest.py` overwrites the manifest; use its
-output only as a suggestion.
+entries too. `scripts/build_route_policy_manifest.py --diff` previews a candidate against
+the reviewed manifest. Review the suggestions for any newly routed views.
 
 ## Object checks
 

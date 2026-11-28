@@ -221,7 +221,8 @@ middleware. It turns a redirect to `settings.LOGIN_URL` for an anonymous user (w
    [`core/tests/security/`](../tests/security/).
 
 [`scripts/build_route_policy_manifest.py`](../../scripts/build_route_policy_manifest.py)
-can generate a starting manifest for review; the runtime never generates policies.
+prints a candidate manifest with existing reviewed entries and suggestions for new views.
+Use `--diff` to preview changes or `--output PATH` to save a candidate for review.
 
 ## Capabilities for templates
 

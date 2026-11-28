@@ -135,11 +135,11 @@ Every routed target and the `default_redirect` target must have a policy too.
   prints the effective URL/view inventory, including every `DictView` branch, as Markdown. It is
   read-only: `python scripts/inventory_authorization_routes.py > route-inventory.md`.
 - [`scripts/build_route_policy_manifest.py`](../../scripts/build_route_policy_manifest.py)
-  classifies every routed project view with the heuristics in its `classify()` function and
-  **overwrites** `core/route_policy_manifest.py`. Its output is a starting point, not the
-  reviewed manifest: it also emits the registry-declared item and location views (which must not
-  be in the manifest) and differs from several hand-reviewed entries. Run it only on a clean
-  working tree, then keep only the entries for your new views and review each one.
+  prints a candidate to stdout and carries forward existing reviewed policies for the routed
+  views. Item and location registries keep their own policies. Use
+  `python scripts/build_route_policy_manifest.py --diff` to see the proposed changes or
+  `--output PATH` to write a candidate to an explicitly chosen file. Review each suggested
+  policy for a new view before adding it to the manifest.
 
 The runtime never generates policies.
 
