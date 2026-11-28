@@ -168,8 +168,9 @@ detective = CharacterTemplate.objects.get_or_create(
 Rules from the model:
 
 - `(gameline, character_type, name)` is unique.
-- `CharacterTemplate.clean()` requires a `character_type` and accepts only the
-  gamelines `wod`, `vtm`, `wta`, `mta`, `wto`, `ctd` and `dtf`.
+- `CharacterTemplate.clean()` requires a `character_type` and calls
+  `core.validators.validate_gameline` to accept any code in `settings.GAMELINES`
+  through the derived `settings.GAMELINE_CHOICES`.
 - JSON shapes, from the field help text: `attributes`, `abilities` and `powers` map a
   property name to a rating; `backgrounds` and `merits_flaws` are lists of
   `{"name": ..., "rating": ...}`; `specialties` are `"Ability (Specialty)"` strings;
