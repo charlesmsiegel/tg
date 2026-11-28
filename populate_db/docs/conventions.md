@@ -36,15 +36,20 @@ below); that is explicit and does not rely on names.
 
 ### The `_INC` suffix
 
-Nine scripts end in `_INC`: `merits_and_flaws_INC.py`, `mage/effects_INC.py`,
-`mage/houses_INC.py`, `mage/instruments_INC.py`, `mage/paradigms_INC.py`,
-`mage/practices_INC.py`, `mage/wonders_INC.py`, `werewolf/fomor_powers_INC.py` and
-`werewolf/gifts_INC.py`. The loader gives the suffix no meaning: these files are
-discovered, sorted, filtered and run like every other script, and nothing else in the
-repository defines it. Several of them are imported by other scripts
-(`effects_INC`, `practices_INC`, `paradigms_INC`, `instruments_INC`), others are not.
-Treat the suffix as part of the file name; keep it when you edit these files so
-imports and `--only` filters keep working.
+`_INC` is a historical filename suffix. The loader discovers, sorts, filters and
+runs these files the same way as every other script. Keep the existing filenames
+so imports and `--only` filters keep working.
+
+| File | Imported by seed scripts |
+|------|--------------------------|
+| `mage/effects_INC.py` | `mage_example_items.py`, `mage_example_rotes.py`, `rotes.py`, `wonders_INC.py` |
+| `mage/instruments_INC.py` | `practices_INC.py` |
+| `mage/paradigms_INC.py` | `magefactions.py` |
+| `mage/practices_INC.py` | `corruptedpractices.py`, `mage_example_rotes.py`, `magefactions.py`, `rotes.py`, `specializedpractices.py`, `tenets.py` |
+| `merits_and_flaws_INC.py`, `mage/houses_INC.py`, `mage/wonders_INC.py`, `werewolf/fomor_powers_INC.py`, `werewolf/gifts_INC.py` | None |
+
+`mage/specializedpractices.py` also imports `mage/magefactions.py`, which has a plain
+filename. See [gamelines](gamelines.md) for the rest of the import inventory.
 
 ## Imports are load order
 
@@ -160,8 +165,10 @@ title that does not match creates a new `Book` with only a name and the model
 defaults (`gameline="wod"`, `edition="1e"`), which then appears as a separate book.
 `core/tests/management/commands/test_populate_gamedata_sources.py` fails when a cited
 title (an `add_source()` argument or a `source_book=` value) names no book in
-`00_books.py`; its `AMBIGUOUS_TITLES` lists the few bare Tradition Book titles that do not
-say which edition they cite.
+`00_books.py`. Its `AMBIGUOUS_TITLES` lists the few bare Tradition Book titles that do not
+say which edition they cite. The guard also checks capitalisation when a book is named
+in a Python string. Use quotation marks or emphasis around titles that also occur as
+ordinary words or phrases, such as `Blood Bond`, when referring to the book in prose.
 
 ## See also
 

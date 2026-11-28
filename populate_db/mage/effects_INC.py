@@ -1712,7 +1712,7 @@ effect.add_source("Tradition Book: Akashic Brotherhood (Revised)", 68)
 # effect, _ = Effect.objects.get_or_create(name="Bullet Catch", time=2, life=2, forces=2)
 # effect.description = "A skilled martial artist can catch many weapons as they are used against them. However, bullets can only be caught that way through the enlightened martial art of Do."
 # effect.save()
-# effect.add_source("Mage: The Ascension 20th Anniversary Edition", 607)
+# effect.add_source("Mage: the Ascension 20th Anniversary Edition", 607)
 effect, _ = Effect.objects.get_or_create(name="Dragon Fist", life=3, prime=2)
 effect.description = "The Akashic focuses their Chi and their attacks do aggravated damage. Each attack expends a point of Quintessence. The version with just Life works on living opponents by rupturing organs. The version with Forces also causes their fists to burst into flame, burning their targets."
 effect.save()
@@ -2728,7 +2728,7 @@ effect.description = "Less dangerous than traveling physically, with this rote a
 effect.save()
 effect.add_source("Mage: the Ascension (1st Edition)", 227)
 effect, _ = Effect.objects.get_or_create(name="Untether", mind=5)
-effect.description = "This rote allows the mage to separate their mind from their body and become an Astral traveler. See Astral Travel on pages 87-88 and 476-478 of Mage: The Ascension 20th Anniversary Edition."
+effect.description = "This rote allows the mage to separate their mind from their body and become an Astral traveler. See Astral Travel on pages 87-88 and 476-478 of Mage: the Ascension 20th Anniversary Edition."
 effect.save()
 effect.add_source("Mage: the Ascension (1st Edition)", 207)
 effect.add_source("Mage: the Ascension (2nd Edition)", 211)
@@ -3613,7 +3613,7 @@ effect.description = "Using a voice disguising tube or other technique to make h
 effect.save()
 effect.add_source("Dead Magic", 30)
 effect, _ = Effect.objects.get_or_create(name="Soul-Forging", spirit=4, matter=3, prime=3)
-effect.description = "For more detail, see pages 87-89 of Infernalism: The Path of Screams. This rote allows a mage to perform the terrible act of Soul-Forging, transforming a Wraith into an object."
+effect.description = "For more detail, see pages 87-89 of Infernalism: the Path of Screams. This rote allows a mage to perform the terrible act of Soul-Forging, transforming a Wraith into an object."
 effect.save()
 effect.add_source("Infernalism: the Path of Screams", 87)
 effect, _ = Effect.objects.get_or_create(name="Atitsiak", spirit=3, life=4)
@@ -5233,7 +5233,7 @@ effect.description = "This rote is extremely difficult but has incredible potent
 effect.save()
 effect.add_source("The Order of Reason", 109)
 effect, _ = Effect.objects.get_or_create(name="Social Conditioning", mind=3, prime=2)
-effect.description = "This Procedure allows the New World Order Agent to increase the Social Conditioning of another Technocrat. For details, see Mage: The Ascension 20th Anniversary Edition pages 605-607."
+effect.description = "This Procedure allows the New World Order Agent to increase the Social Conditioning of another Technocrat. For details, see Mage: the Ascension 20th Anniversary Edition pages 605-607."
 effect.save()
 effect.add_source("Technocracy: New World Order", 46)
 effect.add_source("Guide to the Technocracy", 214)
@@ -5631,7 +5631,7 @@ effect_control_probability_major = Effect.objects.get_or_create(
 
 # effect_death_curse = Effect.objects.get_or_create(name="Death Curse", entropy=5, life=4, spirit=3)[
 #     0
-# ].add_source("Mage: The Ascension 20th Anniversary Edition", 516)
+# ].add_source("Mage: the Ascension 20th Anniversary Edition", 516)
 
 # ===== ADVANCED PRIME =====
 # "Sense Quintessence" - duplicate of line 3301, removed
@@ -5703,7 +5703,7 @@ effect_create_spirit_gate = Effect.objects.get_or_create(
 )[0].add_source("Mage: the Ascension 20th Anniversary Edition", 521)
 
 # effect_create_fetish = # Effect.objects.get_or_create(name="Create Fetish", spirit=4, prime=2)[0].add_source(
-#     "Mage: The Ascension 20th Anniversary Edition", 521
+#     "Mage: the Ascension 20th Anniversary Edition", 521
 # )
 # )
 

@@ -56,9 +56,9 @@ runs that script (see [conventions](conventions.md#imports-are-load-order)).
 
 ## Discovery and order
 
-The command collects `populate_db/**/*.py` recursively (so `__init__.py` files and the
-`character_templates/` package are included; this `docs/` folder holds no `.py` files)
-and sorts them with `get_sort_key()`:
+The command collects `populate_db/**/*.py` recursively, including the docstring-only
+package markers in `character_templates/` and `mummy/`. It sorts the resulting paths
+with `get_sort_key()`:
 
 1. Files directly in `populate_db/`, by file name.
 2. Files in a subfolder named `core` (priority 1).
