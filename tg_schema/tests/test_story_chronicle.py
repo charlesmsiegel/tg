@@ -6,6 +6,7 @@ from django.db import connection
 from django.test import TransactionTestCase
 
 from game.models import Story
+from tg_schema.schema import format_identifier_sql
 
 migration = importlib.import_module("tg_schema.migrations.0005_story_chronicle")
 
@@ -36,7 +37,11 @@ class StoryChronicleMigrationTests(TransactionTestCase):
         self.assertNotIn("chronicle_id", story_columns())
         with connection.cursor() as cursor:
             cursor.execute(
-                f"INSERT INTO {Story._meta.db_table} (name, xp_given) VALUES (%s, %s)",
+                format_identifier_sql(
+                    connection,
+                    "INSERT INTO {table} (name, xp_given) VALUES (%s, %s)",
+                    table=Story._meta.db_table,
+                ),
                 ["Legacy", False],
             )
 

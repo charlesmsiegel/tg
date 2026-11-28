@@ -22,6 +22,10 @@ recipe is [changing the schema](../docs/guides/changing-the-schema.md); the page
 - **Live lookups**: a migration never imports an app model. It asks
   [`schema.py`](schema.py) for the model or field as the code defines it when the
   migration runs (`live_model`, `live_field`), or uses raw SQL on named tables.
+- **Raw SQL** quotes trusted schema identifiers with `format_identifier_sql()`.
+  Fixed-schema migrations declare those names as constants. Schema operations
+  that follow the live model use its table and column metadata. Supply row values
+  to the cursor as bound parameters.
 - **Skip what is gone**: when a later release renames or removes a model, field, table or
   column, the older migration finds nothing and returns. The later release's own
   migration owns that change. This keeps every old migration runnable forever.
@@ -33,7 +37,7 @@ recipe is [changing the schema](../docs/guides/changing-the-schema.md); the page
 
 | Path | Responsibility |
 |------|----------------|
-| [`schema.py`](schema.py) | `live_model`, `live_field`, `table_names`, `table_columns`, `add_missing_columns` |
+| [`schema.py`](schema.py) | Live model and field lookup, table and column introspection, identifier quoting and guarded column additions |
 | [`migrations/`](migrations/) | One linear chain with one `RunPython` per migration. See the [migration inventory](docs/migrations.md). |
 | [`apps.py`](apps.py) | `TGSchemaConfig` (`name = "tg_schema"`) |
 | [`tests/`](tests/) | Generic guards for every migration, plus one test module per migration |
@@ -46,6 +50,7 @@ recipe is [changing the schema](../docs/guides/changing-the-schema.md); the page
 | `live_field(model, name)` | `model._meta.get_field(name)` or `None` if the field does not exist or `model` is `None` |
 | `table_names(connection)` | Set of table names in the database |
 | `table_columns(connection, table)` | Set of column names of `table` |
+| `format_identifier_sql(connection, template, **identifiers)` | A fixed SQL statement with its identifier slots quoted by the connection's backend |
 | `add_missing_columns(schema_editor, label, names)` | Runs `schema_editor.add_field(model, field)` for each field in `names` whose column the model's table lacks. Returns the set of names it added; returns an empty set when the model or its table is missing, and skips names that are not fields |
 
 A column added with `add_field` takes the field's default for existing rows, so give new

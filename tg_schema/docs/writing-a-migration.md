@@ -113,7 +113,8 @@ python manage.py test tg_schema
       constraints and indexes in `Meta`.
 - [ ] Next number, linear dependency, one `RunPython`, `RunPython.noop` reverse.
 - [ ] No imports from local apps; models and fields looked up with `live_model` and
-      `live_field`, or raw SQL on constant names.
+      `live_field`, or raw SQL on constant identifiers quoted with `format_identifier_sql()`.
+- [ ] Raw SQL binds row values through the cursor's parameter list.
 - [ ] Returns early when anything it needs is gone; never raises for a missing model,
       field, table or column.
 - [ ] A second run changes nothing. An ambiguous positional chargen remap must

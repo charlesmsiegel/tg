@@ -6,7 +6,13 @@ keeps the column and unique index. Removed models, fields and tables are skipped
 
 from django.db import migrations
 
-from tg_schema.schema import live_field, live_model, table_columns, table_names
+from tg_schema.schema import (
+    format_identifier_sql,
+    live_field,
+    live_model,
+    table_columns,
+    table_names,
+)
 
 INDEX = "unique_dynasty_seed_key"
 
@@ -29,9 +35,14 @@ def add_dynasty_seed_key(apps, schema_editor):
         ):
             return
     # A historical index name must not depend on later live-model constraints.
-    quote = connection.ops.quote_name
     schema_editor.execute(
-        f"CREATE UNIQUE INDEX {quote(INDEX)} ON {quote(table)} ({quote(field.column)})"
+        format_identifier_sql(
+            connection,
+            "CREATE UNIQUE INDEX {index} ON {table} ({column})",
+            index=INDEX,
+            table=table,
+            column=field.column,
+        )
     )
 
 

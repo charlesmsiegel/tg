@@ -10,9 +10,11 @@ Self-contained SQL: the table and columns are named here, not taken from the liv
 model, so later model changes can't alter what this migration does.
 """
 
+from functools import partial
+
 from django.db import migrations
 
-from tg_schema.schema import table_columns, table_names
+from tg_schema.schema import format_identifier_sql, table_columns, table_names
 
 TABLE = "game_userscenereadstatus"
 INDEX = "unique_user_scene_read_status"
@@ -33,25 +35,26 @@ def make_scene_read_status_unique(apps, schema_editor):
     # tg_schema.schema): skip rather than fail every migrate.
     if TABLE not in table_names(connection) or not COLUMNS <= table_columns(connection, TABLE):
         return
-    q = connection.ops.quote_name
-    table, read, marker = q(TABLE), q("read"), q("last_read_post_id")
+    sql = partial(
+        format_identifier_sql, connection, table=TABLE, read="read", marker="last_read_post_id"
+    )
     with connection.cursor() as cursor:
-        cursor.execute(f"DELETE FROM {table} WHERE user_id IS NULL OR scene_id IS NULL")
+        cursor.execute(sql("DELETE FROM {table} WHERE user_id IS NULL OR scene_id IS NULL"))
         cursor.execute(
-            f"SELECT user_id, scene_id, MIN(id), MIN(CASE WHEN {read} THEN 1 ELSE 0 END),"
-            f" MAX({marker}) FROM {table} GROUP BY user_id, scene_id HAVING COUNT(*) > 1"
+            sql(
+                "SELECT user_id, scene_id, MIN(id), MIN(CASE WHEN {read} THEN 1 ELSE 0 END),"
+                " MAX({marker}) FROM {table} GROUP BY user_id, scene_id HAVING COUNT(*) > 1"
+            )
         )
+        update = sql("UPDATE {table} SET {read} = %s, {marker} = %s WHERE id = %s")
+        delete = sql("DELETE FROM {table} WHERE user_id = %s AND scene_id = %s AND id <> %s")
         for user_id, scene_id, keep, all_read, newest in cursor.fetchall():
-            cursor.execute(
-                f"UPDATE {table} SET {read} = %s, {marker} = %s WHERE id = %s",
-                [bool(all_read), newest, keep],
-            )
-            cursor.execute(
-                f"DELETE FROM {table} WHERE user_id = %s AND scene_id = %s AND id <> %s",
-                [user_id, scene_id, keep],
-            )
+            cursor.execute(update, [bool(all_read), newest, keep])
+            cursor.execute(delete, [user_id, scene_id, keep])
         if not has_unique_user_scene(connection, cursor):
-            cursor.execute(f"CREATE UNIQUE INDEX {q(INDEX)} ON {table} (user_id, scene_id)")
+            cursor.execute(
+                sql("CREATE UNIQUE INDEX {index} ON {table} (user_id, scene_id)", index=INDEX)
+            )
 
 
 class Migration(migrations.Migration):

@@ -14,9 +14,11 @@ Self-contained SQL: the table and columns are named here, not taken from the liv
 model, so later model changes can't alter what this migration does.
 """
 
+from functools import partial
+
 from django.db import migrations
 
-from tg_schema.schema import table_columns, table_names
+from tg_schema.schema import format_identifier_sql, table_columns, table_names
 
 TABLE = "game_weeklyxprequest"
 INDEX = "unique_weekly_xp_request"
@@ -37,27 +39,28 @@ def make_weekly_xp_request_unique(apps, schema_editor):
     # tg_schema.schema): skip rather than fail every migrate.
     if TABLE not in table_names(connection) or not COLUMNS <= table_columns(connection, TABLE):
         return
-    q = connection.ops.quote_name
-    table, approved = q(TABLE), q("approved")
+    sql = partial(format_identifier_sql, connection, table=TABLE, approved="approved")
     with connection.cursor() as cursor:
         cursor.execute(
-            f"SELECT week_id, character_id FROM {table}"
-            " WHERE week_id IS NOT NULL AND character_id IS NOT NULL"
-            " GROUP BY week_id, character_id HAVING COUNT(*) > 1"
+            sql(
+                "SELECT week_id, character_id FROM {table}"
+                " WHERE week_id IS NOT NULL AND character_id IS NOT NULL"
+                " GROUP BY week_id, character_id HAVING COUNT(*) > 1"
+            )
         )
+        choose = sql(
+            "SELECT id FROM {table} WHERE week_id = %s AND character_id = %s"
+            " ORDER BY {approved} DESC, id"
+        )
+        delete = sql("DELETE FROM {table} WHERE week_id = %s AND character_id = %s AND id <> %s")
         for week_id, character_id in cursor.fetchall():
-            cursor.execute(
-                f"SELECT id FROM {table} WHERE week_id = %s AND character_id = %s"
-                f" ORDER BY {approved} DESC, id",
-                [week_id, character_id],
-            )
+            cursor.execute(choose, [week_id, character_id])
             keep = cursor.fetchone()[0]
-            cursor.execute(
-                f"DELETE FROM {table} WHERE week_id = %s AND character_id = %s AND id <> %s",
-                [week_id, character_id, keep],
-            )
+            cursor.execute(delete, [week_id, character_id, keep])
         if not has_unique_week_character(connection, cursor):
-            cursor.execute(f"CREATE UNIQUE INDEX {q(INDEX)} ON {table} (week_id, character_id)")
+            cursor.execute(
+                sql("CREATE UNIQUE INDEX {index} ON {table} (week_id, character_id)", index=INDEX)
+            )
 
 
 class Migration(migrations.Migration):

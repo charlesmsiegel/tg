@@ -9,6 +9,8 @@ from django.test import TransactionTestCase
 
 from characters.models.core.human import Human
 from game.models import Week, WeeklyXPRequest
+from tg_schema.schema import format_identifier_sql
+from tg_schema.tests.legacy_sqlite import rebuild_without_unique_constraint
 
 migration = importlib.import_module("tg_schema.migrations.0010_unique_weekly_xp_request")
 
@@ -28,40 +30,22 @@ class UniqueWeeklyXPRequestMigrationTests(TransactionTestCase):
         self.next_week = Week.objects.create(end_date=date(2024, 1, 21))
 
     def legacy_table(self):
-        """Rebuild the table as older databases have it: no unique constraint. (Django's
-        SQLite remove_constraint rebuilds from the model, which still declares it.)"""
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT type, sql FROM sqlite_master WHERE tbl_name = %s AND sql IS NOT NULL",
-                [migration.TABLE],
-            )
-            rows = cursor.fetchall()
-        table = next(sql for kind, sql in rows if kind == "table")
-        indexes = [sql for kind, sql in rows if kind == "index"]
-        legacy = table.replace(CONSTRAINT_SQL, "")
-        self.assertNotEqual(legacy, table)
-        self.rebuild(legacy, indexes)
-        self.addCleanup(self.rebuild, table, indexes)
+        rebuild_without_unique_constraint(
+            self, table=migration.TABLE, index=migration.INDEX, constraint_sql=CONSTRAINT_SQL
+        )
         # Cleanups run last-in first-out: empty the table before restoring the constraint.
         self.addCleanup(WeeklyXPRequest.objects.all().delete)
         self.assertFalse(unique_week_character())
 
-    def rebuild(self, create_table, indexes):
-        name = migration.TABLE
-        with connection.cursor() as cursor:
-            cursor.execute(f'DROP INDEX IF EXISTS "{migration.INDEX}"')
-            cursor.execute(f'ALTER TABLE "{name}" RENAME TO "{name}__old"')
-            cursor.execute(create_table)
-            cursor.execute(f'INSERT INTO "{name}" SELECT * FROM "{name}__old"')
-            cursor.execute(f'DROP TABLE "{name}__old"')
-            for index in indexes:
-                cursor.execute(index)
-
     def insert(self, week, character, approved=False):
         with connection.cursor() as cursor:
             cursor.execute(
-                f"INSERT INTO {migration.TABLE} (week_id, character_id, finishing, learning,"
-                " rp, focus, standingout, approved) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                format_identifier_sql(
+                    connection,
+                    "INSERT INTO {table} (week_id, character_id, finishing, learning,"
+                    " rp, focus, standingout, approved) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                    table=migration.TABLE,
+                ),
                 [week and week.pk, character and character.pk, True, False, False, False, False]
                 + [approved],
             )

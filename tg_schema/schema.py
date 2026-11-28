@@ -42,6 +42,16 @@ def table_columns(connection, table):
         }
 
 
+def format_identifier_sql(connection, template, /, **identifiers):
+    """Format a fixed SQL template with trusted, code-defined identifiers.
+
+    The caller passes row values separately to execute as bound parameters.
+    """
+    return template.format(
+        **{slot: connection.ops.quote_name(name) for slot, name in identifiers.items()}
+    )
+
+
 def add_missing_columns(schema_editor, label, names):
     """Add each field in ``names`` of model ``label`` whose column the table lacks.
 
