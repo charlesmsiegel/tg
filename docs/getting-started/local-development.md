@@ -159,13 +159,28 @@ module docstring. Run them from the repository root.
 
 | Script | Purpose |
 |--------|---------|
-| `scripts/template_screenshots.py capture OUT_DIR` / `compare BEFORE AFTER` | Seed a throwaway database with `core.tests.template_fixtures.seed()`, start `runserver` on it and screenshot every fixture page; then diff two captures. Needs `playwright` and a Chromium build. Uses [`scripts/screenshot_settings.py`](../../scripts/screenshot_settings.py). |
+| `scripts/template_screenshots.py capture OUT_DIR` / `compare BEFORE AFTER` | Capture or compare fixture pages for the storyteller, player and anonymous visitor. Uses [`scripts/screenshot_settings.py`](../../scripts/screenshot_settings.py). |
 | `scripts/inventory_authorization_routes.py` | Print every URL with its view and authorization policy as Markdown. Read-only. |
 | `scripts/build_route_policy_manifest.py` | Generate a starting route-policy manifest when classifying newly routed views. See [Authorization](../architecture/authorization.md). |
 | `scripts/find_dead_code.py` | Report dead-code candidates (URL names, views, templates, tags, symbols). |
 | `scripts/template_similarity.py` | Report identical and near-identical templates. |
 | `scripts/inventory_model_routes.py` | Print a read-only inventory of item and location routes. |
 | `scripts/find_duplicate_chargen_views.py [--output PATH]` | Report character-creation view families and groups with identical or similarly shaped methods. Runs without Django. |
+
+### Template screenshots
+
+Use a new or empty output directory for each capture. The command seeds a throwaway
+SQLite database and starts a local development server. If startup fails, the command
+exits and shows the path and tail of the capture's `server.log`.
+
+Capture requires Playwright and a Chromium build. Set `TG_BROWSER_BINARY` to use
+an existing Chromium or Chrome binary. Each 1280×900 capture writes PNG, HTML and
+text files keyed by `<slug>--storyteller`, `<slug>--player` or `<slug>--anonymous`.
+
+Compare pairs entries in `pages.json`, including older bare slugs with the
+storyteller persona. Its `failed` section lists every page with a status other than
+200 in either capture, including intentional access denials, unchanged errors and
+missing responses.
 
 ## See also
 
