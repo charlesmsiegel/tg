@@ -465,7 +465,10 @@ class TestProfileSceneXPWorkflow(TestCase):
         self.client.force_login(self.st_user)
         response = self.client.post(
             reverse("accounts:scene_xp_award", kwargs={"scene_pk": self.scene.pk}),
-            {f"scene_{self.scene.pk}-{self.char.name}": "on"},
+            {
+                f"scene_{self.scene.pk}-award_version": "1",
+                f"scene_{self.scene.pk}-character_{self.char.pk}": "on",
+            },
         )
         self.assertEqual(response.status_code, 302)
         self.char.refresh_from_db()
@@ -478,7 +481,10 @@ class TestProfileSceneXPWorkflow(TestCase):
         self.client.force_login(self.user)
         response = self.client.post(
             reverse("accounts:scene_xp_award", kwargs={"scene_pk": self.scene.pk}),
-            {f"scene_{self.scene.pk}-{self.char.name}": "on"},
+            {
+                f"scene_{self.scene.pk}-award_version": "1",
+                f"scene_{self.scene.pk}-character_{self.char.pk}": "on",
+            },
         )
         self.assertEqual(response.status_code, 403)
         self.char.refresh_from_db()
@@ -1068,7 +1074,10 @@ class TestCrossChroniclePermissionSecurity(TestCase):
         self.client.force_login(self.st_user_a)
         response = self.client.post(
             reverse("accounts:scene_xp_award", kwargs={"scene_pk": self.scene_b.pk}),
-            {f"scene_{self.scene_b.pk}-{self.char_b.name}": "on"},
+            {
+                f"scene_{self.scene_b.pk}-award_version": "1",
+                f"scene_{self.scene_b.pk}-character_{self.char_b.pk}": "on",
+            },
         )
         self.assertEqual(response.status_code, 403)
         self.scene_b.refresh_from_db()

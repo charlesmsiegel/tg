@@ -108,7 +108,9 @@ class SceneXPAwardView(LoginRequiredMixin, View):
             else:
                 messages.success(request, f"XP awarded for scene '{scene.name}'!")
         else:
-            messages.error(request, "Failed to award XP. Please check your input.")
+            messages.error(
+                request, "The scene XP form has changed. Select characters and try again."
+            )
         return profile_tab_redirect(request, "experience")
 
 

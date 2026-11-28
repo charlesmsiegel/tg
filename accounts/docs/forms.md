@@ -43,14 +43,18 @@ Plain `Form` for awarding scene XP; used by `ProfileView` (to render) and
 - Constructor: `SceneXP(data=None, *, scene, prefix=...)`. The views use the prefix
   `scene_<scene pk>` so several scene forms can share one page.
 - Fields: one optional `BooleanField` per player character in the scene
-  (`scene.characters.player_characters()`), named after the character's `name`.
-- `clean()` returns a `dict` mapping each `Character` (looked up by name among the
-  scene's characters) to its boolean.
+  (`scene.characters.player_characters()`), named `character_<character pk>` and labeled
+  with the character's name. Characters sharing a name have independent checkboxes.
+- The hidden `award_version` field distinguishes ID-based submissions from tabs
+  opened before the field names changed. An older submission leaves the award pending.
+- `clean()` maps the checkboxes to the player characters loaded during construction
+  and returns their boolean values without another lookup.
 - `save()` calls `scene.award_xp(cleaned_data)`: 1 XP to each ticked character, then the
   scene is marked `xp_given`. It raises `ValidationError` if XP was already awarded.
 
-Because fields are keyed by character name, two characters with the same name in one
-scene share a field.
+Stop or drain the old ASGI processes before any new process serves the scene XP
+form. An old process can treat an ID-based submission as an empty award and mark
+the scene complete.
 
 ## StoryXP
 
