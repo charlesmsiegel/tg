@@ -15,7 +15,13 @@ choice or broadens public visibility.
 
 from django.db import migrations
 
-from tg_schema.schema import live_field, live_model, table_columns, table_names
+from tg_schema.schema import (
+    format_identifier_sql,
+    live_field,
+    live_model,
+    table_columns,
+    table_names,
+)
 
 VISIBILITY_TABLES = (
     ("characters.Advantage", "characters_advantage"),
@@ -78,7 +84,6 @@ COLUMN = "visibility"
 def retire_custom_visibility(apps, schema_editor):
     connection = schema_editor.connection
     tables = table_names(connection)
-    q = connection.ops.quote_name
     for label, table in VISIBILITY_TABLES:
         model = live_model(label)
         if model is None or model._meta.db_table != table or table not in tables:
@@ -90,7 +95,12 @@ def retire_custom_visibility(apps, schema_editor):
             continue
         with connection.cursor() as cursor:
             cursor.execute(
-                f"UPDATE {q(table)} SET {q(COLUMN)} = %s WHERE {q(COLUMN)} = %s",
+                format_identifier_sql(
+                    connection,
+                    "UPDATE {table} SET {column} = %s WHERE {column} = %s",
+                    table=table,
+                    column=COLUMN,
+                ),
                 ["PRI", "CUS"],
             )
 

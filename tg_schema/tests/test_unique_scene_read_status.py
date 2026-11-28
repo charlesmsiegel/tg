@@ -9,8 +9,11 @@ from django.test import TransactionTestCase
 
 from characters.models.core.human import Human
 from game.models import Chronicle, Post, Scene, UserSceneReadStatus
+from tg_schema.schema import format_identifier_sql
+from tg_schema.tests.legacy_sqlite import rebuild_without_unique_constraint
 
 migration = importlib.import_module("tg_schema.migrations.0008_unique_scene_read_status")
+CONSTRAINT_SQL = ', CONSTRAINT "unique_user_scene_read_status" UNIQUE ("user_id", "scene_id")'
 
 
 def unique_user_scene():
@@ -32,40 +35,22 @@ class UniqueSceneReadStatusMigrationTests(TransactionTestCase):
         )
 
     def legacy_table(self):
-        """Rebuild the table as older databases have it: no unique constraint. (Django's
-        SQLite remove_constraint rebuilds from the model, which still declares it.)"""
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT type, sql FROM sqlite_master WHERE tbl_name = %s AND sql IS NOT NULL",
-                [migration.TABLE],
-            )
-            rows = cursor.fetchall()
-        table = next(sql for kind, sql in rows if kind == "table")
-        indexes = [sql for kind, sql in rows if kind == "index"]
-        legacy = table.replace(
-            ', CONSTRAINT "unique_user_scene_read_status" UNIQUE ("user_id", "scene_id")', ""
+        rebuild_without_unique_constraint(
+            self, table=migration.TABLE, index=migration.INDEX, constraint_sql=CONSTRAINT_SQL
         )
-        self.assertNotEqual(legacy, table)
-        self.rebuild(legacy, indexes)
-        self.addCleanup(self.rebuild, table, indexes)
+        # Clear fixture rows before restoring uniqueness, even if the migration failed.
+        self.addCleanup(UserSceneReadStatus.objects.all().delete)
         self.assertFalse(unique_user_scene())
-
-    def rebuild(self, create_table, indexes):
-        name = migration.TABLE
-        with connection.cursor() as cursor:
-            cursor.execute(f'DROP INDEX IF EXISTS "{migration.INDEX}"')
-            cursor.execute(f'ALTER TABLE "{name}" RENAME TO "{name}__old"')
-            cursor.execute(create_table)
-            cursor.execute(f'INSERT INTO "{name}" SELECT * FROM "{name}__old"')
-            cursor.execute(f'DROP TABLE "{name}__old"')
-            for index in indexes:
-                cursor.execute(index)
 
     def insert(self, user, scene, read, marker=None):
         with connection.cursor() as cursor:
             cursor.execute(
-                f'INSERT INTO {migration.TABLE} (user_id, scene_id, "read", last_read_post_id)'
-                " VALUES (%s, %s, %s, %s)",
+                format_identifier_sql(
+                    connection,
+                    'INSERT INTO {table} (user_id, scene_id, "read", last_read_post_id)'
+                    " VALUES (%s, %s, %s, %s)",
+                    table=migration.TABLE,
+                ),
                 [user and user.pk, scene and scene.pk, read, marker and marker.pk],
             )
 
@@ -100,6 +85,15 @@ class UniqueSceneReadStatusMigrationTests(TransactionTestCase):
             list(UserSceneReadStatus.objects.values_list("user", "scene")),
             [(self.bo.pk, self.scene.pk)],
         )
+
+    def test_cleanup_restores_the_constraint_with_unmerged_duplicates(self):
+        self.legacy_table()
+        self.insert(self.ada, self.scene, True)
+        self.insert(self.ada, self.scene, False)
+
+        self.assertTrue(self.doCleanups())
+
+        self.assertTrue(unique_user_scene())
 
     def test_an_existing_unique_constraint_is_left_alone(self):
         self.assertTrue(unique_user_scene())

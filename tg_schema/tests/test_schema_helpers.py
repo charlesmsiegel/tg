@@ -9,11 +9,24 @@ from unittest import mock
 from django.apps import apps
 from django.conf import settings
 from django.db import connection
-from django.test import TestCase, TransactionTestCase
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
 
 from tg_schema import schema
 
 MIGRATIONS = Path(schema.__file__).resolve().parent / "migrations"
+
+
+class RawSqlIdentifiersTests(SimpleTestCase):
+    def test_quotes_identifiers_and_leaves_value_placeholders_for_the_cursor(self):
+        with mock.patch.object(connection.ops, "quote_name", side_effect=lambda name: f'"{name}"'):
+            statement = schema.format_identifier_sql(
+                connection,
+                "UPDATE {table} SET {column} = %s WHERE {column} = %s",
+                table="legacy table",
+                column="order",
+            )
+
+        self.assertEqual(statement, 'UPDATE "legacy table" SET "order" = %s WHERE "order" = %s')
 
 
 def local_app_import_roots():

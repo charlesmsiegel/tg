@@ -11,8 +11,8 @@ below look unusual.
 ## Prerequisites
 
 - You know which model changes and whether existing rows need new values.
-- You have read [`tg_schema/schema.py`](../../tg_schema/schema.py) (five helpers, about 60
-  lines) and one existing migration of the same kind (table below).
+- You have read [`tg_schema/schema.py`](../../tg_schema/schema.py) and one existing migration
+  of the same kind (table below).
 
 ## Decide what the change needs
 
@@ -122,6 +122,7 @@ Rules every migration follows (the first three are enforced by
 | `live_field(model, "name")` | The field, or `None` (also when `model` is `None`) |
 | `table_names(connection)` | Set of table names in the database |
 | `table_columns(connection, table)` | Set of column names of `table` |
+| `format_identifier_sql(connection, template, **identifiers)` | A fixed SQL statement with its identifier slots quoted by the connection's backend |
 | `add_missing_columns(schema_editor, "app.Model", names)` | Adds each named field whose column the table lacks; skips a missing model, table or field; returns the set of names it added |
 
 #### A backfill
@@ -158,7 +159,9 @@ Follow [0008](../../tg_schema/migrations/0008_unique_scene_read_status.py):
 1. Name the table, the columns it touches and the index as module constants
    (`TABLE`, `COLUMNS`, `INDEX`), so later model changes cannot change what the migration does.
 2. Return unless `TABLE in table_names(connection)` and `COLUMNS <= table_columns(connection, TABLE)`.
-3. Quote identifiers with `connection.ops.quote_name`.
+3. Interpolate only fixed, quoted identifiers. `format_identifier_sql()` quotes them
+   with `connection.ops.quote_name`. Keep row values in `%s` placeholders and pass
+   them as a separate parameter list to `execute()` or `executemany()`.
 4. Make the data valid first (0008 deletes orphan rows and merges duplicates into the oldest
    row) and document the rule in the docstring.
 5. Create the constraint only if introspection (`connection.introspection.get_constraints`)
@@ -317,7 +320,7 @@ Run the app's tests with `python manage.py test tg_schema`.
   cannot distinguish old rows from moved rows runs only through Django's recorded
   migration plan. See [Maintenance](../operations/maintenance.md#releasing-a-schema-change).
 - [ ] Backfills touch only rows still in the old state.
-- [ ] Raw SQL uses module constants, `quote_name` and an introspection guard.
+- [ ] Raw SQL uses quoted, fixed identifiers, bound row values and an introspection guard.
 - [ ] `tg_schema/tests/test_<name>.py` covers add, no-op, backfill and skip as applicable.
 - [ ] Model comment points at the migration where the model relies on it.
 

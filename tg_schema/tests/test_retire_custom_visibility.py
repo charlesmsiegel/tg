@@ -2,6 +2,7 @@
 
 import importlib
 import importlib.util
+from functools import partial
 from types import SimpleNamespace
 from unittest import mock
 
@@ -17,7 +18,7 @@ from core.models import CharacterTemplate, Observer, PermissionMixin
 from core.permissions import Permission, PermissionManager
 from items.models.core import ItemModel
 from locations.models.core import LocationModel
-from tg_schema.schema import live_field, live_model
+from tg_schema.schema import format_identifier_sql, live_field, live_model
 
 MIGRATION_NAME = "tg_schema.migrations.0011_retire_custom_visibility"
 
@@ -47,18 +48,24 @@ class RetireCustomVisibilityMigrationTests(SimpleTestCase):
         self.addCleanup(connections.__delitem__, self.connection.alias)
 
     def create_table(self, table, column="visibility"):
-        q = self.connection.ops.quote_name
+        sql = partial(format_identifier_sql, self.connection, table=table, column=column)
         with self.connection.cursor() as cursor:
-            cursor.execute(f"CREATE TABLE {q(table)} (id INTEGER PRIMARY KEY, {q(column)} TEXT)")
+            cursor.execute(sql("CREATE TABLE {table} (id INTEGER PRIMARY KEY, {column} TEXT)"))
             cursor.executemany(
-                f"INSERT INTO {q(table)} ({q(column)}) VALUES (%s)",
+                sql("INSERT INTO {table} ({column}) VALUES (%s)"),
                 [(value,) for value in ("CUS", "PRI", "PUB", "CHR", None, "", "XYZ")],
             )
 
     def values(self, table, column="visibility"):
-        q = self.connection.ops.quote_name
         with self.connection.cursor() as cursor:
-            cursor.execute(f"SELECT {q(column)} FROM {q(table)} ORDER BY id")
+            cursor.execute(
+                format_identifier_sql(
+                    self.connection,
+                    "SELECT {column} FROM {table} ORDER BY id",
+                    table=table,
+                    column=column,
+                )
+            )
             return [row[0] for row in cursor.fetchall()]
 
     def run_migration(self):

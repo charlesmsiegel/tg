@@ -82,8 +82,9 @@ Facts behind the rules:
 7. **Use the migration's connection.** Query with `.using(schema_editor.connection.alias)`
    and run DDL through `schema_editor` or `schema_editor.connection.cursor()`.
 8. **Raw SQL is self-contained.** Name the table, columns and index as module constants,
-   quote with `connection.ops.quote_name`, and check `COLUMNS <= table_columns(...)`
-   before touching them (0008). The live model must not change what an old migration does.
+   quote with `format_identifier_sql()`, and check `COLUMNS <= table_columns(...)`
+   before touching them (0008). Bind row values through the cursor's parameter list.
+   The live model must not change what an old migration does.
 9. **Make data safe before a constraint.** Delete or merge rows that would violate it,
    and document the merge rule in the module docstring (0008 keeps the oldest row, read
    only if every copy was, with the newest marker). A host's generated `AddConstraint`
@@ -157,7 +158,7 @@ automatically; do not weaken them.
 - [ ] Returns early when its model, field, table or columns are gone.
 - [ ] Idempotent: a second run issues no SQL and changes no rows.
 - [ ] Backfill scoped to rows still needing it, run only when the column was just added.
-- [ ] Raw SQL uses module constants, `quote_name`, and an introspection guard.
+- [ ] Raw SQL uses fixed, quoted identifiers, bound row values and an introspection guard.
 - [ ] Model declares the same schema; new columns nullable or defaulted.
 - [ ] Test module covers add, no-op, backfill and skip.
 
