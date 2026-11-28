@@ -9,6 +9,8 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
 
+from core.models import Language
+
 
 def dry_run(*args):
     out = StringIO()
@@ -62,3 +64,24 @@ class FailureExitTests(TestCase):
             call_command("populate_gamedata", stdout=out)
         self.assertIn("✓ good.py", out.getvalue())
         self.assertIn("✗ broken.py", out.getvalue())
+
+    def test_verbose_filtered_run_shows_the_script_line_and_rolls_back(self):
+        Path("populate_db/diagnostic.py").write_text(
+            "from core.models import Language\n"
+            "name = 'Diagnostic rollback'\n"
+            "def create_probe():\n"
+            "    Language.objects.create(name=name)\n"
+            "create_probe()\n"
+            "raise RuntimeError('diagnostic failure')\n",
+            encoding="utf-8",
+        )
+        out = StringIO()
+        with (
+            self.assertLogs("core.management.commands.populate_gamedata", "ERROR"),
+            self.assertRaisesMessage(CommandError, "1 populate_db script(s) failed"),
+        ):
+            call_command("populate_gamedata", "--only", "diagnostic", "--verbose", stdout=out)
+
+        self.assertIn('diagnostic.py", line 6', out.getvalue())
+        self.assertIn("RuntimeError: diagnostic failure", out.getvalue())
+        self.assertFalse(Language.objects.filter(name="Diagnostic rollback").exists())

@@ -165,21 +165,22 @@ committed migrations are covered in
 
 ## Debugging one script
 
-- Run only that file (and whatever it imports) with its traceback:
+From the repository root, preview the filter and then run the selected script with
+tracebacks enabled.
 
-  ```bash
-  python manage.py populate_gamedata --only vampire_clans --verbose
-  ```
+```bash
+python manage.py populate_gamedata --only vampire_clans --dry-run
+python manage.py populate_gamedata --only vampire_clans --verbose
+```
 
-- [`scripts/debug/debug_populate.py`](../../scripts/debug/debug_populate.py) runs one
-  file outside a transaction and prints the failing line. It imports `tg.settings`, so
-  run it with the repository root on the path:
+`--only` matches a case-insensitive substring of the filename stem. Use the name
+without its directory or `.py` suffix. The dry run lists every match, and imports
+inside a selected script can still load other catalogues. Each selected script runs
+in its own database transaction. If it fails, its writes roll back and `--verbose`
+shows the traceback with the script's filename and line number.
 
-  ```bash
-  PYTHONPATH=. python scripts/debug/debug_populate.py populate_db/vampire/vampire_clans.py
-  ```
-
-- To inspect what a script created, open `python manage.py shell` and query the model.
+To inspect records from a successful run, open `python manage.py shell` and query the
+model.
 
 ## See also
 
