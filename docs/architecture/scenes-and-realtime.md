@@ -81,23 +81,24 @@ consumer and the HTTP fallback both use it:
 - treats a message starting with `@storyteller` as a note to the storytellers: it sets
   `waiting_for_st` and `st_message`, creates **no** post and returns `None` (the scene then
   appears under "Scenes Needing Attention" on storytellers' dashboards);
+- runs `process_message()` for transcript posts. A malformed dice command raises
+  `MalformedDiceCommand`, leaves point totals intact, and rolls back cast additions;
 - clears `waiting_for_st` when a character owned by a storyteller of the scene's chronicle
   and gameline posts;
-- runs `process_message()` (point spends and dice, below); a malformed dice command
-  returns `None` without posting;
 - creates the `Post` and calls `UserSceneReadStatus.objects.record_post()`.
 
-`create_post()` turns the `None` results apart: a storyteller note succeeds with "Message
-sent to the storyteller."; anything else raises `ActionFailed("Command does not match the
-expected format.")`. On success it calls `broadcast(scene.pk, POST_CREATED,
-post_id=post.pk)`.
+`create_post()` reports a storyteller note as "Message sent to the storyteller."
+It converts malformed commands to `ActionFailed("Command does not match the
+expected format.")`. A successful transcript post calls
+`broadcast(scene.pk, POST_CREATED, post_id=post.pk)`.
 
 ## Dice commands and the roll strip
 
 `process_message(character, message)` in `game/models.py` runs inside a transaction and
 returns `(text_to_store, roll_data)`. If the dice command is malformed it raises
-`ValueError`, and the point spends it had already saved are rolled back, so a refused
-message costs nothing.
+`MalformedDiceCommand`, a subclass of `ValueError`. The point update and dice roll
+share a transaction. A refusal rolls back the database update and leaves the caller's
+character instance unchanged.
 
 **Point spends** anywhere in the message change the character before the roll:
 

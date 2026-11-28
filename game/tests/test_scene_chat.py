@@ -238,15 +238,26 @@ class CreatePostTests(SceneChatBase):
         self.assertEqual(result.object.display_name, "Scene Hero")
 
     def test_storyteller_message_is_a_success_without_a_post(self):
-        result = scene_chat.create_post(self.scene, self.form("@storyteller I need help"))
+        result = scene_chat.create_post(
+            self.scene, self.form("@storyteller Is /roll abc a valid command?")
+        )
+        self.assertTrue(result.success)
         self.assertIsNone(result.object)
         self.assertEqual(result.message, "Message sent to the storyteller.")
         self.assertFalse(Post.objects.filter(scene=self.scene).exists())
+        self.scene.refresh_from_db()
+        self.assertTrue(self.scene.waiting_for_st)
+        self.assertEqual(self.scene.st_message, "Is /roll abc a valid command?")
 
     def test_malformed_command_is_refused_regression(self):
         with self.assertRaisesMessage(ActionFailed, "Command does not match"):
             scene_chat.create_post(self.scene, self.form("Leap /extended nonsense"))
         self.assertFalse(Post.objects.filter(scene=self.scene).exists())
+
+    def test_unrelated_post_error_is_not_reported_as_a_malformed_command(self):
+        with patch.object(self.scene, "add_post", side_effect=ValueError("Write failed")):
+            with self.assertRaisesMessage(ValueError, "Write failed"):
+                scene_chat.create_post(self.scene, self.form("Hello"))
 
     def test_broadcast_only_after_commit(self):
         listener = GroupListener(self.scene)

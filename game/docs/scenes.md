@@ -70,7 +70,8 @@ with `scene_chat.create_post(scene, form)` inside a transaction.
 2. Straightens typographic quotes (`game.text.straighten_quotes`).
 3. Calls `Scene.add_post(character, display_name, message)`.
 4. On success, schedules a `scene.post` broadcast for after the commit and returns
-   `ServiceResult.ok("Post added successfully!", obj=post)`.
+   `ServiceResult.ok("Post added successfully!", obj=post)` for a transcript post.
+   A storyteller note reports success without a post or a broadcast.
 5. Raises `core.actions.ActionFailed("Command does not match the expected format.")` for
    a malformed dice command; nothing is saved.
 
@@ -82,10 +83,12 @@ with `scene_chat.create_post(scene, form)` inside a transaction.
   `waiting_for_st=True` and stores the rest of the message in `st_message`; the caller
   reports "Message sent to the storyteller." The scene then appears under "Scenes
   needing attention" on storytellers' profiles.
+- Runs `process_message` for transcript posts. A malformed command raises
+  `MalformedDiceCommand`, leaves point totals intact, and rolls back cast additions.
 - A later post by a character whose owner can manage the scene's scope clears
   `waiting_for_st`.
-- Runs `process_message` (below), creates the `Post` with its `roll` data, and calls
-  `UserSceneReadStatus.objects.record_post`.
+- Creates the `Post` with its `roll` data and calls
+  `UserSceneReadStatus.objects.record_post` for transcript posts.
 
 ## Dice and point commands
 
@@ -121,8 +124,8 @@ Checked in this order:
 | `/roll` | `/roll <dice> [difficulty <d>] [True\|False]` | One roll |
 
 Difficulty defaults to 6. The trailing `True` means a relevant specialty. A command that
-does not match its pattern raises `ValueError`; the transaction rolls back any point
-spends, so a refused message costs nothing.
+does not match its pattern raises `MalformedDiceCommand`. The transaction rolls back
+point changes and keeps the caller's character instance at its original values.
 
 Each roll is `roll_result(...)`: `{"dice": [...], "difficulty", "successes", "botch"}`,
 built on `core.utils.dice`. A botch is a roll with no successes and at least one 1;

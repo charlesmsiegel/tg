@@ -6,7 +6,8 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 
 from characters.models.core.human import Human
-from game.models import Post, process_message
+from characters.models.mummy.mummy import Mummy
+from game.models import Post, Scene, process_message
 from game.rolls import roll_strip
 from game.selectors import scene_post
 from game.tests.test_scene_chat import SceneChatBase
@@ -128,9 +129,88 @@ class RollParsingTests(SceneChatBase):
     def test_refused_command_spends_nothing(self):
         self.character.temporary_willpower = 3
         self.character.save()
-        self.assertIsNone(self.scene.add_post(self.character, "", "#WP Leap /extended nonsense"))
+        with self.assertRaises(ValueError):
+            self.scene.add_post(self.character, "", "#WP Leap /extended nonsense")
         self.character.refresh_from_db()
         self.assertEqual(self.character.temporary_willpower, 3)
+        self.assertFalse(Post.objects.filter(scene=self.scene).exists())
+
+    def test_retrying_a_refused_command_uses_the_original_point_balance(self):
+        self.character.temporary_willpower = 3
+        self.character.save(update_fields=["temporary_willpower"])
+        with self.assertRaises(ValueError):
+            self.scene.add_post(self.character, "", "#WP /roll abc")
+
+        self.scene.add_post(self.character, "", "#WP /roll 2")
+
+        self.character.refresh_from_db()
+        self.assertEqual(self.character.temporary_willpower, 2)
+
+    def test_refused_command_preserves_an_unsaved_characters_model_state(self):
+        character = Human(
+            name="Unsaved roller",
+            owner=self.character.owner,
+            chronicle=self.scene.chronicle,
+            temporary_willpower=3,
+        )
+        original_db = character._state.db
+
+        with self.assertRaises(ValueError):
+            process_message(character, "#WP /roll abc")
+
+        self.assertTrue(character._state.adding)
+        self.assertEqual(character._state.db, original_db)
+        self.assertIsNone(character.pk)
+        self.assertEqual(character.temporary_willpower, 3)
+
+    def test_point_tag_roll_uses_traits_updated_by_saving_the_character(self):
+        mummy = Mummy.objects.create(
+            name="Roller", owner=self.character.owner, web="isis", sekhem=2
+        )
+        mummy.sekhem = 3
+
+        _, roll = process_message(mummy, "#WP /stat Ka Rating")
+
+        self.assertEqual(roll["pool"], 30)
+        self.assertEqual(mummy.ka_rating, 30)
+
+    def test_refused_command_preserves_cast_and_storyteller_request(self):
+        self.scene.characters.remove(self.character)
+        self.scene.waiting_for_st = True
+        self.scene.save(update_fields=["waiting_for_st"])
+
+        with self.assertRaises(ValueError):
+            self.scene.add_post(self.character, "", "/roll abc", storyteller=True)
+
+        self.scene.refresh_from_db()
+        self.assertTrue(self.scene.waiting_for_st)
+        self.assertFalse(self.scene.characters.filter(pk=self.character.pk).exists())
+
+    def test_post_that_cannot_be_saved_does_not_spend_points(self):
+        self.character.temporary_willpower = 3
+        self.character.save(update_fields=["temporary_willpower"])
+        unsaved_scene = Scene(name="Unsaved scene")
+
+        with self.assertRaises(ValueError):
+            unsaved_scene.add_post(self.character, "", "#WP /roll 2")
+
+        self.assertEqual(self.character.temporary_willpower, 3)
+        self.character.refresh_from_db()
+        self.assertEqual(self.character.temporary_willpower, 3)
+
+    def test_a_point_tag_cannot_create_an_unsaved_character(self):
+        character = Human(
+            name="Unsaved character",
+            owner=self.character.owner,
+            chronicle=self.scene.chronicle,
+            temporary_willpower=3,
+        )
+
+        with self.assertRaises(ValueError):
+            self.scene.add_post(character, "", "#WP /roll 2")
+
+        self.assertIsNone(character.pk)
+        self.assertFalse(Post.objects.filter(scene=self.scene).exists())
 
     def test_add_post_stores_the_roll(self):
         with dice_sequence(9, 9):

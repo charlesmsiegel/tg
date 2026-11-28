@@ -1,6 +1,7 @@
 """Scene, journal and chronicle action endpoints (Step 5)."""
 
 import datetime
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
@@ -202,6 +203,40 @@ class JournalActionTests(GameActionTestBase):
             {"date": "2024-01-01", "message": "Dear diary"},
         )
         self.assertRedirects(response, self.journal.get_absolute_url())
+
+    def test_malformed_roll_is_reported_as_a_failed_journal_entry(self):
+        self.login_as("owner")
+        url = reverse("game:journal_add_entry", kwargs={"pk": self.journal.pk})
+        for command in ("/roll abc", "#WP /roll abc"):
+            with self.subTest(command=command):
+                response = self.client.post(url, {"date": "2024-01-01", "message": command})
+                self.assertRedirects(response, self.journal.get_absolute_url())
+                self.assertEqual(
+                    _messages(response), ["Command does not match the expected format."]
+                )
+                self.assertFalse(self.journal.all_entries().exists())
+
+    def test_valid_roll_is_stored_in_the_journal_entry(self):
+        self.login_as("owner")
+        response = self.client.post(
+            reverse("game:journal_add_entry", kwargs={"pk": self.journal.pk}),
+            {"date": "2024-01-01", "message": "Tried to sneak /roll 5"},
+        )
+
+        self.assertRedirects(response, self.journal.get_absolute_url())
+        self.assertEqual(_messages(response), ["Journal entry added successfully!"])
+        self.assertIn("Tried to sneak: roll of 5 dice", self.journal.all_entries().get().message)
+
+    def test_unrelated_entry_error_is_not_reported_as_a_malformed_command(self):
+        self.login_as("owner")
+        with mock.patch.object(
+            JournalEntry.objects, "create", side_effect=ValueError("Write failed")
+        ):
+            with self.assertRaisesMessage(ValueError, "Write failed"):
+                self.client.post(
+                    reverse("game:journal_add_entry", kwargs={"pk": self.journal.pk}),
+                    {"date": "2024-01-01", "message": "Hello"},
+                )
 
     def new_entry(self):
         return JournalEntry.objects.create(

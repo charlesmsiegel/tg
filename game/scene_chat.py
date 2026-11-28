@@ -15,11 +15,10 @@ from django.db import transaction
 from characters.services.result import ServiceResult
 from core.actions import ActionFailed
 from core.permissions import PermissionManager
+from game.models import MalformedDiceCommand
 from game.text import straighten_quotes
 
 logger = logging.getLogger(__name__)
-
-STORYTELLER_PREFIX = "@storyteller"
 
 # Group event types; Channels calls the consumer method with "." replaced by "_".
 POST_CREATED = "scene.post"
@@ -79,14 +78,10 @@ def create_post(scene, form):
         post = scene.add_post(
             character, form.cleaned_data["display_name"], message, storyteller=storyteller
         )
-    except ValueError as exc:
+    except MalformedDiceCommand as exc:
         raise ActionFailed("Command does not match the expected format.") from exc
     if post is None:
-        # add_post returns None both for storyteller messages and for commands
-        # it could not parse; only the first is a success.
-        if message.lower().startswith(STORYTELLER_PREFIX):
-            return ServiceResult.ok("Message sent to the storyteller.")
-        raise ActionFailed("Command does not match the expected format.")
+        return ServiceResult.ok("Message sent to the storyteller.")
     broadcast(scene.pk, POST_CREATED, post_id=post.pk)
     return ServiceResult.ok("Post added successfully!", obj=post)
 

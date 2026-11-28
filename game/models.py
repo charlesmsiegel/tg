@@ -1,4 +1,5 @@
 import re
+from copy import copy
 from datetime import date, datetime, timedelta
 
 from django.apps import apps
@@ -518,10 +519,13 @@ class Scene(models.Model):
     def total_posts(self):
         return Post.objects.filter(scene=self).count()
 
+    @transaction.atomic
     def add_post(self, character, display, message, *, storyteller=False):
-        """Record a post. ``storyteller`` says the poster may answer a storyteller
-        request in this scope; the caller decides that with ``PermissionManager``."""
-        # Handle None character (ST posts)
+        """Return the new post, or None for a note addressed to the storyteller.
+
+        The caller supplies ``storyteller`` when the poster can answer requests in
+        this scope. A malformed command raises MalformedDiceCommand and rolls back the post.
+        """
         if character is not None:
             if character not in self.characters.all():
                 self.add_character(character)
@@ -532,13 +536,10 @@ class Scene(models.Model):
             self.st_message = message[len("@storyteller ") :]
             self.save()
             return None
+        message, roll = process_message(character, message)
         if character is not None and self.waiting_for_st and storyteller:
             self.waiting_for_st = False
             self.save()
-        try:
-            message, roll = process_message(character, message)
-        except ValueError:
-            return
         post = Post.objects.create(
             character=character, message=message, display_name=display, scene=self, roll=roll
         )
@@ -775,11 +776,10 @@ class Journal(models.Model):
         """Return the character's chronicle for permission checks."""
         return self.character.chronicle if self.character else None
 
+    @transaction.atomic
     def add_post(self, date, message):
-        try:
-            message = message_processing(self.character, message)
-        except ValueError:
-            return
+        """Create a journal entry or raise MalformedDiceCommand."""
+        message = message_processing(self.character.get_real_instance(), message)
         # Convert date to timezone-aware datetime if needed
         if isinstance(date, datetime):
             aware_date = date if date.tzinfo is not None else make_aware(date)
@@ -844,20 +844,40 @@ def _roll_line(text, spent, description, outcome):
     return line + description + ": " + outcome
 
 
+class MalformedDiceCommand(ValueError):
+    """The message contains a point tag or roll the parser cannot interpret."""
+
+
 def process_message(character, message):
     """Apply a message's point spends and roll its dice command.
 
     Returns ``(message, roll)``: the text to store, with the roll written out in
     it as before, and the roll as data (``roll_record``) for the roll strip, or
-    ``None`` when the message has no dice command. Raises ``ValueError`` when a
-    dice command is malformed; the point spends saved before the command was
-    parsed are then rolled back, so a refused message costs nothing.
+    ``None`` when the message has no dice command. A malformed command raises
+    ``MalformedDiceCommand`` and leaves the character's original state intact.
     """
+    # Point tags change scalar fields while resolving the roll. Use a separate
+    # model instance so even a failed parse on an unsaved character is harmless.
+    roller = copy(character) if "#" in message else character
     with transaction.atomic():
-        return _process_message(character, message)
+        try:
+            expenditures, wp_spend, needs_save = _apply_point_tags(roller, message)
+        except ValueError as exc:
+            raise MalformedDiceCommand(str(exc)) from exc
+        if needs_save:
+            # Save hooks may update derived traits that the roll reads.
+            roller.save()
+        try:
+            result = _roll_message(roller, message, expenditures, wp_spend)
+        except ValueError as exc:
+            raise MalformedDiceCommand(str(exc)) from exc
+    if needs_save:
+        # Keep the caller's instance in sync with the successfully saved copy.
+        vars(character).update(vars(roller))
+    return result
 
 
-def _process_message(character, message):
+def _apply_point_tags(character, message):
     temporary_point_regex = re.compile(r"#WP(-?\d+)|#WP|#Q(-?\d+)|#P(-?\d+)|#(-?\d+)(B|L|A)")
     wp_spend = False
     expenditures = []
@@ -900,11 +920,11 @@ def _process_message(character, message):
                     character.add_aggravated()
             needs_save = True
 
-    # Save once at the end if any changes were made
-    if needs_save:
-        character.save()
-
     expenditures = ", ".join(["#" + x for x in expenditures])
+    return expenditures, wp_spend, needs_save
+
+
+def _roll_message(character, message, expenditures, wp_spend):
     if "/extended" in message:
         text, roll = message.split("/extended")
         text = text.strip()
