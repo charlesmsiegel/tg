@@ -19,11 +19,11 @@ from django.template import TemplateDoesNotExist, TemplateSyntaxError
 from django.template.loader import get_template
 from django.template.loader_tags import ExtendsNode, IncludeNode
 from django.test import SimpleTestCase
-from django.urls import URLResolver, get_resolver
+from django.urls import get_resolver
 from django.views.generic.base import TemplateResponseMixin
 
 from core.access_policy import PROJECT_PREFIXES, route_name
-from scripts.inventory_authorization_routes import descendants
+from core.route_inventory import walk
 
 KNOWN_MISSING: dict = {}
 
@@ -34,21 +34,12 @@ NON_RENDERING_VIEWS = {
 }
 
 
-def iter_routed_views(patterns):
-    for pattern in patterns:
-        if isinstance(pattern, URLResolver):
-            yield from iter_routed_views(pattern.url_patterns)
-            continue
-        view = getattr(pattern.callback, "view_class", None)
-        if view is None:  # the one project function view is a JSON endpoint
-            continue
-        yield view
-        yield from (target for _, target, _ in descendants(view) if target is not None)
-
-
 def routed_project_views():
-    views = set(iter_routed_views(get_resolver().url_patterns))
-    return {view for view in views if route_name(view).startswith(PROJECT_PREFIXES)}
+    return {
+        row.view
+        for row in walk(get_resolver().url_patterns)
+        if isinstance(row.view, type) and row.name.startswith(PROJECT_PREFIXES)
+    }
 
 
 def view_template_names(view):

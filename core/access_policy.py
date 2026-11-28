@@ -24,6 +24,28 @@ PROJECT_PREFIXES = (
     "widgets.",
 )
 
+# Inventory labels for declared policies. Mixed policies can admit anonymous
+# reads depending on the route, the object, or the dispatched target.
+POLICY_LOGIN = {
+    "ACCOUNT": "yes",
+    "ACTION": "yes",
+    "CHARGEN_STEP": "yes",
+    "GAME": "mixed",
+    "LOGIN": "yes",
+    "OBJECT_ACTION": "yes",
+    "OBJECT_CREATE": "yes",
+    "OBJECT_DETAIL": "mixed",
+    "OBJECT_LIST": "mixed",
+    "OBJECT_ST_WRITE": "yes",
+    "OBJECT_WRITE": "yes",
+    "PUBLIC_CARD": "no",
+    "PUBLIC_INDEX": "mixed",
+    "PUBLIC_READ": "no",
+    "ROUTER": "mixed",
+    "STAFF_WRITE": "yes",
+    "WIDGET": "yes",
+}
+
 
 def route_name(view):
     return f"{view.__module__}.{view.__name__}"

@@ -6,24 +6,23 @@ import sys
 from pathlib import Path
 
 import django
-from django.urls import URLResolver, get_resolver
+from django.urls import get_resolver
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "tg.settings")
 
+from core.route_inventory import iter_patterns  # noqa: E402
+
 
 def inventory(patterns, prefix="", namespaces=()):
-    for pattern in patterns:
-        route = prefix + str(pattern.pattern)
-        if isinstance(pattern, URLResolver):
-            scope = namespaces + ((pattern.namespace,) if pattern.namespace else ())
-            yield from inventory(pattern.url_patterns, route, scope)
-        elif namespaces and namespaces[0] in {"items", "locations"}:
-            view = getattr(pattern.callback, "view_class", pattern.callback)
+    from core.access_policy import route_name
+
+    for leaf in iter_patterns(patterns, prefix=prefix, namespaces=namespaces):
+        if leaf.namespaces and leaf.namespaces[0] in {"items", "locations"}:
             yield {
-                "name": ":".join((*namespaces, pattern.name or "")),
-                "path": route,
-                "view": f"{view.__module__}.{view.__name__}",
+                "name": leaf.name or ":".join((*leaf.namespaces, "")),
+                "path": leaf.route,
+                "view": route_name(leaf.view),
             }
 
 

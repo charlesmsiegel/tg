@@ -50,12 +50,14 @@ from django.db import models
 from django.db.migrations import Migration
 from django.template import Library
 from django.template.backends.django import get_installed_libraries
-from django.urls import NoReverseMatch, URLResolver, get_resolver, resolve, reverse
+from django.urls import NoReverseMatch, get_resolver, resolve, reverse
 from django.views import View
 from django.views.generic.base import TemplateResponseMixin
 
 from characters.forms.core.character_creation import CharacterCreationForm
 from core.create_redirects import APP_NAMES
+from core.local_apps import project_app_configs
+from core.route_inventory import descendants, iter_patterns, walk
 from core.views.generic import DictView
 from scripts.dead_code_heuristics import (
     call_name,
@@ -64,9 +66,9 @@ from scripts.dead_code_heuristics import (
     object_type_seed,
     pattern_regex,
 )
-from scripts.inventory_authorization_routes import descendants
+from scripts.report_tables import emit_table
 
-LOCAL_CONFIGS = [c for c in apps.get_app_configs() if Path(c.path).resolve().is_relative_to(ROOT)]
+LOCAL_CONFIGS = project_app_configs(apps.get_app_configs(), ROOT)
 LOCAL_APPS = tuple(sorted({c.name.split(".")[0] for c in LOCAL_CONFIGS}))
 PROJECT_PKGS = (*LOCAL_APPS, "tg")
 SKIP_DIRS = {
@@ -242,18 +244,8 @@ def review_table(title, computed, used_for):
     return title, ("Location", "Expression", used_for), rows
 
 
-def iter_patterns(patterns, ns=(), prefix=""):
-    for pattern in patterns:
-        route = prefix + str(pattern.pattern)
-        if isinstance(pattern, URLResolver):
-            inner = (*ns, pattern.namespace) if pattern.namespace else ns
-            yield from iter_patterns(pattern.url_patterns, inner, route)
-        else:
-            yield (":".join((*ns, pattern.name)) if pattern.name else None), route, pattern
-
-
-def view_of(callback):
-    return getattr(callback, "view_class", None) or inspect.unwrap(callback)
+def audit_view(view):
+    return view if isinstance(view, type) else inspect.unwrap(view)
 
 
 def qualname(obj):
@@ -262,13 +254,9 @@ def qualname(obj):
 
 @cache
 def routed_views():
-    routed = set()
-    for _, _, pattern in iter_patterns(get_resolver().url_patterns):
-        view = view_of(pattern.callback)
-        routed.add(view)
-        if isinstance(view, type):
-            routed.update(target for _, target, _ in descendants(view) if target)
-    return routed
+    return {
+        audit_view(row.view) for row in walk(get_resolver().url_patterns) if row.view is not None
+    }
 
 
 def url_name_of(getter):
@@ -314,7 +302,7 @@ def object_type_routes():
     for src in sorted(scanned(), key=lambda s: s.top != "populate_db"):
         for name, category, gameline, line in src.object_types:
             seeds.setdefault((name, category, gameline), f"{src.rel}:{line}")
-    url_names = {name for name, _, _ in iter_patterns(get_resolver().url_patterns) if name}
+    url_names = {leaf.name for leaf in iter_patterns(get_resolver().url_patterns) if leaf.name}
     per_name = Counter((category, name) for name, category, _ in seeds)
     rows = []
     for (name, category, gameline), where in sorted(seeds.items()):
@@ -356,11 +344,13 @@ def section_urls():
     rows, counts, dead_kinds = [], defaultdict(int), Counter()
     seen = set()
     routes = defaultdict(set)  # a dead name may share its path with a live one
-    for name, route, _ in iter_patterns(get_resolver().url_patterns):
-        if name in referenced:
-            routes[route].add(name)
-    for name, route, pattern in iter_patterns(get_resolver().url_patterns):
-        view = view_of(pattern.callback)
+    leaves = list(iter_patterns(get_resolver().url_patterns))
+    for leaf in leaves:
+        if leaf.name in referenced:
+            routes[leaf.route].add(leaf.name)
+    for leaf in leaves:
+        name, route = leaf.name, leaf.route
+        view = audit_view(leaf.view)
         if not name or name in seen or module_top(view) not in LOCAL_APPS:
             continue
         seen.add(name)
@@ -455,9 +445,9 @@ def unrouted_views():
     orphan_routers = {}  # targets reachable only through an unrouted DictView
     for cls in views:
         if cls not in routed:
-            for _, target, _ in descendants(cls):
-                if target:
-                    orphan_routers.setdefault(target, cls.__name__)
+            for branch in descendants(cls):
+                if branch.view is not None:
+                    orphan_routers.setdefault(branch.view, cls.__name__)
     rows, counts = [], defaultdict(int)
     for cls, where in views.items():
         if cls in routed:
@@ -708,14 +698,12 @@ def emit(section, summary, tables, fmt):
     for title, headers, rows in tables:
         rows = sorted(rows, key=lambda r: tuple(str(v) for v in r))
         if fmt == "tsv":
-            print("\t".join(("section", "table", *headers)))
-            for row in rows:
-                print("\t".join((section, title, *(str(v).replace("\t", " ") for v in row))))
+            emit_table(
+                ("section", "table", *headers), ((section, title, *row) for row in rows), fmt
+            )
             continue
-        print(f"### {title} ({len(rows)})\n\n| " + " | ".join(headers) + " |")
-        print("|" + "---|" * len(headers))
-        for row in rows:
-            print("| " + " | ".join(str(v).replace("|", "\\|") for v in row) + " |")
+        print(f"### {title} ({len(rows)})\n")
+        emit_table(headers, rows, fmt)
         print()
 
 

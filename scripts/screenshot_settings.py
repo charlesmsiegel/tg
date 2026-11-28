@@ -6,10 +6,10 @@ Hide the debug toolbar and reduce logging so fixtures show application markup.
 
 import os
 from copy import deepcopy
-from pathlib import Path
 
 from django.apps import AppConfig
 
+from core.local_apps import project_app_configs
 from tg.settings import *  # noqa: F403
 
 DATABASES = {
@@ -22,11 +22,7 @@ DATABASES = {
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 DEBUG_TOOLBAR_CONFIG = {"SHOW_TOOLBAR_CALLBACK": lambda request: False}
 ALLOWED_HOSTS = ["127.0.0.1"]
-_project_apps = [
-    app
-    for app in map(AppConfig.create, INSTALLED_APPS)  # noqa: F405
-    if Path(app.path).resolve() == BASE_DIR.joinpath(*app.name.split("."))  # noqa: F405
-]
+_project_apps = project_app_configs(map(AppConfig.create, INSTALLED_APPS), BASE_DIR)  # noqa: F405
 LOGGING = deepcopy(LOGGING)  # noqa: F405
 _quiet_loggers = {"tg", "django", "django.db.backends"} | {app.name for app in _project_apps}
 for _name in _quiet_loggers & LOGGING["loggers"].keys():

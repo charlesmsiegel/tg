@@ -1,7 +1,7 @@
 """Find duplicated Django templates: python scripts/template_similarity.py [--threshold 0.9].
 
-Read-only. Scans ``<app>/templates/**/*.html`` (generated ``*/docs/*`` pages are
-excluded) and reports:
+Read-only. Scans ``<app>/templates/**/*.html`` for installed project apps
+(generated ``*/docs/*`` pages are excluded) and reports:
 
 * byte-identical groups (same SHA-256), and
 * near-identical groups: templates whose line-based ``difflib`` similarity to
@@ -19,18 +19,30 @@ import argparse
 import difflib
 import hashlib
 import json
+import os
 import sys
 from collections import defaultdict
 from pathlib import Path
 
+from django.apps import AppConfig
+from django.conf import ENVIRONMENT_VARIABLE, settings
+
 ROOT = Path(__file__).resolve().parent.parent
-APPS = ("accounts", "characters", "core", "game", "items", "locations", "widgets")
+if __name__ == "__main__":
+    sys.path.insert(0, str(ROOT))
+
+from core.local_apps import project_app_configs  # noqa: E402
 
 
 def collect(root=ROOT):
+    # Settings and app configs suffice for filesystem scans. App models and
+    # ready hooks need not run.
+    if not settings.configured:
+        os.environ.setdefault(ENVIRONMENT_VARIABLE, "tg.settings")
     paths = []
-    for app in APPS:
-        base = root / app / "templates"
+    for app in project_app_configs(map(AppConfig.create, settings.INSTALLED_APPS), ROOT):
+        package = Path(app.path).resolve().relative_to(ROOT)
+        base = root / package / "templates"
         if base.is_dir():
             paths.extend(p for p in base.rglob("*.html") if "docs" not in p.parts)
     return sorted(paths)

@@ -160,10 +160,10 @@ module docstring. Run them from the repository root.
 | Script | Purpose |
 |--------|---------|
 | `scripts/template_screenshots.py capture OUT_DIR` / `compare BEFORE AFTER` | Capture or compare fixture pages for the storyteller, player and anonymous visitor. Uses [`scripts/screenshot_settings.py`](../../scripts/screenshot_settings.py). |
-| `scripts/inventory_authorization_routes.py` | Print every URL with its view and authorization policy as Markdown. Read-only. |
+| `scripts/inventory_authorization_routes.py [--format md \| tsv]` | Print routes and router targets with their declared authorization policies and login requirements. Uses [`core/route_inventory.py`](../../core/route_inventory.py). |
 | `scripts/build_route_policy_manifest.py [--diff \| --output PATH]` | Print a candidate route-policy manifest, show a unified diff, or write to an explicit path. See [Authorization](../architecture/authorization.md#building-the-manifest). |
 | `scripts/find_dead_code.py` | Report dead-code candidates (URL names, views, templates, tags, symbols). |
-| `scripts/template_similarity.py` | Report identical and near-identical templates. |
+| `scripts/template_similarity.py` | Report identical and near-identical templates from the installed project apps. |
 | `scripts/inventory_model_routes.py` | Print a read-only inventory of item and location routes. |
 | `scripts/find_duplicate_chargen_views.py [--output PATH]` | Report character-creation view families and groups with identical or similarly shaped methods. Runs without Django. |
 

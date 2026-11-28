@@ -41,6 +41,7 @@ of the rules those follow are enforced here.
 | [`permissions.py`](permissions.py) | `Role`, `Permission`, `VisibilityTier`, `PermissionManager` |
 | [`permission_context.py`](permission_context.py) | `ObjectPermissions` snapshot exposed to templates as `object_perms` |
 | [`access_policy.py`](access_policy.py) | `authorize_route()`: evaluates a view's declared policy |
+| [`route_inventory.py`](route_inventory.py) | Namespaced URL leaves, router branches and typed view records for audits and tests |
 | [`route_policy_manifest.py`](route_policy_manifest.py) | `POLICIES` / `VIEW_POLICIES`: the reviewed view-to-policy list |
 | [`middleware/`](middleware/) | `AuthorizationMiddleware`, `AuthErrorHandlerMiddleware` |
 | [`mixins.py`](mixins.py) | All class-based-view mixins (permission, message, template, creation scoping) |
