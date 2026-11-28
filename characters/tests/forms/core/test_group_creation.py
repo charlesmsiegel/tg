@@ -10,9 +10,12 @@ Tests cover:
 - Form validation for valid/invalid group types
 """
 
+from unittest.mock import patch
+
 from django.contrib.auth.models import AnonymousUser, User
 from django.test import TestCase
 
+from characters.forms.core import group_creation
 from characters.forms.core.group_creation import GroupCreationForm
 from game.models import Chronicle, Gameline, ObjectType, STRelationship
 
@@ -142,21 +145,14 @@ class TestChoiceFormatting(GroupCreationFormTestCase):
         self.assertEqual(group_type_choices.get("coterie"), "Coterie")
         self.assertEqual(group_type_choices.get("motley"), "Motley")
 
-    def test_underscores_replaced_with_spaces(self):
-        """Underscores in names are replaced with spaces in labels."""
-        # Create a group type with underscore
+    def test_storyteller_choices_come_from_the_group_type_registry(self):
         ObjectType.objects.create(name="test_group", type="char", gameline="wod")
+        ObjectType.objects.create(name="test_group", type="obj", gameline="wod")
 
-        form = GroupCreationForm(user=self.st_user)
+        with patch.object(group_creation, "GROUP_TYPES", ("test_group", "missing")):
+            form = GroupCreationForm(user=self.st_user)
 
-        # Note: test_group won't appear unless it's in the allowed list
-        # This test verifies the formatting logic is correct
-        dict(form.fields["group_type"].choices)
-
-        # All existing types should be properly formatted
-        for _value, label in form.fields["group_type"].choices:
-            self.assertNotIn("_", label)
-            self.assertEqual(label, label.title())
+        self.assertEqual(form.fields["group_type"].choices, [("test_group", "Test Group")])
 
 
 class TestChoiceSorting(GroupCreationFormTestCase):

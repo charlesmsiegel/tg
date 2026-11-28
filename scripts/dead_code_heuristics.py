@@ -8,6 +8,7 @@ classes passed in, so the tests can import it directly.
 import ast
 import inspect
 import re
+from collections import defaultdict
 
 from django.views.generic import (
     CreateView,
@@ -34,6 +35,26 @@ PAGE_KINDS += [(ListView, "list"), (DetailView, "detail"), (FormView, "form")]
 PAGE_KINDS += [(TemplateView, "template")]
 # %(name)s / %s / %d / %r / %f / %i / %x are placeholders; %% is a literal percent.
 _PERCENT_RE = re.compile(r"%%|%(?:\(\w+\))?[sdrifx]")
+
+
+class ProbeWarnings:
+    """Collect missing runtime evidence without mixing diagnostics into report rows."""
+
+    def __init__(self):
+        self.failures = defaultdict(list)
+
+    def record(self, category, subject, exception):
+        self.failures[category].append(f"{subject} ({type(exception).__name__})")
+
+    def count(self, category):
+        return len(self.failures.get(category, ()))
+
+    def lines(self):
+        return [
+            f"warning: {category}: {len(failures)} failed probe(s) "
+            f"[{', '.join(sorted(failures)[:5])}]"
+            for category, failures in sorted(self.failures.items())
+        ]
 
 
 def call_name(node):

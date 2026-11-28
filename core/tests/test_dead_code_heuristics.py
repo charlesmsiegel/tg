@@ -17,6 +17,7 @@ from django.views import View
 from django.views.generic import CreateView, DetailView
 
 from scripts.dead_code_heuristics import (
+    ProbeWarnings,
     classify_dead_route,
     find_computed,
     object_type_seed,
@@ -36,6 +37,25 @@ def computed(source):
     out = []
     find_computed(ast.parse(source), out, None)
     return out
+
+
+class ProbeWarningsTests(SimpleTestCase):
+    def test_groups_failed_probes_once_per_category(self):
+        warnings = ProbeWarnings()
+        warnings.record("url_getter", "Z.get_absolute_url", ValueError())
+        warnings.record("template_lookup", "WidgetView", AttributeError())
+        warnings.record("url_getter", "A.get_update_url", LookupError())
+
+        self.assertEqual(warnings.count("url_getter"), 2)
+        self.assertEqual(warnings.count("model_instance"), 0)
+        self.assertEqual(
+            warnings.lines(),
+            [
+                "warning: template_lookup: 1 failed probe(s) [WidgetView (AttributeError)]",
+                "warning: url_getter: 2 failed probe(s) "
+                "[A.get_update_url (LookupError), Z.get_absolute_url (ValueError)]",
+            ],
+        )
 
 
 class StrPartsTest(SimpleTestCase):
