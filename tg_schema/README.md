@@ -1,8 +1,9 @@
 # tg_schema
 
-`tg_schema` holds the project's committed schema and data migrations. The model-owning
-apps (`accounts`, `characters`, `core`, `game`, `items`, `locations`) commit no migration
-files, so a database created from an older release has no record of later model changes.
+`tg_schema` holds the project's committed schema and data migrations. The other
+[local apps](../docs/architecture/schema-migrations.md#local-apps-have-no-committed-migrations)
+commit no migration files, so a database created from an older release has no record of
+later model changes.
 The migrations in this app bring such a database up to date: each one checks the live
 database and the current models and changes only what is missing. The app has no models.
 
@@ -15,9 +16,9 @@ recipe is [changing the schema](../docs/guides/changing-the-schema.md); the page
 ## Main concepts
 
 - **Guarded migration**: every migration is one `RunPython` operation that inspects the
-  database first and does nothing when the change is already there. Fresh and test
-  databases get their tables from the current models, so on them every migration is a
-  no-op; on an older database it applies the change once.
+  database first. Fresh and test databases get their tables from the current models.
+  See the [migration inventory](docs/migrations.md) for per-migration behavior,
+  including the checks that `0009` recreates.
 - **Live lookups**: a migration never imports an app model. It asks
   [`schema.py`](schema.py) for the model or field as the code defines it when the
   migration runs (`live_model`, `live_field`), or uses raw SQL on named tables.
@@ -33,7 +34,7 @@ recipe is [changing the schema](../docs/guides/changing-the-schema.md); the page
 | Path | Responsibility |
 |------|----------------|
 | [`schema.py`](schema.py) | `live_model`, `live_field`, `table_names`, `table_columns`, `add_missing_columns` |
-| [`migrations/`](migrations/) | The chain `0001` to `0011`, one `RunPython` each |
+| [`migrations/`](migrations/) | One linear chain with one `RunPython` per migration. See the [migration inventory](docs/migrations.md). |
 | [`apps.py`](apps.py) | `TGSchemaConfig` (`name = "tg_schema"`) |
 | [`tests/`](tests/) | Generic guards for every migration, plus one test module per migration |
 
@@ -60,7 +61,7 @@ fields `null=True` or a default.
   `locations.models.mage.chantry.ChantryBackgroundRating` (0002).
 - The test runner (`tg.test_runner.LocalMigrationTestRunner`, see
   [test runner](../tg/docs/test-runner.md)) builds test tables for the local apps from the
-  models, then runs these migrations, which find nothing to do.
+  models and then runs the guarded migrations.
 - `python manage.py reset_db` (and `setup_db.sh`, which calls it) deletes the generated
   migrations of the local apps but keeps the files in `tg_schema/migrations/`.
 

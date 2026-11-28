@@ -15,9 +15,12 @@ All migrations share these properties:
 - the forward function ignores its `apps` argument (the historical registry has no models
   for the local apps) and uses the helpers in [`schema.py`](../schema.py) or raw SQL;
 - it imports nothing from the local apps;
-- it returns without error when its model, field, table or column no longer exists;
-- the reverse is a no-op: unapplying leaves the schema and data as they are;
-- on a fresh or test database (tables built from the current models) it changes nothing.
+- it checks required model or database objects before issuing its repair;
+- the reverse is a no-op: unapplying leaves the schema and data as they are.
+
+Fresh and test databases get the current fields and constraints from the models.
+Most guards skip work already reflected in that schema. The named checks in
+[`0009`](#0009_human_age_limits) are replaced whenever its forward function runs.
 
 Two generic tests in
 [`tests/test_schema_helpers.py`](../tests/test_schema_helpers.py) cover every migration:
@@ -37,7 +40,13 @@ and `test_every_migration_runs_when_its_models_are_gone` runs each forward funct
 | `0006_sheet_cover_facts` | `characters.Werewolf` | Column |
 | `0007_assign_story_chronicles` | `game.Story` | Data |
 | `0008_unique_scene_read_status` | `game_userscenereadstatus` | Data and unique index (raw SQL) |
+| `0009_human_age_limits` | `characters.Human` | Check constraints |
+| `0010_unique_weekly_xp_request` | `game_weeklyxprequest` | Data and unique index (raw SQL) |
 | `0011_retire_custom_visibility` | All 53 concrete roots storing `PermissionMixin.visibility` | Data (raw SQL) |
+| `0012_protect_player_reality_zones` | `locations.RealityZone` and its linked locations | Column and data |
+| `0013_mummy_title_seed_key` | `characters.MummyTitle` | Column and unique index |
+| `0014_dynasty_seed_key` | `characters.Dynasty` | Column and unique index |
+| `0015_ritual_lore_keys` | `characters.Ritual` and `characters.Lore` | Data |
 
 ## 0001_scene_visibility
 
@@ -156,6 +165,24 @@ and `test_every_migration_runs_when_its_models_are_gone` runs each forward funct
   merge, the deletion of orphaned rows, that an existing constraint is left alone, that a
   renamed marker column skips the migration, and the cascade.
 
+## 0009_human_age_limits
+
+[`0009_human_age_limits.py`](../migrations/0009_human_age_limits.py) replaces the
+named checks for `Human.age` and `Human.apparent_age`. Both checks allow NULL or
+an integer from 0 to 65,535. It skips a missing model, table, or live field.
+The function replaces an existing check by name and therefore can issue schema
+changes on a repeat run even if the definition matches. See
+[`test_human_age_limits.py`](../tests/test_human_age_limits.py).
+
+## 0010_unique_weekly_xp_request
+
+[`0010_unique_weekly_xp_request.py`](../migrations/0010_unique_weekly_xp_request.py)
+keeps one request per non-null character and week. It prefers an approved request,
+then the oldest by ID. It preserves XP already awarded, keeps rows with missing
+characters or weeks, and adds the unique index if an equivalent constraint is
+absent. The migration checks the frozen table and column names before editing.
+See [`test_unique_weekly_xp_request.py`](../tests/test_unique_weekly_xp_request.py).
+
 ## 0011_retire_custom_visibility
 
 [`0011_retire_custom_visibility.py`](../migrations/0011_retire_custom_visibility.py)
@@ -177,6 +204,22 @@ and `test_every_migration_runs_when_its_models_are_gone` runs each forward funct
   checks all owning tables, unchanged values, idempotence, missing and renamed schema,
   field ownership, unrelated visibility columns, the supplied non-default connection
   and the no-op reverse.
+
+## 0012_protect_player_reality_zones
+
+[`0012_protect_player_reality_zones.py`](../migrations/0012_protect_player_reality_zones.py)
+adds `RealityZone.is_player_zone` when missing and marks zones linked to a place.
+The flag stays set after the last link is removed. Independent staff references
+remain public. The migration skips absent schema and updates only unclassified
+linked zones. See
+[`test_protect_player_reality_zones.py`](../tests/test_protect_player_reality_zones.py).
+
+## 0013_mummy_title_seed_key
+
+[`0013_mummy_title_seed_key.py`](../migrations/0013_mummy_title_seed_key.py) adds the
+nullable `MummyTitle.seed_key` column and its unique index if they are missing.
+Existing titles retain their content and primary keys. Population adopts unkeyed
+rows separately. See [`test_mummy_title_seed_key.py`](../tests/test_mummy_title_seed_key.py).
 
 ## 0014_dynasty_seed_key
 

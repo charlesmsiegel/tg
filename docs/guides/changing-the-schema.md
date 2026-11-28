@@ -23,7 +23,8 @@ below look unusual.
 | Data fix on columns that already exist | No | Yes: filtered, idempotent update | [`0003_discipline_property_names.py`](../../tg_schema/migrations/0003_discipline_property_names.py), [`0007_assign_story_chronicles.py`](../../tg_schema/migrations/0007_assign_story_chronicles.py) |
 | New unique constraint or index | Yes (`Meta.constraints` / `Meta.indexes`) | Yes: clean the data, then raw SQL guarded by introspection | [`0008_unique_scene_read_status.py`](../../tg_schema/migrations/0008_unique_scene_read_status.py) |
 | New model (new table) | Yes | Yes: create the table when it is missing (no helper exists; see [below](#a-new-table)) | none yet |
-| Renamed or removed field, model or table | Yes | Yes: the migration of that release performs the rename; older migrations skip the old name | none yet |
+| Renamed or removed field, model or table | Yes | Yes, when the physical schema changes | [Rename or drop a column](#rename-or-drop-a-column) |
+| Changed constraint definition | Yes | Yes, when legacy constraints need replacing | [Replace a constraint](#replace-a-constraint) |
 | Reordered chargen steps of a workflow | No (`characters/chargen/definitions.py`) | Yes: move `creation_status` of unfinished characters | see [Adding a chargen step](adding-a-chargen-step.md) |
 | Python only: a method, property, `verbose_name`, `help_text`, choice label | Yes | No | |
 
@@ -33,8 +34,8 @@ so `makemigrations` output stays on your machine.
 
 ## Steps
 
-The running example adds a nullable text column `summary` to `game.Scene`. It is illustrative:
-`Scene` has no such field.
+The running example adds a text column called `summary` to `game.Scene` with an
+empty-string default. It is illustrative. `Scene` has no such field.
 
 ### 1. Change the model
 
@@ -43,7 +44,7 @@ the model is the source of truth for them.
 
 ```python
 # game/models.py, class Scene
-summary = models.TextField(default="", blank=True)  # legacy databases: tg_schema 0009
+summary = models.TextField(default="", blank=True)  # legacy databases: tg_schema NNNN
 ```
 
 - Give every new column `null=True` or a default, so rows that existed before the column
@@ -62,8 +63,11 @@ summary = models.TextField(default="", blank=True)  # legacy databases: tg_schem
 
 ### 2. Write the `tg_schema` migration
 
-Create `tg_schema/migrations/NNNN_<snake_name>.py` with the next number. Today the last one is
-`0008_unique_scene_read_status`.
+Check the [migration inventory](../../tg_schema/docs/migrations.md) and
+run `python manage.py showmigrations tg_schema --plan` to find the current leaf.
+Create `tg_schema/migrations/NNNN_<snake_name>.py` with the next number. Replace
+`CURRENT_LEAF` below with the existing leaf migration's filename stem.
+Resolve any existing fork in the chain before adding a new migration.
 
 ```python
 """Add Scene.summary to databases created before it existed."""
@@ -83,7 +87,7 @@ def add_scene_summary(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("tg_schema", "0008_unique_scene_read_status")]
+    dependencies = [("tg_schema", "CURRENT_LEAF")]
     operations = [migrations.RunPython(add_scene_summary, migrations.RunPython.noop)]
 ```
 
@@ -122,10 +126,9 @@ Rules every migration follows (the first three are enforced by
 
 #### A backfill
 
-When existing rows need values computed from other data, backfill in the same function and
-only when this run added the column, as
-[0004](../../tg_schema/migrations/0004_scene_rolls_and_read_marker.py) does. The live model then
-matches the data being written.
+For a backfill specific to the path that adds the column, use the set returned by
+`add_missing_columns` to decide whether to run it, as
+[0004](../../tg_schema/migrations/0004_scene_rolls_and_read_marker.py) does.
 
 ```python
 def add_scene_summary(apps, schema_editor):
@@ -142,6 +145,11 @@ run changes nothing: [0003](../../tg_schema/migrations/0003_discipline_property_
 updates only `property_name=""`, and
 [0007](../../tg_schema/migrations/0007_assign_story_chronicles.py) only stories with
 `chronicle__isnull=True`. Both return first when a field they need is gone.
+
+When every host needs a data backfill, first ensure the destination column exists.
+Then use a stable predicate that identifies the rows still needing a value. A locally
+generated `AddField` can create the destination before `tg_schema` runs.
+Test this case alongside an older database that still lacks the column.
 
 #### A constraint or index
 
@@ -178,6 +186,47 @@ def add_example_table(apps, schema_editor):
 model's automatic many-to-many fields. If you turn this into a helper in `tg_schema/schema.py`,
 test it in `tg_schema/tests/test_schema_helpers.py`.
 
+#### Rename or drop a column
+
+These recipes describe changes without a shipped example. Record the old table
+and column identifiers as migration constants and first check `table_names()`
+and `table_columns()`. Use the migration connection's identifier quoting.
+
+- To **rename** a column, check that the live model still declares the intended destination
+  column. Rename only when the old column exists and the destination is absent.
+  A backend that supports the operation can use
+  `ALTER TABLE <table> RENAME COLUMN <old> TO <new>` with quoted names. A database
+  holding both names needs an explicit data reconciliation rule before either
+  column can be removed.
+- To **drop** a column, check that the obsolete column exists and the live model no longer
+  declares it. Remove or replace dependencies owned by the release, such as
+  indexes or foreign keys, then drop the column using DDL supported by the
+  backend. A backend that rebuilds the table needs the intended retained
+  columns, constraints and indexes in its rebuild plan. The missing-column guard
+  makes a second run a no-op.
+
+Test on an older database that contains the old column and representative data.
+Check the resulting values, indexes and relations. Check a second run and a
+database that already has the new schema.
+
+#### Replace a constraint
+
+Use the existing check replacement in
+[`0009_human_age_limits.py`](../../tg_schema/migrations/0009_human_age_limits.py)
+to see how the schema editor removes and adds a named constraint. Its forward
+function still replaces checks on repeat runs.
+
+The following guarded replacement pattern is unshipped. Freeze the old and new
+definitions in the migration. Check the table and required columns and inspect
+existing constraints. Distinct constraint names make the rules distinguishable.
+If the name must stay the same, use backend-specific definition introspection.
+With only the new rule present, skip. With both rules present, remove the old
+one. With only the old rule present, remove it before the repair if it blocks
+the repair. Ensure the data meets the new rule, remove any remaining old rule,
+and install the replacement. With neither present, repair violating rows and add the new rule. Keep the change
+atomic where the backend supports it. Exercise these states and verify that a
+second run is a no-op.
+
 ### 3. Test the migration
 
 Add `tg_schema/tests/test_<name without number>.py`. Use `TransactionTestCase` (schema editors
@@ -185,7 +234,7 @@ need it) and import the module by name, because it starts with a digit. Model im
 allowed in tests.
 
 ```python
-"""tg_schema 0009 adds Scene.summary exactly once."""
+"""This example migration adds Scene.summary exactly once."""
 
 import importlib
 
@@ -194,7 +243,7 @@ from django.test import TransactionTestCase
 
 from game.models import Scene
 
-migration = importlib.import_module("tg_schema.migrations.0009_scene_summary")
+migration = importlib.import_module("tg_schema.migrations.NNNN_scene_summary")
 
 
 def scene_columns():
@@ -264,8 +313,9 @@ Run the app's tests with `python manage.py test tg_schema`.
   with a `noop` reverse, docstring explains the change.
 - [ ] No imports from local apps; `apps` unused; lookups through `tg_schema.schema`.
 - [ ] Returns early when its model, field, table or columns are gone.
-- [ ] A second run issues no SQL and rewrites no rows (or, for a positional remap, see
-  [Adding a chargen step](adding-a-chargen-step.md#reordering-steps)).
+- [ ] A second run issues no SQL and rewrites no rows. A positional remap that
+  cannot distinguish old rows from moved rows runs only through Django's recorded
+  migration plan. See [Maintenance](../operations/maintenance.md#releasing-a-schema-change).
 - [ ] Backfills touch only rows still in the old state.
 - [ ] Raw SQL uses module constants, `quote_name` and an introspection guard.
 - [ ] `tg_schema/tests/test_<name>.py` covers add, no-op, backfill and skip as applicable.

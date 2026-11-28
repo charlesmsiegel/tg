@@ -6,13 +6,25 @@ import importlib
 from pathlib import Path
 from unittest import mock
 
+from django.apps import apps
+from django.conf import settings
 from django.db import connection
 from django.test import TestCase, TransactionTestCase
 
 from tg_schema import schema
 
 MIGRATIONS = Path(schema.__file__).resolve().parent / "migrations"
-LOCAL_APPS = {"accounts", "characters", "core", "game", "items", "locations", "widgets"}
+
+
+def local_app_import_roots():
+    """Match installed packages at their checkout paths, even with an in-tree venv."""
+    base_dir = settings.BASE_DIR.resolve()
+    return {
+        config.name.split(".")[0]
+        for config in apps.get_app_configs()
+        if config.name != "tg_schema"
+        and Path(config.path).resolve() == base_dir.joinpath(*config.name.split("."))
+    }
 
 
 class LiveLookupTests(TransactionTestCase):
@@ -41,7 +53,15 @@ class LiveLookupTests(TransactionTestCase):
 
 
 class NoModelImportsTests(TestCase):
+    def test_guard_covers_the_installed_project_apps(self):
+        local_apps = local_app_import_roots()
+        self.assertGreaterEqual(
+            local_apps, {"accounts", "characters", "core", "game", "items", "locations", "widgets"}
+        )
+        self.assertTrue(local_apps.isdisjoint({"django", "daphne", "tg_schema"}))
+
     def test_migrations_import_no_app_models(self):
+        local_apps = local_app_import_roots()
         for path in sorted(MIGRATIONS.glob("[0-9]*.py")):
             tree = ast.parse(path.read_text(encoding="utf-8"))
             imported = {
@@ -55,4 +75,4 @@ class NoModelImportsTests(TestCase):
                 for alias in node.names
             }
             with self.subTest(migration=path.stem):
-                self.assertFalse(imported & LOCAL_APPS, "look models up with tg_schema.schema")
+                self.assertFalse(imported & local_apps, "look models up with tg_schema.schema")

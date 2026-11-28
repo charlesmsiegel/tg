@@ -226,6 +226,17 @@ A release changes the schema when it alters model fields, constraints or tables,
    host's generated migrations apply first and `tg_schema` migrations after them, in migration
    graph order; a `tg_schema` migration finds its column already present and does nothing, or
    applies the data fix or constraint it carries.
+
+   For a [positional chargen remap](../guides/adding-a-chargen-step.md#reordering-steps),
+   first run `python manage.py showmigrations tg_schema` and
+   `python manage.py migrate --plan` against the target database. An `[X]` entry
+   is recorded as applied. An unrecorded remap should appear in the plan and run
+   through `migrate`, which records its application. After a manual shift, fake
+   migration, or rollback, reconcile the migration record and character positions
+   against the backup or operator record before continuing. A no-op reverse can
+   remove the record while leaving the positions shifted. The shell procedure
+   in step 5 applies only to repeatable repairs.
+
 7. `python manage.py collectstatic --noinput`.
 8. `python manage.py populate_gamedata` if reference data changed, then clear the caches.
 9. **Start** the ASGI processes and check a character page, a scene and the admin.

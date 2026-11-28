@@ -25,12 +25,16 @@ only for databases created by an older release.
 
 - Path: `tg_schema/migrations/NNNN_<snake_case_name>.py`, the next number after the
   highest existing one.
-- `dependencies = [("tg_schema", "<previous migration name>")]`: the chain is linear.
+- Run `python manage.py showmigrations tg_schema --plan` and use the current leaf's
+  filename stem as the dependency. Replace `CURRENT_LEAF` in the example before
+  saving the migration.
 - One operation: `migrations.RunPython(<forward>, migrations.RunPython.noop)`.
 - A module docstring that says what the migration adds and, for data changes, which rows
   it rewrites and the rule it applies.
-- Imports: `django.db.migrations`, other Django modules and `tg_schema.schema`; never a
-  local app (`accounts`, `characters`, `core`, `game`, `items`, `locations`, `widgets`).
+- Imports: Django modules, `tg_schema.schema` and standard-library utilities.
+  The [import guard](../tests/test_schema_helpers.py) discovers installed app
+  packages at their checkout paths and rejects imports from them, excluding
+  `tg_schema` itself.
 - The forward function takes `(apps, schema_editor)`, ignores `apps`, and does all work
   through `schema_editor` or `schema_editor.connection` (querysets use
   `.using(schema_editor.connection.alias)`).
@@ -48,7 +52,7 @@ def add_scene_summary(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("tg_schema", "0008_unique_scene_read_status")]
+    dependencies = [("tg_schema", "CURRENT_LEAF")]
     operations = [migrations.RunPython(add_scene_summary, migrations.RunPython.noop)]
 ```
 
@@ -57,10 +61,29 @@ class Migration(migrations.Migration):
 | Kind of change | Copy | Pattern |
 |----------------|------|---------|
 | New columns | [`0005`](../migrations/0005_story_chronicle.py), [`0006`](../migrations/0006_sheet_cover_facts.py) | `add_missing_columns(schema_editor, label, names)` |
-| New column plus backfill | [`0004`](../migrations/0004_scene_rolls_and_read_marker.py) | Backfill only if the returned set contains the column |
+| New column plus backfill | [`0004`](../migrations/0004_scene_rolls_and_read_marker.py) | Gate on the returned set for a backfill specific to the added-column path. For a required backfill on all hosts, filter to rows still needing it after checking the column exists. |
 | Fix rows of existing columns | [`0003`](../migrations/0003_discipline_property_names.py), [`0007`](../migrations/0007_assign_story_chronicles.py) | `live_model`/`live_field`, return if `None`, filter to rows still in the old state |
 | Unique index or constraint | [`0008`](../migrations/0008_unique_scene_read_status.py) | Raw SQL on constant table and column names; check `table_names`/`table_columns`; clean data; create only if introspection finds none |
 | New table | none yet | Guard with `table_names()`, then `schema_editor.create_model(live_model(label))`; see the guide |
+
+### Recipes for legacy columns and constraints
+
+- To **rename a column** in an unshipped migration, freeze the two names and inspect the table.
+  Require the old column, an absent destination, and a live model still declaring
+  the destination before running the quoted rename.
+- To **drop a column** in an unshipped migration, guard on the old column's presence and its absence
+  from the live model. Resolve dependent schema explicitly before the drop.
+  Check that a backend-specific table rebuild retains the needed schema and data.
+- To **replace a constraint** with the unshipped guard pattern, inspect definitions or use distinct
+  names. Skip when the new rule is present and the old rule is absent. If both
+  exist, remove the old rule. If the new rule is missing, remove an old rule
+  that blocks the repair before editing rows. Repair violating data, remove
+  any remaining old rule, and install the replacement. Keep the change atomic
+  where the backend supports it. [`0009`](../migrations/0009_human_age_limits.py)
+  shows the schema editor calls.
+
+See [Changing the schema](../../docs/guides/changing-the-schema.md#rename-or-drop-a-column)
+for the verification cases.
 
 ## Tests
 
@@ -93,7 +116,9 @@ python manage.py test tg_schema
       `live_field`, or raw SQL on constant names.
 - [ ] Returns early when anything it needs is gone; never raises for a missing model,
       field, table or column.
-- [ ] Idempotent: a second run changes nothing.
+- [ ] A second run changes nothing. An ambiguous positional chargen remap must
+  run only through Django's recorded migration plan. See
+  [Maintenance](../../docs/operations/maintenance.md#releasing-a-schema-change).
 - [ ] Docstring explains the change and any data rule.
 - [ ] A comment on the model points to the migration when the model relies on it.
 - [ ] Tests in `tg_schema/tests/`.

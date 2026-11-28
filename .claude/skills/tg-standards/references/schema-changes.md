@@ -12,14 +12,15 @@ and walked through in
 
 | Database | Where its tables come from |
 |----------|----------------------------|
-| Test database | `tg.test_runner.LocalMigrationTestRunner` sets `MIGRATION_MODULES[label] = None` for every project app whose `migrations/` holds only `__init__.py`, so Django creates those tables from the current models. `tg_schema` migrations then run and find nothing to do. |
+| Test database | `tg.test_runner.LocalMigrationTestRunner` sets `MIGRATION_MODULES[label] = None` for every project app whose `migrations/` holds only `__init__.py`, so Django creates those tables from the current models. The guarded `tg_schema` migrations run afterward. |
 | Fresh install | `setup_db.sh` runs `reset_db --yes`, `makemigrations`, `migrate`: the local apps get migrations generated from the current models on that machine. |
 | Existing database | `update.sh` runs `git pull`, `makemigrations`, `migrate`. The committed `tg_schema` migrations bring databases whose local-app tables predate a change up to date, each change once. |
 
 Facts behind the rules:
 
-- Local apps (`accounts`, `characters`, `core`, `game`, `items`, `locations`, `widgets`)
-  commit only `migrations/__init__.py`. `.gitignore` has `*/migrations/*` with
+- Local apps commit only `migrations/__init__.py`. The installed-app import guard is
+  in [`tg_schema/tests/test_schema_helpers.py`](../../../../tg_schema/tests/test_schema_helpers.py).
+  `.gitignore` has `*/migrations/*` with
   exceptions for `tg_schema/migrations/__init__.py` and `tg_schema/migrations/[0-9]*.py`.
 - `tg_schema` ([`tg_schema/`](../../../../tg_schema/)) has no models. Its migrations are
   `RunPython` operations that inspect the live database and the current models.
@@ -32,7 +33,7 @@ Facts behind the rules:
 | Change | Needs a migration? | Pattern |
 |--------|--------------------|---------|
 | New field (column) on an existing model | Yes | `add_missing_columns` ([0001](../../../../tg_schema/migrations/0001_scene_visibility.py), [0005](../../../../tg_schema/migrations/0005_story_chronicle.py), [0006](../../../../tg_schema/migrations/0006_sheet_cover_facts.py)) |
-| New column plus values for existing rows | Yes | add, then backfill only if this run added it ([0004](../../../../tg_schema/migrations/0004_scene_rolls_and_read_marker.py)) |
+| New column plus values for existing rows | Yes | Use the added-column gate for a backfill specific to that path ([0004](../../../../tg_schema/migrations/0004_scene_rolls_and_read_marker.py)). For a required backfill on every host, filter the rows that still need it once the column exists. |
 | Data fix or backfill on existing columns | Yes | idempotent filter, skip when a field is gone ([0003](../../../../tg_schema/migrations/0003_discipline_property_names.py), [0007](../../../../tg_schema/migrations/0007_assign_story_chronicles.py)) |
 | New unique constraint or index | Yes | clean the data, then raw SQL guarded by introspection ([0008](../../../../tg_schema/migrations/0008_unique_scene_read_status.py)) |
 | Renamed or removed field, model or table | Yes | the renaming release owns the change; earlier migrations skip |
@@ -54,12 +55,13 @@ Facts behind the rules:
 
 ## Rules for a tg_schema migration
 
-1. **File and chain.** `tg_schema/migrations/NNNN_snake_name.py`, the next number,
-   `dependencies = [("tg_schema", "<previous>")]`. One `RunPython` operation with
+1. **File and chain.** Use the next number in
+   `tg_schema/migrations/NNNN_snake_name.py`. Run `python manage.py showmigrations tg_schema --plan`
+   and use the current leaf's filename stem as the dependency. One `RunPython` operation with
    `migrations.RunPython.noop` as its reverse (reversing leaves columns in place; say so
    in a comment).
-2. **No model imports.** Import nothing from `accounts`, `characters`, `core`, `game`,
-   `items`, `locations` or `widgets`. Use `live_model` / `live_field`, or raw SQL on named
+2. **No model imports.** Import nothing from the installed local apps. Use
+   `live_model` / `live_field`, or raw SQL on named
    tables. `NoModelImportsTests` parses every migration and fails otherwise.
 3. **Ignore the `apps` argument.** Local apps have no migration state on the databases
    these migrations serve, so the historical registry lacks their models. The guard test
@@ -70,10 +72,13 @@ Facts behind the rules:
    `LookupError` and runs every migration.
 5. **Idempotent.** Add only missing columns; filter backfills to rows still in the old
    state (`property_name=""`, `chronicle__isnull=True`); check for an existing constraint
-   before creating one. Running twice changes nothing the second time.
-6. **Backfill in the release that adds the column.** When a backfill depends on the new
-   column, run it only if `add_missing_columns` reports that name as added (0004); the
-   models then match the data being written.
+   before creating one. Running twice changes nothing the second time. An ambiguous
+   positional chargen remap runs only through Django's recorded plan. Follow the
+   [maintenance pre-check](../../../../docs/operations/maintenance.md#releasing-a-schema-change).
+6. **Backfill in the release that adds the column.** For data that must be populated
+   on all hosts, guard on the column's presence and filter for rows that still need the
+   update. A locally generated migration can add the column before `tg_schema` runs.
+   Use 0004's added-column gate only when the backfill is specific to that creation path.
 7. **Use the migration's connection.** Query with `.using(schema_editor.connection.alias)`
    and run DDL through `schema_editor` or `schema_editor.connection.cursor()`.
 8. **Raw SQL is self-contained.** Name the table, columns and index as module constants,
@@ -100,6 +105,8 @@ Facts behind the rules:
 
 ## Minimal example
 
+Replace `CURRENT_LEAF` with the existing leaf migration's filename stem.
+
 ```python
 """Add Chronicle.tagline to databases created before it existed."""
 
@@ -118,7 +125,7 @@ def add_chronicle_tagline(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("tg_schema", "0008_unique_scene_read_status")]
+    dependencies = [("tg_schema", "CURRENT_LEAF")]
     operations = [migrations.RunPython(add_chronicle_tagline, migrations.RunPython.noop)]
 ```
 
