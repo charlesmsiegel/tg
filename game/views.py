@@ -3,12 +3,13 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import OperationalError, transaction
 from django.db.models import Count, Max, Q, Sum
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.generic import (
@@ -21,6 +22,7 @@ from django.views.generic import (
 )
 
 from characters.models.core import CharacterModel
+from core.db import sqlite_lock_conflict
 from core.htmx import is_fragment_request, mark_fragment, vary_on_htmx
 from core.mixins import (
     CharacterOwnerOrSTMixin,
@@ -68,6 +70,7 @@ from game.models import (
     STRelationship,
     UserSceneReadStatus,
     Week,
+    WeeklyXPAlreadyApproved,
     WeeklyXPRequest,
     XPSpendingRequest,
 )
@@ -717,6 +720,8 @@ class WeeklyXPRequestApproveView(LoginRequiredMixin, View):
             return redirect("game:weekly_xp_request:detail", pk=xp_request.pk)
 
 
+# A SQLite retry needs a new transaction and read snapshot.
+@method_decorator(transaction.non_atomic_requests, name="dispatch")
 class WeeklyXPRequestBatchApproveView(LoginRequiredMixin, View):
     """View for STs to batch approve multiple weekly XP requests at once."""
 
@@ -745,49 +750,85 @@ class WeeklyXPRequestBatchApproveView(LoginRequiredMixin, View):
             return HttpResponseBadRequest("Invalid request IDs")
         requested = set(map(int, request_ids))
 
-        # Fetch all pending requests
-        pending_requests = WeeklyXPRequest.objects.filter(
-            pk__in=requested, approved=False
-        ).select_related("character", "week")
+        for _ in range(2):
+            try:
+                approved_count, skipped_count, invalid_count, total_xp, week_pk = (
+                    self._approve_requests(requested)
+                )
+            except Http404:
+                return HttpResponse("Not found", status=404, content_type="text/plain")
+            except OperationalError as error:
+                if not sqlite_lock_conflict(error):
+                    raise
+                PermissionManager.invalidate_request_cache(request)
+            else:
+                break
+        else:
+            messages.warning(request, "Weekly XP requests are busy. Please try again.")
+            return self._redirect_back()
 
-        pending_requests = list(pending_requests)
-        if len(pending_requests) != len(requested) or any(
-            not PermissionManager.user_has_permission(
-                request.user, xp_request.character, Permission.VIEW_FULL, request=request
-            )
-            for xp_request in pending_requests
-        ):
-            return HttpResponse("Not found", status=404, content_type="text/plain")
-
-        for xp_request in pending_requests:
-            require_spending_approver(request.user, xp_request.character)
-
-        # Track results
-        approved_count = 0
-        total_xp = 0
-        week_pk = None
-
-        # Use atomic transaction to ensure all approvals succeed or all fail
-        with transaction.atomic():
-            for xp_request in pending_requests:
-                # Approve the request using model method
-                xp_increase = xp_request.approve()
-
-                approved_count += 1
-                total_xp += xp_increase
-                week_pk = xp_request.week.pk
-
-        if approved_count > 0:
+        if approved_count:
             messages.success(
                 request,
                 f"Successfully approved {approved_count} XP request{'s' if approved_count != 1 else ''}. "
                 f"Total {total_xp} XP awarded.",
             )
-
-        # Redirect back to week detail if we have the week pk
+        if skipped_count:
+            messages.warning(
+                request,
+                f"Skipped {skipped_count} already-approved XP request{'s' if skipped_count != 1 else ''}.",
+            )
+        if invalid_count:
+            messages.error(
+                request,
+                f"Could not approve {invalid_count} XP request{'s' if invalid_count != 1 else ''} "
+                "because of invalid data.",
+            )
         if week_pk:
             return redirect("game:week:detail", pk=week_pk)
         return redirect("game:week:list")
+
+    @transaction.atomic
+    def _approve_requests(self, requested):
+        request = self.request
+        selected = WeeklyXPRequest.objects.filter(pk__in=requested)
+        visible = list(selected.select_related("character"))
+        if len(visible) != len(requested) or any(
+            not PermissionManager.user_has_permission(
+                request.user, xp_request.character, Permission.VIEW_FULL, request=request
+            )
+            for xp_request in visible
+        ):
+            raise Http404
+        for xp_request in visible:
+            require_spending_approver(request.user, xp_request.character)
+
+        # Lock just the request rows. Character and week are nullable relations.
+        locked = list(selected.select_for_update().order_by("pk"))
+        if {row.pk: row.character_id for row in locked} != {
+            row.pk: row.character_id for row in visible
+        }:
+            raise Http404
+
+        approved_count = skipped_count = invalid_count = total_xp = 0
+        week_pk = next((row.week_id for row in locked if row.week_id is not None), None)
+        # Each approval takes its character lock after its request lock.
+        for row in sorted(locked, key=lambda item: (item.character_id, item.pk)):
+            if row.approved:
+                skipped_count += 1
+                continue
+            try:
+                xp_increase = row.approve()
+            except WeeklyXPAlreadyApproved:
+                skipped_count += 1
+            except ValidationError:
+                # The model's savepoint has already rolled back this award.
+                invalid_count += 1
+            else:
+                approved_count += 1
+                total_xp += xp_increase
+                week_pk = row.week_id or week_pk
+        return approved_count, skipped_count, invalid_count, total_xp, week_pk
 
 
 # StoryXPRequest Views
