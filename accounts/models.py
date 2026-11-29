@@ -1,5 +1,4 @@
 from django.contrib.auth.models import User
-from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 from django.urls import reverse
@@ -55,17 +54,16 @@ class Profile(ValidatedSaveMixin, models.Model):
         help_text="Your Discord username for communication outside the game",
     )
 
+    # Migration tg_schema.0017_profile_text_not_null handles legacy NULL values.
     lines = models.TextField(
         default="",
         blank=True,
-        null=True,
         help_text="Topics you prefer not to interact with at all during gameplay",
     )
 
     veils = models.TextField(
         default="",
         blank=True,
-        null=True,
         help_text="Content you prefer not to have shown on screen, but can be referenced indirectly",
     )
 
@@ -179,36 +177,6 @@ class Profile(ValidatedSaveMixin, models.Model):
     def item_images_to_approve(self):
         """Return items with images awaiting approval."""
         return self.dashboard.item_images_to_approve()
-
-    @property
-    def theme_list(self):
-        """Return valid theme keys from ThemeChoices."""
-        return [key for key, _ in ThemeChoices.CHOICES]
-
-    def clean(self):
-        """Validate profile data before saving."""
-        super().clean()
-        errors = {}
-
-        # Validate theme is in valid choices
-        if self.theme not in self.theme_list:
-            errors["theme"] = (
-                f"Invalid theme '{self.theme}'. Must be one of: {', '.join(self.theme_list)}"
-            )
-
-        # Validate preferred_heading is in valid choices
-        valid_headings = [key for key, _ in HeadingChoices.CHOICES]
-        if self.preferred_heading not in valid_headings:
-            errors["preferred_heading"] = (
-                f"Invalid preferred heading '{self.preferred_heading}'. Must be one of: {', '.join(valid_headings)}"
-            )
-
-        # Validate user is provided
-        if not self.user_id:
-            errors["user"] = "Profile must be associated with a user"
-
-        if errors:
-            raise ValidationError(errors)
 
     def __str__(self):
         return self.user.username

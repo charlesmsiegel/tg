@@ -4,9 +4,11 @@ from datetime import date, timedelta
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.utils import timezone
 
+from accounts.models import Profile
 from characters.models.core import Human
 from game.models import Chronicle, Gameline, JournalEntry, STRelationship, Week, WeeklyXPRequest
 from items.models.core import ItemModel
@@ -34,6 +36,28 @@ class TestProfileCreation(TestCase):
 
         profile = user.profile
         self.assertEqual(profile.user, user)
+
+    def test_profile_safety_preferences_default_to_empty_strings(self):
+        user = User.objects.create_user(username="default_safety_preferences")
+
+        profile = Profile.objects.get(user=user)
+        self.assertEqual((profile.lines, profile.veils), ("", ""))
+
+    def test_profile_safety_preferences_reject_null_at_the_database(self):
+        user = User.objects.create_user(username="null_safety_preferences")
+        for field in ("lines", "veils"):
+            with self.subTest(field=field):
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    Profile.objects.filter(user=user).update(**{field: None})
+
+    def test_profile_requires_user(self):
+        with self.assertRaises(ValidationError) as ctx:
+            Profile().full_clean()
+
+        self.assertEqual(
+            [error.code for error in ctx.exception.error_dict["user"]],
+            ["null"],
+        )
 
     def test_new_profile_not_st_by_default(self):
         """Test that new profiles are not STs by default."""
@@ -323,19 +347,27 @@ class TestThemePreferences(TestCase):
             self.assertEqual(profile.theme, "dark")
 
     def test_demon_heading_saves(self):
-        """U16: every HeadingChoices value, dtf_heading included, passes clean()."""
+        """The Demon heading is a valid preference."""
         profile = self.user.profile
         profile.preferred_heading = "dtf_heading"
         profile.save()
         profile.refresh_from_db()
         self.assertEqual(profile.preferred_heading, "dtf_heading")
 
-    def test_unknown_heading_is_rejected(self):
+    def test_invalid_preferences_use_field_validation(self):
         profile = self.user.profile
+        profile.theme = "unknown_theme"
         profile.preferred_heading = "xyz_heading"
         with self.assertRaises(ValidationError) as ctx:
             profile.full_clean()
-        self.assertIn("preferred_heading", ctx.exception.message_dict)
+        errors = {
+            field: [error.code for error in field_errors]
+            for field, field_errors in ctx.exception.error_dict.items()
+        }
+        self.assertEqual(
+            errors,
+            {"theme": ["invalid_choice"], "preferred_heading": ["invalid_choice"]},
+        )
 
 
 class TestProfilePermissions(TestCase):

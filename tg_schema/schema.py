@@ -196,23 +196,78 @@ def _has_sqlite_dependents(connection, table):
     )
 
 
-def sqlite_check_for_rebuild(schema_editor, model, checks, *, legacy_checks=()):
-    """Return a check to install when a SQLite rebuild is needed and safe."""
-    connection = schema_editor.connection
-    table = model._meta.db_table
+def _sqlite_table_objects(connection, table):
     with connection.cursor() as cursor:
         cursor.execute(
             "SELECT type, sql FROM sqlite_master WHERE tbl_name = %s AND sql IS NOT NULL",
             [table],
         )
         objects = cursor.fetchall()
-    current_sql = next((sql for kind, sql in objects if kind == "table"), None)
+    table_sql = next((sql for kind, sql in objects if kind == "table"), None)
+    return table_sql, objects
+
+
+def _sqlite_reference_editor(connection):
+    # Compiling the model can queue DDL. Give that compiler its own queue.
+    editor = connection.schema_editor(collect_sql=True)
+    editor.deferred_sql = []
+    return editor
+
+
+def _sqlite_rebuild_objects_match(reference_editor, model, objects):
+    connection = reference_editor.connection
+    local_columns = {field.column for field in model._meta.local_concrete_fields}
+    current_objects = {_sqlite_tokens(sql) for kind, sql in objects if kind != "table"}
+    reference_indexes = {
+        _sqlite_tokens(str(statement)) for statement in reference_editor._model_indexes_sql(model)
+    }
+    return (
+        table_columns(connection, model._meta.db_table) == local_columns
+        and current_objects == reference_indexes
+    )
+
+
+def sqlite_can_rebuild_nullable_text_columns(schema_editor, model, columns):
+    """Check that making plain SQLite text columns non-null will preserve the layout."""
+    connection = schema_editor.connection
+    table = model._meta.db_table
+    current_sql, objects = _sqlite_table_objects(connection, table)
+    if current_sql is None:
+        return False
+
+    reference_editor = _sqlite_reference_editor(connection)
+    reference_sql, params = reference_editor.table_sql(model)
+    current_shape, _ = _sqlite_layout(current_sql, ())
+    reference_shape, _ = _sqlite_layout(reference_sql, ())
+    if params or current_shape is None or reference_shape is None:
+        return False
+
+    prefix, declarations, suffix = reference_shape
+    expected = declarations.copy()
+    for column in columns:
+        text_column = f"{schema_editor.quote_name(column)} text"
+        if expected.pop(_sqlite_tokens(f"{text_column} NOT NULL"), 0) != 1:
+            return False
+        explicit_null = _sqlite_tokens(f"{text_column} NULL")
+        legacy = explicit_null if current_shape[1][explicit_null] else _sqlite_tokens(text_column)
+        expected[legacy] += 1
+
+    return (
+        current_shape == (prefix, expected, suffix)
+        and _sqlite_rebuild_objects_match(reference_editor, model, objects)
+        and not _has_sqlite_dependents(connection, table)
+    )
+
+
+def sqlite_check_for_rebuild(schema_editor, model, checks, *, legacy_checks=()):
+    """Return a check to install when a SQLite rebuild is needed and safe."""
+    connection = schema_editor.connection
+    table = model._meta.db_table
+    current_sql, objects = _sqlite_table_objects(connection, table)
     if current_sql is None:
         return None
 
-    # Compiling the model can queue DDL. Give that compiler its own queue.
-    reference_editor = connection.schema_editor(collect_sql=True)
-    reference_editor.deferred_sql = []
+    reference_editor = _sqlite_reference_editor(connection)
     reference_sql, params = reference_editor.table_sql(model)
     check_names = {check.name for check in checks}
     legacy_definitions = {
@@ -247,16 +302,10 @@ def sqlite_check_for_rebuild(schema_editor, model, checks, *, legacy_checks=()):
             return None
         outdated = checks[0]
 
-    current_objects = {_sqlite_tokens(sql) for kind, sql in objects if kind != "table"}
-    reference_indexes = {
-        _sqlite_tokens(str(statement)) for statement in reference_editor._model_indexes_sql(model)
-    }
-    local_columns = {field.column for field in model._meta.local_concrete_fields}
     if (
         params
         or current_shape != reference_shape
-        or table_columns(connection, table) != local_columns
-        or current_objects != reference_indexes
+        or not _sqlite_rebuild_objects_match(reference_editor, model, objects)
     ):
         logger.info("Skipping check rebuild for incompatible SQLite table %s", table)
         return None

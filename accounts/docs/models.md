@@ -21,19 +21,16 @@ custom user model. It inherits `core.base.ValidatedSaveMixin`, so every `save()`
 | `theme` | `CharField`, choices `ThemeChoices.CHOICES` (`light`, `dark`) | `"light"` | Colour scheme; `core/tl_base.html` writes it into `<html data-theme>` |
 | `highlight_text` | `BooleanField` | `True` | Highlights quoted and special text in scenes (the scene page adds `tl-scene--highlight`) |
 | `discord_id` | `CharField(100)` | `""` | Discord username |
-| `lines` | `TextField`, nullable | `""` | Topics the player does not want in play at all |
-| `veils` | `TextField`, nullable | `""` | Content the player wants kept off screen |
+| `lines` | `TextField(blank=True, null=False)` | `""` | Topics the player does not want in play at all |
+| `veils` | `TextField(blank=True, null=False)` | `""` | Content the player wants kept off screen |
 | `discord_toggle`, `lines_toggle`, `veils_toggle` | `BooleanField` | `False` | Whether the matching value is shown to other viewers of the profile |
 
 ### Validation
 
-`Profile.clean()` adds these checks on top of field validation:
-
-- `theme` must be one of the keys in `ThemeChoices.CHOICES` (also available as the
-  `theme_list` property).
-- `preferred_heading` must be one of the keys in `HeadingChoices.CHOICES` (`dtf_heading`
-  included).
-- `user` must be set.
+Django's field validation checks the required `user` and the choices for `theme` and
+`preferred_heading`, including `dtf_heading`. Empty lines and veils are stored as
+`""`. [Migration 0017](../../tg_schema/docs/migrations.md#0017_profile_text_not_null)
+converts legacy `NULL` values to empty strings and preserves existing text.
 
 ### Storyteller helpers
 
