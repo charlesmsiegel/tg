@@ -34,9 +34,7 @@ admin.site.register(RangedWeapon)
 
 @admin.register(Medium)
 class MediumAdmin(admin.ModelAdmin):
-    class Meta:
-        verbose_name = "Medium"
-        verbose_name_plural = "Mediums"
+    pass
 
 
 @admin.register(Material)

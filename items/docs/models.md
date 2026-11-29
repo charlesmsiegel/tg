@@ -48,8 +48,9 @@ The manager is `ItemModelManager`, built from `core.models.ModelManager` with an
 registered model `get_absolute_url()`, `get_update_url()` and the classmethod
 `get_creation_url()`. Each looks up the model's entry in
 [`items/registry.py`](../registry.py) and reverses the URL name in its `model_urls`.
-For most item types `get_absolute_url()` returns the polymorphic router
-`items:item` (`/items/<pk>/`); see [views and URLs](views-and-urls.md#polymorphic-detail-routing).
+Every concrete `ItemModel` uses the polymorphic router `items:item`
+(`/items/<pk>/`) as its canonical detail URL. Typed routes remain available.
+See [views and URLs](views-and-urls.md#polymorphic-detail-routing).
 
 ### `type` and `gameline`
 
@@ -58,11 +59,11 @@ Each subclass sets two class attributes:
 - `gameline`: the gameline code (`vtm`, `wta`, `mta`, `wto`, `ctd`, `dtf`, `mtr`,
   `htr`, or the inherited `wod`). `get_gameline()` reads it; templates use it for
   theming.
-- `type`: a short string used for display (`get_type()`) and for grouping on the staff
-  index. It is **not unique**: `WraithArtifact.type` and the Mage `Artifact.type` are
-  both `"artifact"`, and `WraithRelic.type` and the Demon `Relic.type` are both
-  `"relic"`. Use the registry slug (for example `wraith_artifact`) when you need a
-  unique key.
+- `type`: a unique string among registered item models, used for display
+  (`get_type()`) and grouping on the staff index. The type chooser uses the
+  registry slug and gameline. The registry separately declares URL names.
+  For example, the Wraith Artifact's slug is `wraith_artifact` and its typed
+  detail route is named `items:wraith:artifact`.
 
 ## Class hierarchy
 
@@ -249,8 +250,8 @@ Source: [`items/models/wraith/`](../models/wraith/).
 
 | Model | `type` | Fields | Behaviour |
 |-------|--------|--------|-----------|
-| `WraithArtifact` | `artifact` | `level` (1), `background_cost`, `artifact_type` (`soulforged`, `skin`, `spectre`, `other`), `material` (`soulsteel`, `stygian_steel`, `necropolis_steel`, `ash_iron`, `labyrinthine_adamas`), `corpus`, `pathos_cost` | `save()` sets `background_cost = level` |
-| `WraithRelic` | `relic` | `level` (1), `background_cost`, `rarity` (`common` … `legendary`), `pathos_cost` | `save()` sets `background_cost = level` |
+| `WraithArtifact` | `wraith_artifact` | `level` (1), `background_cost`, `artifact_type` (`soulforged`, `skin`, `spectre`, `other`), `material` (`soulsteel`, `stygian_steel`, `necropolis_steel`, `ash_iron`, `labyrinthine_adamas`), `corpus`, `pathos_cost` | `save()` sets `background_cost = level` |
+| `WraithRelic` | `wraith_relic` | `level` (1), `background_cost`, `rarity` (`common` … `legendary`), `pathos_cost` | `save()` sets `background_cost = level` |
 
 Both have `set_level(level)` (also sets `background_cost`) and `has_level()`.
 
@@ -285,7 +286,7 @@ to "<Quality> Dross (N Glamour)" when the name is empty.
 
 Source: [`items/models/demon/relic.py`](../models/demon/relic.py).
 
-`Relic` (`type = "relic"`, ordered by name):
+`Relic` (`type = "demon_relic"`, ordered by name):
 
 | Field | Meaning |
 |-------|---------|

@@ -2,6 +2,53 @@
 
 from core.model_registry import ActionSpec, ModelRegistry, ModelSpec
 
+_ITEM_TEXT_PLACEHOLDERS = {
+    "name": {"attrs": {"placeholder": "Enter name here"}},
+    "description": {"attrs": {"placeholder": "Enter description here"}},
+}
+
+_VESSEL_FIELDS = (
+    "vessel_type",
+    "transfer_rate",
+    "efficiency",
+    "is_portable",
+    "requires_ritual",
+    "is_attuned",
+    "attuned_to",
+    "material",
+    "inscriptions",
+)
+
+_USHABTI_FIELDS = (
+    "purpose",
+    "physical_rating",
+    "mental_rating",
+    "special_abilities",
+    "material",
+    "size_description",
+    "appearance",
+    "command_word",
+    "obeys_only_creator",
+    "creator",
+)
+
+_GRIMOIRE_FIELDS = (
+    "description",
+    "abilities",
+    "spheres",
+    "date_written",
+    "faction",
+    "practices",
+    "instruments",
+    "is_primer",
+    "language",
+    "length",
+    "cover_material",
+    "inner_material",
+    "medium",
+    "rotes",
+)
+
 registry = ModelRegistry(
     "items",
     [
@@ -43,7 +90,7 @@ registry = ModelRegistry(
                 ),
             },
             model_urls={
-                "detail": "items:mummy:relic",
+                "detail": "items:item",
                 "update": "items:mummy:update:relic",
                 "create": "items:mummy:create:relic",
                 "list": "items:mummy:list:relic",
@@ -97,21 +144,6 @@ registry = ModelRegistry(
                     view_path="items.views.mummy.VesselCreateView",
                     policy="OBJECT_CREATE",
                     options={
-                        "fields": [
-                            "name",
-                            "description",
-                            "rank",
-                            "vessel_type",
-                            "transfer_rate",
-                            "efficiency",
-                            "is_portable",
-                            "requires_ritual",
-                            "is_attuned",
-                            "attuned_to",
-                            "material",
-                            "inscriptions",
-                        ],
-                        "success_message": "Vessel '{name}' created successfully!",
                         "error_message": "Failed to create vessel. Please correct the errors below.",
                     },
                     routes=[("vessel", "vessel/")],
@@ -120,33 +152,19 @@ registry = ModelRegistry(
                     view_path="items.views.mummy.VesselUpdateView",
                     policy="OBJECT_WRITE",
                     options={
-                        "fields": [
-                            "name",
-                            "description",
-                            "rank",
-                            "current_ba",
-                            "vessel_type",
-                            "transfer_rate",
-                            "efficiency",
-                            "is_portable",
-                            "requires_ritual",
-                            "is_attuned",
-                            "attuned_to",
-                            "material",
-                            "inscriptions",
-                        ],
-                        "success_message": "Vessel '{name}' updated successfully!",
+                        "fields": ["name", "description", "rank", "current_ba", *_VESSEL_FIELDS],
                         "error_message": "Failed to update vessel. Please correct the errors below.",
                     },
                     routes=[("vessel", "vessel/<int:pk>/")],
                 ),
             },
             model_urls={
-                "detail": "items:mummy:vessel",
+                "detail": "items:item",
                 "update": "items:mummy:update:vessel",
                 "create": "items:mummy:create:vessel",
                 "list": "items:mummy:list:vessel",
             },
+            fields=("name", "description", "rank", *_VESSEL_FIELDS),
             templates={
                 "detail": "items/mummy/vessel/detail.html",
                 "list": "items/mummy/vessel/list.html",
@@ -176,22 +194,6 @@ registry = ModelRegistry(
                     view_path="items.views.mummy.UshabtiCreateView",
                     policy="OBJECT_CREATE",
                     options={
-                        "fields": [
-                            "name",
-                            "description",
-                            "rank",
-                            "purpose",
-                            "physical_rating",
-                            "mental_rating",
-                            "special_abilities",
-                            "material",
-                            "size_description",
-                            "appearance",
-                            "command_word",
-                            "obeys_only_creator",
-                            "creator",
-                        ],
-                        "success_message": "Ushabti '{name}' created successfully!",
                         "error_message": "Failed to create ushabti. Please correct the errors below.",
                     },
                     routes=[("ushabti", "ushabti/")],
@@ -206,29 +208,20 @@ registry = ModelRegistry(
                             "rank",
                             "is_currently_animated",
                             "animation_duration_hours",
-                            "purpose",
-                            "physical_rating",
-                            "mental_rating",
-                            "special_abilities",
-                            "material",
-                            "size_description",
-                            "appearance",
-                            "command_word",
-                            "obeys_only_creator",
-                            "creator",
+                            *_USHABTI_FIELDS,
                         ],
-                        "success_message": "Ushabti '{name}' updated successfully!",
                         "error_message": "Failed to update ushabti. Please correct the errors below.",
                     },
                     routes=[("ushabti", "ushabti/<int:pk>/")],
                 ),
             },
             model_urls={
-                "detail": "items:mummy:ushabti",
+                "detail": "items:item",
                 "update": "items:mummy:update:ushabti",
                 "create": "items:mummy:create:ushabti",
                 "list": "items:mummy:list:ushabti",
             },
+            fields=("name", "description", "rank", *_USHABTI_FIELDS),
             templates={
                 "detail": "items/mummy/ushabti/detail.html",
                 "list": "items/mummy/ushabti/list.html",
@@ -320,7 +313,7 @@ registry = ModelRegistry(
                 ),
             },
             model_urls={
-                "detail": "items:changeling:dross",
+                "detail": "items:item",
                 "update": "items:changeling:update:dross",
                 "create": "items:changeling:create:dross",
                 "list": "items:changeling:list:dross",
@@ -371,8 +364,6 @@ registry = ModelRegistry(
                     policy="OBJECT_CREATE",
                     options={
                         "fields": ["name", "description"],
-                        "success_message": "Item '{name}' created successfully!",
-                        "error_message": "Failed to create Item. Please correct the errors below.",
                     },
                     routes=[("item", "item/")],
                     custom="items.views.core.item._ItemCreateView",
@@ -382,8 +373,6 @@ registry = ModelRegistry(
                     policy="OBJECT_WRITE",
                     options={
                         "fields": ["name", "description"],
-                        "success_message": "Item '{name}' updated successfully!",
-                        "error_message": "Failed to update Item. Please correct the errors below.",
                     },
                     routes=[("item", "item/<int:pk>/")],
                     custom="items.views.core.item._ItemUpdateView",
@@ -424,20 +413,12 @@ registry = ModelRegistry(
                 "create": ActionSpec(
                     view_path="items.views.core.material.MaterialCreateView",
                     policy="STAFF_WRITE",
-                    options={
-                        "success_message": "Material '{name}' created successfully!",
-                        "error_message": "Failed to create Material. Please correct the errors below.",
-                    },
                     routes=[("material", "material/")],
                     form_updates={"name": {"attrs": {"placeholder": "Enter name here", "rows": 1}}},
                 ),
                 "update": ActionSpec(
                     view_path="items.views.core.material.MaterialUpdateView",
                     policy="STAFF_WRITE",
-                    options={
-                        "success_message": "Material '{name}' updated successfully!",
-                        "error_message": "Failed to update Material. Please correct the errors below.",
-                    },
                     routes=[("material", "material/<int:pk>/")],
                     form_updates={"name": {"attrs": {"placeholder": "Enter name here", "rows": 1}}},
                 ),
@@ -477,20 +458,12 @@ registry = ModelRegistry(
                 "create": ActionSpec(
                     view_path="items.views.core.medium.MediumCreateView",
                     policy="STAFF_WRITE",
-                    options={
-                        "success_message": "Medium '{name}' created successfully!",
-                        "error_message": "Failed to create Medium. Please correct the errors below.",
-                    },
                     routes=[("medium", "medium/")],
                     form_updates={"name": {"attrs": {"placeholder": "Enter name here", "rows": 1}}},
                 ),
                 "update": ActionSpec(
                     view_path="items.views.core.medium.MediumUpdateView",
                     policy="STAFF_WRITE",
-                    options={
-                        "success_message": "Medium '{name}' updated successfully!",
-                        "error_message": "Failed to update Medium. Please correct the errors below.",
-                    },
                     routes=[("medium", "medium/<int:pk>/")],
                     form_updates={"name": {"attrs": {"placeholder": "Enter name here", "rows": 1}}},
                 ),
@@ -530,28 +503,14 @@ registry = ModelRegistry(
                 "create": ActionSpec(
                     view_path="items.views.core.meleeweapon.MeleeWeaponCreateView",
                     policy="OBJECT_CREATE",
-                    options={
-                        "success_message": "Melee Weapon '{name}' created successfully!",
-                        "error_message": "Failed to create Melee Weapon. Please correct the errors below.",
-                    },
                     routes=[("melee_weapon", "meleeweapon/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
                 "update": ActionSpec(
                     view_path="items.views.core.meleeweapon.MeleeWeaponUpdateView",
                     policy="OBJECT_WRITE",
-                    options={
-                        "success_message": "Melee Weapon '{name}' updated successfully!",
-                        "error_message": "Failed to update Melee Weapon. Please correct the errors below.",
-                    },
                     routes=[("melee_weapon", "meleeweapon/<int:pk>/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
             },
             model_urls={
@@ -588,28 +547,14 @@ registry = ModelRegistry(
                 "create": ActionSpec(
                     view_path="items.views.core.rangedweapon.RangedWeaponCreateView",
                     policy="OBJECT_CREATE",
-                    options={
-                        "success_message": "Ranged Weapon '{name}' created successfully!",
-                        "error_message": "Failed to create Ranged Weapon. Please correct the errors below.",
-                    },
                     routes=[("ranged_weapon", "rangedweapon/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
                 "update": ActionSpec(
                     view_path="items.views.core.rangedweapon.RangedWeaponUpdateView",
                     policy="OBJECT_WRITE",
-                    options={
-                        "success_message": "Ranged Weapon '{name}' updated successfully!",
-                        "error_message": "Failed to update Ranged Weapon. Please correct the errors below.",
-                    },
                     routes=[("ranged_weapon", "rangedweapon/<int:pk>/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
             },
             model_urls={
@@ -656,28 +601,14 @@ registry = ModelRegistry(
                 "create": ActionSpec(
                     view_path="items.views.core.thrownweapon.ThrownWeaponCreateView",
                     policy="OBJECT_CREATE",
-                    options={
-                        "success_message": "Thrown Weapon '{name}' created successfully!",
-                        "error_message": "Failed to create Thrown Weapon. Please correct the errors below.",
-                    },
                     routes=[("thrown_weapon", "thrownweapon/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
                 "update": ActionSpec(
                     view_path="items.views.core.thrownweapon.ThrownWeaponUpdateView",
                     policy="OBJECT_WRITE",
-                    options={
-                        "success_message": "Thrown Weapon '{name}' updated successfully!",
-                        "error_message": "Failed to update Thrown Weapon. Please correct the errors below.",
-                    },
                     routes=[("thrown_weapon", "thrownweapon/<int:pk>/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
             },
             model_urls={
@@ -714,23 +645,12 @@ registry = ModelRegistry(
                 "create": ActionSpec(
                     view_path="items.views.core.weapon.WeaponCreateView",
                     policy="OBJECT_CREATE",
-                    options={
-                        "success_message": "Weapon '{name}' created successfully!",
-                        "error_message": "Failed to create Weapon. Please correct the errors below.",
-                    },
                     routes=[("weapon", "weapon/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
                 "update": ActionSpec(
                     view_path="items.views.core.weapon.WeaponUpdateView",
                     policy="OBJECT_WRITE",
-                    options={
-                        "success_message": "Weapon '{name}' updated successfully!",
-                        "error_message": "Failed to update Weapon. Please correct the errors below.",
-                    },
                     routes=[("weapon", "weapon/<int:pk>/")],
                 ),
             },
@@ -752,7 +672,7 @@ registry = ModelRegistry(
             slug="demon_relic",
             group="demon",
             gameline="dtf",
-            label="Relic",
+            label="Demon Relic",
             actions={
                 "detail": ActionSpec(
                     view_path="items.views.demon.relic.RelicDetailView",
@@ -769,31 +689,23 @@ registry = ModelRegistry(
                     view_path="items.views.demon.relic.RelicCreateView",
                     policy="OBJECT_CREATE",
                     options={
-                        "success_message": "Relic '{name}' created successfully!",
                         "error_message": "Failed to create relic. Please correct the errors below.",
                     },
                     routes=[("relic", "relic/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
                 "update": ActionSpec(
                     view_path="items.views.demon.relic.RelicUpdateView",
                     policy="OBJECT_WRITE",
                     options={
-                        "success_message": "Relic '{name}' updated successfully!",
                         "error_message": "Failed to update relic. Please correct the errors below.",
                     },
                     routes=[("relic", "relic/<int:pk>/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
             },
             model_urls={
-                "detail": "items:demon:relic",
+                "detail": "items:item",
                 "update": "items:demon:update:relic",
                 "create": "items:demon:create:relic",
                 "list": "items:demon:list:relic",
@@ -840,7 +752,6 @@ registry = ModelRegistry(
                     view_path="items.views.hunter.gear.HunterGearCreateView",
                     policy="OBJECT_CREATE",
                     options={
-                        "success_message": "Hunter Gear '{name}' created successfully!",
                         "error_message": "Failed to create gear. Please correct the errors below.",
                     },
                     routes=[("gear", "gear/")],
@@ -849,7 +760,6 @@ registry = ModelRegistry(
                     view_path="items.views.hunter.gear.HunterGearUpdateView",
                     policy="OBJECT_WRITE",
                     options={
-                        "success_message": "Hunter Gear '{name}' updated successfully!",
                         "error_message": "Failed to update gear. Please correct the errors below.",
                     },
                     routes=[("gear", "gear/<int:pk>/")],
@@ -903,7 +813,6 @@ registry = ModelRegistry(
                     view_path="items.views.hunter.relic.HunterRelicCreateView",
                     policy="OBJECT_CREATE",
                     options={
-                        "success_message": "Hunter Relic '{name}' created successfully!",
                         "error_message": "Failed to create relic. Please correct the errors below.",
                     },
                     routes=[("relic", "relic/")],
@@ -912,7 +821,6 @@ registry = ModelRegistry(
                     view_path="items.views.hunter.relic.HunterRelicUpdateView",
                     policy="OBJECT_WRITE",
                     options={
-                        "success_message": "Hunter Relic '{name}' updated successfully!",
                         "error_message": "Failed to update relic. Please correct the errors below.",
                     },
                     routes=[("relic", "relic/<int:pk>/")],
@@ -967,28 +875,14 @@ registry = ModelRegistry(
                 "create": ActionSpec(
                     view_path="items.views.mage.artifact.ArtifactCreateView",
                     policy="OBJECT_CREATE",
-                    options={
-                        "success_message": "Artifact '{name}' created successfully!",
-                        "error_message": "Failed to create Artifact. Please correct the errors below.",
-                    },
                     routes=[("artifact", "artifact/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
                 "update": ActionSpec(
                     view_path="items.views.mage.artifact.ArtifactUpdateView",
                     policy="OBJECT_WRITE",
-                    options={
-                        "success_message": "Artifact '{name}' updated successfully!",
-                        "error_message": "Failed to update Artifact. Please correct the errors below.",
-                    },
                     routes=[("artifact", "artifact/<int:pk>/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
             },
             model_urls={
@@ -1026,28 +920,14 @@ registry = ModelRegistry(
                 "create": ActionSpec(
                     view_path="items.views.mage.charm.CharmCreateView",
                     policy="OBJECT_CREATE",
-                    options={
-                        "success_message": "Charm '{name}' created successfully!",
-                        "error_message": "Failed to create Charm. Please correct the errors below.",
-                    },
                     routes=[("charm", "charm/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
                 "update": ActionSpec(
                     view_path="items.views.mage.charm.CharmUpdateView",
                     policy="OBJECT_WRITE",
-                    options={
-                        "success_message": "Charm '{name}' updated successfully!",
-                        "error_message": "Failed to update Charm. Please correct the errors below.",
-                    },
                     routes=[("charm", "charm/<int:pk>/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
             },
             model_urls={
@@ -1093,65 +973,17 @@ registry = ModelRegistry(
                 "create": ActionSpec(
                     view_path="items.views.mage.grimoire.GrimoireCreateView",
                     policy="OBJECT_CREATE",
-                    options={
-                        "fields": [
-                            "name",
-                            "rank",
-                            "background_cost",
-                            "description",
-                            "abilities",
-                            "spheres",
-                            "date_written",
-                            "faction",
-                            "practices",
-                            "instruments",
-                            "is_primer",
-                            "language",
-                            "length",
-                            "cover_material",
-                            "inner_material",
-                            "medium",
-                            "rotes",
-                        ],
-                        "success_message": "Grimoire '{name}' created successfully!",
-                        "error_message": "Failed to create Grimoire. Please correct the errors below.",
-                    },
                     routes=[("grimoire", "grimoire/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
                 "update": ActionSpec(
                     view_path="items.views.mage.grimoire.GrimoireUpdateView",
                     policy="OBJECT_WRITE",
                     options={
-                        "fields": [
-                            "name",
-                            "rank",
-                            "description",
-                            "abilities",
-                            "spheres",
-                            "date_written",
-                            "faction",
-                            "practices",
-                            "instruments",
-                            "is_primer",
-                            "language",
-                            "length",
-                            "cover_material",
-                            "inner_material",
-                            "medium",
-                            "rotes",
-                        ],
-                        "success_message": "Grimoire '{name}' updated successfully!",
-                        "error_message": "Failed to update Grimoire. Please correct the errors below.",
+                        "fields": ["name", "rank", *_GRIMOIRE_FIELDS],
                     },
                     routes=[("grimoire", "grimoire/<int:pk>/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
             },
             model_urls={
@@ -1160,6 +992,7 @@ registry = ModelRegistry(
                 "create": "items:mage:create:grimoire",
                 "list": "items:mage:list:grimoire",
             },
+            fields=("name", "rank", "background_cost", *_GRIMOIRE_FIELDS),
             templates={
                 "detail": "items/mage/grimoire/detail.html",
                 "create": "items/mage/grimoire/form.html",
@@ -1188,28 +1021,14 @@ registry = ModelRegistry(
                 "create": ActionSpec(
                     view_path="items.views.mage.periapt.PeriaptCreateView",
                     policy="OBJECT_CREATE",
-                    options={
-                        "success_message": "Periapt '{name}' created successfully!",
-                        "error_message": "Failed to create Periapt. Please correct the errors below.",
-                    },
                     routes=[("periapt", "periapt/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
                 "update": ActionSpec(
                     view_path="items.views.mage.periapt.PeriaptUpdateView",
                     policy="OBJECT_WRITE",
-                    options={
-                        "success_message": "Periapt '{name}' updated successfully!",
-                        "error_message": "Failed to update Periapt. Please correct the errors below.",
-                    },
                     routes=[("periapt", "periapt/<int:pk>/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
             },
             model_urls={
@@ -1241,7 +1060,7 @@ registry = ModelRegistry(
             slug="sorcerer_artifact",
             group="mage",
             gameline="mta",
-            label="Artifact (Sorcerer)",
+            label="Sorcerer Artifact",
             actions={
                 "detail": ActionSpec(
                     view_path="items.views.mage.sorcerer_artifact.SorcererArtifactDetailView",
@@ -1262,28 +1081,24 @@ registry = ModelRegistry(
                         "error_message": "Failed to create Sorcerer Artifact. Please correct the errors below.",
                     },
                     routes=[("sorcerer_artifact", "sorcerer_artifact/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
                 "update": ActionSpec(
                     view_path="items.views.mage.sorcerer_artifact.SorcererArtifactUpdateView",
                     policy="OBJECT_WRITE",
+                    custom="items.views.core.item._ItemUpdateView",
                     options={
+                        "fields": ["name", "rank", "description"],
                         "success_message": "Sorcerer Artifact '{name}' updated successfully!",
                         "error_message": "Failed to update Sorcerer Artifact. Please correct the errors below.",
                     },
                     routes=[("sorcerer_artifact", "sorcerer_artifact/<int:pk>/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
             },
             model_urls={
                 "detail": "items:item",
-                "update": "items:update:item",
+                "update": "items:mage:update:sorcerer_artifact",
                 "create": "items:create:item",
                 "list": "items:mage:list:sorcerer_artifact",
             },
@@ -1317,28 +1132,14 @@ registry = ModelRegistry(
                 "create": ActionSpec(
                     view_path="items.views.mage.talisman.TalismanCreateView",
                     policy="OBJECT_CREATE",
-                    options={
-                        "success_message": "Talisman '{name}' created successfully!",
-                        "error_message": "Failed to create Talisman. Please correct the errors below.",
-                    },
                     routes=[("talisman", "talisman/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
                 "update": ActionSpec(
                     view_path="items.views.mage.talisman.TalismanUpdateView",
                     policy="OBJECT_WRITE",
-                    options={
-                        "success_message": "Talisman '{name}' updated successfully!",
-                        "error_message": "Failed to update Talisman. Please correct the errors below.",
-                    },
                     routes=[("talisman", "talisman/<int:pk>/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
             },
             model_urls={
@@ -1386,7 +1187,6 @@ registry = ModelRegistry(
                     policy="OBJECT_CREATE",
                     custom="items.views.mage.wonder._WonderCreateView",
                     options={
-                        "success_message": "Wonder '{name}' created successfully!",
                         "error_message": "Failed to create wonder. Please correct the errors below.",
                     },
                     routes=[("wonder", "wonder/")],
@@ -1395,7 +1195,6 @@ registry = ModelRegistry(
                     view_path="items.views.mage.wonder.WonderUpdateView",
                     policy="OBJECT_WRITE",
                     options={
-                        "success_message": "Wonder '{name}' updated successfully!",
                         "error_message": "Failed to update wonder. Please correct the errors below.",
                     },
                     routes=[("wonder", "wonder/<int:pk>/")],
@@ -1435,26 +1234,18 @@ registry = ModelRegistry(
                 "create": ActionSpec(
                     view_path="items.views.vampire.VampireArtifactCreateView",
                     policy="OBJECT_CREATE",
-                    options={
-                        "success_message": "Vampire Artifact '{name}' created successfully!",
-                        "error_message": "Failed to create Vampire Artifact. Please correct the errors below.",
-                    },
                     routes=[("artifact", "artifact/")],
                     custom="items.views.vampire._VampireArtifactCreateView",
                 ),
                 "update": ActionSpec(
                     view_path="items.views.vampire.VampireArtifactUpdateView",
                     policy="OBJECT_WRITE",
-                    options={
-                        "success_message": "Vampire Artifact '{name}' updated successfully!",
-                        "error_message": "Failed to update Vampire Artifact. Please correct the errors below.",
-                    },
                     routes=[("artifact", "artifact/<int:pk>/")],
                     custom="items.views.vampire._VampireArtifactUpdateView",
                 ),
             },
             model_urls={
-                "detail": "items:vampire:artifact",
+                "detail": "items:item",
                 "update": "items:vampire:update:artifact",
                 "create": "items:vampire:create:artifact",
                 "list": "items:vampire:list:artifact",
@@ -1538,27 +1329,19 @@ registry = ModelRegistry(
                     view_path="items.views.werewolf.fetish.FetishCreateView",
                     policy="OBJECT_CREATE",
                     options={
-                        "success_message": "Fetish '{name}' created successfully!",
                         "error_message": "Failed to create fetish. Please correct the errors below.",
                     },
                     routes=[("fetish", "fetish/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
                 "update": ActionSpec(
                     view_path="items.views.werewolf.fetish.FetishUpdateView",
                     policy="OBJECT_WRITE",
                     options={
-                        "success_message": "Fetish '{name}' updated successfully!",
                         "error_message": "Failed to update fetish. Please correct the errors below.",
                     },
                     routes=[("fetish", "fetish/<int:pk>/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
             },
             model_urls={
@@ -1603,28 +1386,14 @@ registry = ModelRegistry(
                 "create": ActionSpec(
                     view_path="items.views.werewolf.talen.TalenCreateView",
                     policy="OBJECT_CREATE",
-                    options={
-                        "success_message": "Talen '{name}' created successfully!",
-                        "error_message": "Failed to create Talen. Please correct the errors below.",
-                    },
                     routes=[("talen", "talen/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
                 "update": ActionSpec(
                     view_path="items.views.werewolf.talen.TalenUpdateView",
                     policy="OBJECT_WRITE",
-                    options={
-                        "success_message": "Talen '{name}' updated successfully!",
-                        "error_message": "Failed to update Talen. Please correct the errors below.",
-                    },
                     routes=[("talen", "talen/<int:pk>/")],
-                    form_updates={
-                        "name": {"attrs": {"placeholder": "Enter name here"}},
-                        "description": {"attrs": {"placeholder": "Enter description here"}},
-                    },
+                    form_updates=_ITEM_TEXT_PLACEHOLDERS,
                 ),
             },
             model_urls={
@@ -1653,7 +1422,7 @@ registry = ModelRegistry(
             slug="wraith_relic",
             group="wraith",
             gameline="wto",
-            label="Relic",
+            label="Wraith Relic",
             actions={
                 "detail": ActionSpec(
                     view_path="items.views.wraith.WraithRelicDetailView",
@@ -1678,7 +1447,7 @@ registry = ModelRegistry(
                 ),
             },
             model_urls={
-                "detail": "items:wraith:relic",
+                "detail": "items:item",
                 "update": "items:wraith:update:relic",
                 "create": "items:wraith:create:relic",
                 "list": "items:wraith:list:relic",
@@ -1696,7 +1465,7 @@ registry = ModelRegistry(
             slug="wraith_artifact",
             group="wraith",
             gameline="wto",
-            label="Artifact",
+            label="Wraith Artifact",
             actions={
                 "detail": ActionSpec(
                     view_path="items.views.wraith.WraithArtifactDetailView",
@@ -1721,7 +1490,7 @@ registry = ModelRegistry(
                 ),
             },
             model_urls={
-                "detail": "items:wraith:artifact",
+                "detail": "items:item",
                 "update": "items:wraith:update:artifact",
                 "create": "items:wraith:create:artifact",
                 "list": "items:wraith:list:artifact",

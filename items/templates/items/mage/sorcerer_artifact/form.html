@@ -1,7 +1,11 @@
-{% extends "items/tl/form.html" %}
+{% extends "items/core/item/form.html" %}
 {% block creation_title %}Create Artifact{% endblock creation_title %}
 {% block contents %}
-    <div class="tl-itemform">
-        {% include "items/tl/wonder_fields.html" %}
-    </div>
+    {% if form.rank %}
+        <div class="tl-itemform">
+            {% include "items/tl/wonder_fields.html" %}
+        </div>
+    {% else %}
+        {{ block.super }}
+    {% endif %}
 {% endblock contents %}

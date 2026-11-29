@@ -6,7 +6,7 @@ from items.models.core import ItemModel
 class Relic(ItemModel):
     """Demonic artifact or relic."""
 
-    type = "relic"
+    type = "demon_relic"
     gameline = "dtf"
 
     # Type of relic

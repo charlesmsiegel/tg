@@ -21,7 +21,7 @@ per routable model. A spec declares:
 | `gameline` | Gameline code shown on covers and used by the create menu |
 | `label`, `list_title` | Menu label and list-page title (defaults: the model's verbose names) |
 | `actions` | Exactly `detail`, `list`, `create` and `update`, each an `ActionSpec` |
-| `fields` | Model fields for the generated create/update form when no form class is set |
+| `fields` | Default field list for generated create/update views with no custom base |
 | `form_class` | Dotted path of a form class used for create and update |
 | `templates` | Template per action; missing actions fall back to `core/registry/<action>.html` |
 | `model_urls` | URL name per action, used by `get_absolute_url()`, `get_update_url()`, `get_creation_url()` and the list link |
@@ -59,11 +59,21 @@ the `custom` class when one is declared, otherwise Django's `DetailView`, `ListV
 `CreateView` or `UpdateView`. The builder also:
 
 - sets `model`, `access_policy`, and the spec's `options` as class attributes;
-- uses `form_class` when the action or the spec names one, otherwise `fields` from
-  the action options or the spec;
 - defaults the success and error messages to "<Verbose name> '{name}' created/updated
   successfully!" and "Failed to create/update <verbose name>. ...";
 - orders lists by `name` unless the action sets `ordering`.
+
+For create and update, the action's `options["form_class"]` overrides the entry's
+`form_class`. A configured form class supplies its own fields. For a generated
+view without a form class, the builder uses the action's `options["fields"]`
+when present and the entry's `fields` otherwise. Use the entry for the shared
+field list and override the action when its field list differs.
+
+For a custom base, the builder leaves field selection to that base and the action
+options. A custom `get_form_class()` can also select a form at request time.
+`SorcererArtifact.get_update_url()` reverses `items:mage:update:sorcerer_artifact`.
+That action declares `name`, `rank`, and `description` for scoped editors and
+uses `_ItemUpdateView` to select the limited form for other editors.
 
 `RegistryViewMixin.dispatch()` evaluates the declared policy with
 `core.access_policy.authorize_route()` before any custom logic runs, resolving the
@@ -108,9 +118,10 @@ Because non-staff users always receive the public list, the per-type list templa
    `VIEW_FULL` gets a visibility-admitted public projection or 404);
 4. renders the type's detail view with the object already resolved.
 
-Most item types use `items:item` as their `get_absolute_url()` target, so links to an
-item go through this router. The per-type detail routes (for example
-`/items/mage/charm/<pk>/`) render the same view directly.
+Every concrete `ItemModel` uses `items:item` for `get_absolute_url()`. Its typed
+detail route (for example `/items/mage/charm/<pk>/`) remains available and calls
+the declared view directly. `Material` and `Medium` are reference models with
+direct canonical detail routes at `items:material` and `items:medium`.
 
 ## Creating an item from a menu
 
@@ -130,6 +141,10 @@ Creation starts from a type chooser rather than a per-type link:
 storytellers (`user.profile.is_st()`) see every type; other players see only Mage
 (`mta`) types. Types whose create policy is `STAFF_WRITE` (`Material`, `Medium`) are
 listed only for staff and superusers.
+
+The chooser uses qualifiers in the Sorcerer Artifact, Vampire Artifact and Wraith
+Artifact labels. The Mage Artifact is labelled Artifact. Relic labels are Demon
+Relic, Hunter Relic, Mummy Relic and Wraith Relic.
 
 ## The staff index
 
@@ -158,7 +173,7 @@ registry, so the declared policy still applies first.
 | Class | Module | Behaviour |
 |-------|--------|-----------|
 | `_ItemCreateView` | [`views/core/item.py`](../views/core/item.py) | Login required; adds placeholders. The owner is set only by `prepare_created_object()` (the creator, or none for a storyteller's shared item) |
-| `_ItemUpdateView` | [`views/core/item.py`](../views/core/item.py) | `EditPermissionMixin`. Users with a scoped editor role (`PermissionManager.user_has_scoped_editor_role`: roles `ADMIN`, `CHRONICLE_HEAD_ST` or `CHRONICLE_ST` for the item) get the full form (`name`, `description`); other editors, such as the owner, get `LimitedItemEditForm` |
+| `_ItemUpdateView` | [`views/core/item.py`](../views/core/item.py) | `EditPermissionMixin`. Scoped editors get the action's full form. Other editors, such as the owner, get `LimitedItemEditForm` (`description`, `public_info`, `image`). |
 | `_VampireArtifactCreateView` | [`views/vampire/__init__.py`](../views/vampire/__init__.py) | Form is `VampireArtifactForm`; the owner comes from `prepare_created_object()` as for other items |
 | `_VampireArtifactUpdateView` | [`views/vampire/__init__.py`](../views/vampire/__init__.py) | Scoped editors get `VampireArtifactForm`; other editors get `LimitedVampireArtifactEditForm` (`description`, `history`) |
 | `_WonderCreateView` | [`views/mage/wonder.py`](../views/mage/wonder.py) | `WonderForm` chooses the concrete class (Charm, Artifact or Talisman) only after validation, so the view builds `form.instance` with `form.save(commit=False)` before calling `prepare_created_object()` |
@@ -224,7 +239,7 @@ detail is reached through `items:item`.
 
 | Model | Slug | Route name | Detail | List | Create | Update | `get_absolute_url()` |
 |---|---|---|---|---|---|---|---|
-| `VampireArtifact` | `vampire_artifact` | `artifact` | `vampire/artifact/<pk>/` | `vampire/list/artifacts/` | `vampire/create/artifact/` | `vampire/update/artifact/<pk>/` | `items:vampire:artifact` |
+| `VampireArtifact` | `vampire_artifact` | `artifact` | `vampire/artifact/<pk>/` | `vampire/list/artifacts/` | `vampire/create/artifact/` | `vampire/update/artifact/<pk>/` | `items:item` |
 | `Bloodstone` | `bloodstone` | `bloodstone` | `vampire/bloodstone/<pk>/` | `vampire/list/bloodstones/` | `vampire/create/bloodstone/` | `vampire/update/bloodstone/<pk>/` | `items:item` |
 
 ### `werewolf`
@@ -250,21 +265,21 @@ detail is reached through `items:item`.
 
 | Model | Slug | Route name | Detail | List | Create | Update | `get_absolute_url()` |
 |---|---|---|---|---|---|---|---|
-| `WraithRelic` | `wraith_relic` | `relic` | `wraith/relic/<pk>/` | `wraith/list/relics/` | `wraith/create/relic/` | `wraith/update/relic/<pk>/` | `items:wraith:relic` |
-| `WraithArtifact` | `wraith_artifact` | `artifact` | `wraith/artifact/<pk>/` | `wraith/list/artifacts/` | `wraith/create/artifact/` | `wraith/update/artifact/<pk>/` | `items:wraith:artifact` |
+| `WraithRelic` | `wraith_relic` | `relic` | `wraith/relic/<pk>/` | `wraith/list/relics/` | `wraith/create/relic/` | `wraith/update/relic/<pk>/` | `items:item` |
+| `WraithArtifact` | `wraith_artifact` | `artifact` | `wraith/artifact/<pk>/` | `wraith/list/artifacts/` | `wraith/create/artifact/` | `wraith/update/artifact/<pk>/` | `items:item` |
 
 ### `changeling`
 
 | Model | Slug | Route name | Detail | List | Create | Update | `get_absolute_url()` |
 |---|---|---|---|---|---|---|---|
 | `Treasure` | `treasure` | `treasure` | `changeling/treasure/<pk>/` | `changeling/list/treasures/` | `changeling/create/treasure/` | `changeling/update/treasure/<pk>/` | `items:item` |
-| `Dross` | `dross` | `dross` | `changeling/dross/<pk>/` | `changeling/list/dross/` | `changeling/create/dross/` | `changeling/update/dross/<pk>/` | `items:changeling:dross` |
+| `Dross` | `dross` | `dross` | `changeling/dross/<pk>/` | `changeling/list/dross/` | `changeling/create/dross/` | `changeling/update/dross/<pk>/` | `items:item` |
 
 ### `demon`
 
 | Model | Slug | Route name | Detail | List | Create | Update | `get_absolute_url()` |
 |---|---|---|---|---|---|---|---|
-| `Relic` | `demon_relic` | `relic` | `demon/relic/<pk>/` | `demon/list/relics/` | `demon/create/relic/` | `demon/update/relic/<pk>/` | `items:demon:relic` |
+| `Relic` | `demon_relic` | `relic` | `demon/relic/<pk>/` | `demon/list/relics/` | `demon/create/relic/` | `demon/update/relic/<pk>/` | `items:item` |
 
 ### `hunter`
 
@@ -277,9 +292,9 @@ detail is reached through `items:item`.
 
 | Model | Slug | Route name | Detail | List | Create | Update | `get_absolute_url()` |
 |---|---|---|---|---|---|---|---|
-| `MummyRelic` | `mummy_relic` | `relic` | `mummy/relic/<pk>/` | `mummy/list/relic/` | `mummy/create/relic/` | `mummy/update/relic/<pk>/` | `items:mummy:relic` |
-| `Vessel` | `vessel` | `vessel` | `mummy/vessel/<pk>/` | `mummy/list/vessel/` | `mummy/create/vessel/` | `mummy/update/vessel/<pk>/` | `items:mummy:vessel` |
-| `Ushabti` | `ushabti` | `ushabti` | `mummy/ushabti/<pk>/` | `mummy/list/ushabti/` | `mummy/create/ushabti/` | `mummy/update/ushabti/<pk>/` | `items:mummy:ushabti` |
+| `MummyRelic` | `mummy_relic` | `relic` | `mummy/relic/<pk>/` | `mummy/list/relic/` | `mummy/create/relic/` | `mummy/update/relic/<pk>/` | `items:item` |
+| `Vessel` | `vessel` | `vessel` | `mummy/vessel/<pk>/` | `mummy/list/vessel/` | `mummy/create/vessel/` | `mummy/update/vessel/<pk>/` | `items:item` |
+| `Ushabti` | `ushabti` | `ushabti` | `mummy/ushabti/<pk>/` | `mummy/list/ushabti/` | `mummy/create/ushabti/` | `mummy/update/ushabti/<pk>/` | `items:item` |
 
 ### Other item routes
 
