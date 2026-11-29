@@ -97,7 +97,8 @@ class FormsetNode(template.Node):
             )
         )
 
-        # Render existing forms
+        # Initial slots can only be removed through Django's deletion field.
+        protected_forms = formset.initial_forms if show_remove and not formset.can_delete else ()
         for form in formset:
             parts.append(
                 self._render_form_row(
@@ -107,7 +108,7 @@ class FormsetNode(template.Node):
                     wrapper_class,
                     remove_label,
                     remove_class,
-                    show_remove,
+                    show_remove and form not in protected_forms,
                     is_empty=False,
                 )
             )
@@ -165,7 +166,6 @@ class FormsetNode(template.Node):
         # Push subform into context
         with context.push():
             context["subform"] = form
-            context["form"] = form  # Alias for convenience
 
             # Render the user's nodelist content
             content = self.nodelist.render(context)

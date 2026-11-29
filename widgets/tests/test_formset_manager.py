@@ -2,10 +2,7 @@
 Tests for the FormsetManager widget and template tags.
 """
 
-from pathlib import Path
-
 from django import forms
-from django.contrib.staticfiles import finders
 from django.template import Context, Template
 from django.templatetags.static import static
 from django.test import TestCase
@@ -42,51 +39,6 @@ class TestFormsetManagerScript(TestCase):
         formset_manager_script_tag()
         html = formset_manager_script_tag()
         self.assertIn("widgets/formset_manager.js", html)
-
-    def test_js_contains_formset_manager_class(self):
-        """Test JavaScript contains FormsetManagerClass."""
-        self.assertIn(
-            "class FormsetManagerClass",
-            Path(finders.find("widgets/formset_manager.js")).read_text(encoding="utf-8"),
-        )
-
-    def test_js_contains_init_method(self):
-        """Test JavaScript contains init method."""
-        self.assertIn(
-            "init()", Path(finders.find("widgets/formset_manager.js")).read_text(encoding="utf-8")
-        )
-
-    def test_js_contains_add_form_method(self):
-        """Test JavaScript contains addForm method."""
-        self.assertIn(
-            "addForm(prefix)",
-            Path(finders.find("widgets/formset_manager.js")).read_text(encoding="utf-8"),
-        )
-
-    def test_js_contains_remove_form_method(self):
-        """Test JavaScript contains removeForm method."""
-        self.assertIn(
-            "removeForm(removeBtn, prefix)",
-            Path(finders.find("widgets/formset_manager.js")).read_text(encoding="utf-8"),
-        )
-
-    def test_js_contains_reinitialize_widgets(self):
-        """Test JavaScript reinitializes ChainedSelect."""
-        self.assertIn(
-            "window.ChainedSelect",
-            Path(finders.find("widgets/formset_manager.js")).read_text(encoding="utf-8"),
-        )
-
-    def test_js_fires_custom_events(self):
-        """Test JavaScript fires formset:added and formset:removed events."""
-        self.assertIn(
-            "formset:added",
-            Path(finders.find("widgets/formset_manager.js")).read_text(encoding="utf-8"),
-        )
-        self.assertIn(
-            "formset:removed",
-            Path(finders.find("widgets/formset_manager.js")).read_text(encoding="utf-8"),
-        )
 
 
 class TestFormsetTemplateTags(TestCase):
@@ -146,6 +98,22 @@ class TestFormsetBlockTag(TestCase):
 
         ItemFormSet = forms.formset_factory(ItemForm, extra=extra)
         return ItemFormSet(prefix=prefix)
+
+    def test_formset_block_keeps_outer_form_visible(self):
+        class OuterForm(forms.Form):
+            name = forms.CharField()
+
+        template = Template(
+            "{% load formset_tags %}"
+            "{% formset fs %}<span>{{ form.name.html_name }}|"
+            "{{ subform.name.html_name }}</span>{% endformset %}"
+        )
+        html = template.render(
+            Context({"form": OuterForm(prefix="parent"), "fs": self._create_formset()})
+        )
+
+        self.assertInHTML("<span>parent-name|items-0-name</span>", html)
+        self.assertInHTML("<span>parent-name|items-__prefix__-name</span>", html)
 
     def test_formset_block_tag_renders_management_form(self):
         """Test block tag renders management form."""
@@ -260,6 +228,45 @@ class TestFormsetBlockTag(TestCase):
             Context({"fs": formset})
         )
         self.assertIn('data-formset-remove="items"', result)
+
+    def test_formset_block_hides_remove_for_nondeletable_initial_rows(self):
+        class RowForm(forms.Form):
+            name = forms.CharField()
+
+        class ExtraFirstFormSet(forms.BaseFormSet):
+            def __iter__(self):
+                return iter([*self.extra_forms, *self.initial_forms])
+
+        formset_class = forms.formset_factory(RowForm, formset=ExtraFirstFormSet, can_delete=False)
+        formset = formset_class(
+            {
+                "items-TOTAL_FORMS": "2",
+                "items-INITIAL_FORMS": "1",
+                "items-0-name": "Saved",
+                "items-1-name": "Extra",
+            },
+            initial=[{"name": "Saved"}],
+            prefix="items",
+        )
+        template = Template(
+            "{% load formset_tags %}"
+            '{% formset fs wrapper_class="fixture-row" remove_class="fixture-remove" %}'
+            "{{ subform.prefix }}{% endformset %}"
+        )
+
+        html = template.render(Context({"fs": formset}))
+
+        self.assertInHTML('<div class="fixture-row" data-formset-form="">items-0</div>', html)
+        remove = (
+            '<button type="button" data-formset-remove="items" '
+            'class="fixture-remove">Remove</button>'
+        )
+        for index in ("1", "__prefix__"):
+            with self.subTest(index=index):
+                self.assertInHTML(
+                    f'<div class="fixture-row" data-formset-form="">items-{index}{remove}</div>',
+                    html,
+                )
 
     def test_formset_block_tag_hide_remove_buttons(self):
         """Test block tag can hide remove buttons."""

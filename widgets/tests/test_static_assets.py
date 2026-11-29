@@ -10,8 +10,8 @@ from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.core.management import call_command
-from django.template import Context, Engine, Template
-from django.test import SimpleTestCase, override_settings
+from django.template import Context, Engine, RequestContext, Template
+from django.test import RequestFactory, SimpleTestCase, override_settings
 
 from widgets import (
     ChainedSelect,
@@ -104,6 +104,23 @@ class StaticWidgetTests(SimpleTestCase):
         )
         self.assertEqual(html.count("widgets/chained.js"), 1)
         self.assertEqual(html.count("widgets/formset_manager.js"), 1)
+
+    def test_page_media_leaves_the_csrf_token_unevaluated(self):
+        factory = RequestFactory()
+        request = factory.get("/")
+        engine = Engine(libraries={"widget_media": "widgets.templatetags.widget_media"})
+        template = engine.from_string("{% load widget_media %}{% page_media %}")
+
+        template.render(RequestContext(request))
+
+        self.assertNotIn("CSRF_COOKIE_NEEDS_UPDATE", request.META)
+
+        control_request = factory.get("/")
+        token_template = engine.from_string("{% csrf_token %}")
+        token_html = token_template.render(RequestContext(control_request))
+
+        self.assertIn('name="csrfmiddlewaretoken"', token_html)
+        self.assertIs(control_request.META.get("CSRF_COOKIE_NEEDS_UPDATE"), True)
 
     def test_included_tag_media_is_scoped_to_each_render(self):
         engine = Engine(

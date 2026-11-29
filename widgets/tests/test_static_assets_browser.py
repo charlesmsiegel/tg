@@ -254,6 +254,7 @@ class StaticAssetsBrowserTests(SimpleTestCase):
     def test_formset_add_remove_and_delete(self):
         self.run_browser(
             """
+            <input id="id_items-INITIAL_FORMS" value="1">
             <input id="id_items-TOTAL_FORMS" value="1">
             <div data-formset-container data-formset-prefix="items" id="rows">
               <div data-formset-form id="existing"><input name="items-0-title">
@@ -267,6 +268,13 @@ class StaticAssetsBrowserTests(SimpleTestCase):
             """
             + formset_manager_script_tag(),
             """
+            const events = [];
+            document.addEventListener('formset:added', event => {
+                events.push('added:' + event.detail.prefix + ':' + event.detail.index);
+            });
+            document.addEventListener('formset:removed', event => {
+                events.push('removed:' + event.detail.prefix + ':' + event.detail.deleted);
+            });
             get('add').click();
             get('add').click();
             check(get('id_items-TOTAL_FORMS').value === '3', 'two forms added');
@@ -277,6 +285,8 @@ class StaticAssetsBrowserTests(SimpleTestCase):
             get('delete').click();
             check(get('deleted').checked && !visible('existing'), 'existing row marked deleted');
             check(get('id_items-TOTAL_FORMS').value === '2', 'deleted row retained for submission');
+            check(events.join() === 'added:items:1,added:items:2,removed:items:false,removed:items:true',
+                  'add and remove events describe the changed rows');
             """,
         )
 
@@ -284,6 +294,7 @@ class StaticAssetsBrowserTests(SimpleTestCase):
         """Removing a new row renumbers later rows, so no submitted row is dropped (U12)."""
         self.run_browser(
             """
+            <input id="id_items-INITIAL_FORMS" value="1">
             <input id="id_items-TOTAL_FORMS" value="1">
             <div data-formset-container data-formset-prefix="items" id="rows">
               <div data-formset-form id="existing"><input name="items-0-title" value="kept">
@@ -318,6 +329,125 @@ class StaticAssetsBrowserTests(SimpleTestCase):
                 document.querySelector('label[for="id_items-2-title"]'),
                 'label for= renumbered'
             );
+            """,
+        )
+
+    def test_formset_remove_without_row_marker_leaves_container_intact(self):
+        self.run_browser(
+            """
+            <input id="id_items-INITIAL_FORMS" value="0">
+            <input id="id_items-TOTAL_FORMS" value="1">
+            <div data-formset-container data-formset-prefix="items" id="rows">
+              <div><button id="remove" data-formset-remove="items">Remove</button></div>
+              <div data-formset-form id="other"><input name="items-0-title"></div>
+            </div>
+            <template id="empty_items_form"><div data-formset-form></div></template>
+            """
+            + formset_manager_script_tag(),
+            """
+            get('remove').click();
+            check(!!get('rows') && !!get('other'), 'unmarked remove leaves the formset intact');
+            check(get('id_items-TOTAL_FORMS').value === '1', 'total stays unchanged');
+            """,
+        )
+
+    def test_formset_nested_button_cannot_remove_outer_row(self):
+        self.run_browser(
+            """
+            <input type="hidden" id="id_outer-INITIAL_FORMS" name="outer-INITIAL_FORMS" value="0">
+            <input type="hidden" id="id_outer-TOTAL_FORMS" name="outer-TOTAL_FORMS" value="1">
+            <div data-formset-container data-formset-prefix="outer">
+              <div id="outer-row" data-formset-form>
+                <input id="id_outer-0-title" name="outer-0-title" value="Outer">
+                <div data-formset-container data-formset-prefix="inner">
+                  <input type="hidden" id="id_inner-INITIAL_FORMS" name="inner-INITIAL_FORMS" value="0">
+                  <input type="hidden" id="id_inner-TOTAL_FORMS" name="inner-TOTAL_FORMS" value="1">
+                  <div id="inner-row" data-formset-form>
+                    <input id="id_inner-0-title" name="inner-0-title" value="Inner">
+                  </div>
+                  <button id="stale-remove" data-formset-remove="outer">Remove</button>
+                </div>
+              </div>
+            </div>
+            <template id="empty_outer_form"><div data-formset-form></div></template>
+            <template id="empty_inner_form"><div data-formset-form></div></template>
+            """
+            + formset_manager_script_tag(),
+            """
+            get('stale-remove').click();
+            check(!!get('outer-row') && !!get('inner-row'), 'nested button leaves both rows intact');
+            check(get('id_outer-TOTAL_FORMS').value === '1', 'outer count unchanged');
+            check(get('id_inner-TOTAL_FORMS').value === '1', 'inner count unchanged');
+            """,
+        )
+
+    def test_formset_compacts_interleaved_extras_without_moving_saved_slots(self):
+        self.run_browser(
+            """
+            <form id="form">
+              <input type="hidden" id="id_items-INITIAL_FORMS" name="items-INITIAL_FORMS" value="2">
+              <input type="hidden" id="id_items-TOTAL_FORMS" name="items-TOTAL_FORMS" value="4">
+              <div data-formset-container data-formset-prefix="items" id="rows">
+                <div data-formset-form>
+                  <input type="hidden" id="id_items-0-id" name="items-0-id" value="10">
+                  <input name="items-0-title" value="First saved">
+                </div>
+                <div data-formset-form id="discard">
+                  <input name="items-2-title" value="Removed">
+                  <button type="button" id="remove" data-formset-remove="items">Remove</button>
+                </div>
+                <div data-formset-form id="kept-extra" data-prefix="items-3">
+                  <label for="id_items-3-title">Title</label>
+                  <input id="id_items-3-title" name="items-3-title" value="Kept extra">
+                  <div data-prefix="items-3"></div>
+                </div>
+                <div data-formset-form>
+                  <input type="hidden" id="id_items-1-id" name="items-1-id" value="20">
+                  <input name="items-1-title" value="Second saved">
+                </div>
+              </div>
+            </form>
+            <template id="empty_items_form"><div data-formset-form></div></template>
+            """
+            + formset_manager_script_tag(),
+            """
+            get('remove').click();
+            check(!get('discard'), 'selected extra row removed');
+            const posted = new FormData(get('form'));
+            check(posted.get('items-INITIAL_FORMS') === '2', 'initial row count retained');
+            check(posted.get('items-0-id') === '10' && posted.get('items-0-title') === 'First saved',
+                  'first saved row retains its slot and primary key');
+            check(posted.get('items-1-id') === '20' && posted.get('items-1-title') === 'Second saved',
+                  'second saved row retains its slot and primary key');
+            check(posted.get('items-TOTAL_FORMS') === '3' && posted.get('items-2-title') === 'Kept extra',
+                  'surviving extra now uses the first extra slot');
+            check(!posted.has('items-3-title') && !get('id_items-3-title'), 'old extra slot removed');
+            const extra = get('kept-extra');
+            check(extra.querySelector('input').id === 'id_items-2-title', 'extra input ID compacted');
+            check(extra.querySelector('label').htmlFor === 'id_items-2-title', 'label stays linked');
+            check(extra.dataset.prefix === 'items-2', 'row wrapper prefix compacted');
+            check(extra.querySelector('[data-prefix]').dataset.prefix === 'items-2', 'prefix compacted');
+            """,
+        )
+
+    def test_formset_remove_without_delete_control_keeps_plain_initial_row(self):
+        self.run_browser(
+            """
+            <input id="id_items-INITIAL_FORMS" value="1">
+            <input id="id_items-TOTAL_FORMS" value="1">
+            <div data-formset-container data-formset-prefix="items">
+              <div data-formset-form id="initial">
+                <input name="items-0-title" value="Initial value">
+                <button id="remove" data-formset-remove="items">Remove</button>
+              </div>
+            </div>
+            <template id="empty_items_form"><div data-formset-form></div></template>
+            """
+            + formset_manager_script_tag(),
+            """
+            get('remove').click();
+            check(!!get('initial') && visible('initial'), 'initial row without DELETE stays visible');
+            check(get('id_items-TOTAL_FORMS').value === '1', 'initial row remains in the total');
             """,
         )
 
