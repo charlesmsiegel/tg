@@ -110,14 +110,16 @@ character instance unchanged.
 | `#P<n>` | Gain `n` Paradox (characters that have it) |
 | `#<n>B`, `#<n>L`, `#<n>A` | Take `n` bashing, lethal or aggravated damage |
 
-**Dice commands** (checked in this order; the text before the command is kept as prose):
+Each message can end with one dice command that starts after whitespace or at the
+beginning of the message. The text before the command stays as prose. See
+[Scenes](../../game/docs/scenes.md#dice-commands) for the accepted ratings and syntax.
 
 | Command | Meaning |
 |---------|---------|
-| `/extended <dice> target <successes> [difficulty <d>] [true]` | Roll until the successes reach the target, a roll botches, or 100 rolls (`EXTENDED_MAX_ROLLS`) |
-| `/rolls <n> rolls @ <dice> [difficulty <d>] [true]` | `n` rolls; a roll with no successes raises the next roll's difficulty by one, a botch ends the series |
-| `/stat <Trait> + <Trait> [+ <n>] [difficulty <d> [true]]` | Dice pool from the character's ratings (for example `Dexterity + Firearms`); an unknown trait or an empty pool is an error |
-| `/roll <dice> [difficulty <d>] [true]` | A single roll |
+| `/extended <dice> target <successes> [difficulty <d>] [True\|False]` | Roll until the successes reach the target, a roll botches, or 100 rolls (`EXTENDED_MAX_ROLLS`) |
+| `/rolls <n> rolls @ <dice> [difficulty <d>] [True\|False]` | `n` rolls; a roll with no successes raises the next roll's difficulty by one, a botch ends the series |
+| `/stat <Trait> [+ <Trait or number>] [difficulty <d> [True\|False]]` | Dice pool from the character's allowed ratings (for example `Dexterity + Firearms`); an unavailable trait or an empty pool is an error |
+| `/roll <dice> [difficulty <d>] [True\|False]` | A single roll |
 
 Difficulty defaults to 6. A trailing `true` marks a relevant specialty, which makes each 10
 count one extra success. Dice come from `core.utils.dice()`: each die at or above the

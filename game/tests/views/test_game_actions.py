@@ -5,6 +5,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
+from django.db import transaction
 from django.test import TestCase
 from django.urls import reverse
 
@@ -163,6 +164,35 @@ class ScenePostTests(GameActionTestBase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("Failed to create post. Please check your input.", _messages(response))
         self.assertFalse(Post.objects.filter(scene=self.scene).exists())
+
+    def test_stat_rejects_non_trait_character_attributes(self):
+        self.character.xp = 7
+        self.character.save(update_fields=["xp"])
+        character_query = Human.objects.filter(pk=self.character.pk).values()
+        initial_character = character_query.get()
+        self.login_as("owner")
+        url = reverse("game:scene_post", kwargs={"pk": self.scene.pk})
+
+        for operand in ("xp", "pk", "name", "add_bashing", "owner"):
+            with self.subTest(operand=operand), transaction.atomic():
+                response = self.client.post(url, {"message": f"/stat {operand}"})
+
+                self.assertRedirects(
+                    response, self.scene.get_absolute_url(), fetch_redirect_response=False
+                )
+                self.assertIn(f"Stat '{operand}' not found on character", _messages(response))
+                self.assertFalse(Post.objects.filter(scene=self.scene).exists())
+                self.assertEqual(character_query.get(), initial_character)
+
+    def test_status_in_prose_is_kept_as_literal_text(self):
+        self.login_as("owner")
+        message = "The monitor shows /status as an ordinary label."
+        response = self.client.post(
+            reverse("game:scene_post", kwargs={"pk": self.scene.pk}), {"message": message}
+        )
+
+        self.assertRedirects(response, self.scene.get_absolute_url(), fetch_redirect_response=False)
+        self.assertEqual(Post.objects.get(scene=self.scene).message, message)
 
     def test_old_message_post_to_detail_is_rejected(self):
         self.login_as("owner")

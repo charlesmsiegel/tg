@@ -79,7 +79,7 @@ def create_post(scene, form):
             character, form.cleaned_data["display_name"], message, storyteller=storyteller
         )
     except MalformedDiceCommand as exc:
-        raise ActionFailed("Command does not match the expected format.") from exc
+        raise ActionFailed(exc.user_message) from exc
     if post is None:
         return ServiceResult.ok("Message sent to the storyteller.")
     broadcast(scene.pk, POST_CREATED, post_id=post.pk)

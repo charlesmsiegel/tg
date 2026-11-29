@@ -129,7 +129,7 @@ class JournalEntryCreateView(JournalActionView):
         try:
             form.save()
         except MalformedDiceCommand as exc:
-            raise ActionFailed("Command does not match the expected format.") from exc
+            raise ActionFailed(exc.user_message) from exc
 
 
 class JournalResponseView(JournalActionView):

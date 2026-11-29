@@ -803,6 +803,26 @@ def message_processing(character, message):
 
 # Version of the roll data stored on ``Post.roll``; ``game.rolls`` reads it.
 ROLL_DATA_VERSION = 1
+ROLL_COMMAND = re.compile(r"(?<!\S)/(?P<command>extended|rolls|stat|roll)(?=\s|$)")
+POINT_TAG = re.compile(r"#WP(-?\d+)|#WP|#Q(-?\d+)|#P(-?\d+)|#(-?\d+)(B|L|A)")
+ROLLABLE_STAT_POOLS = (
+    "arete",
+    "banality",
+    "conscience",
+    "conviction",
+    "courage",
+    "faith",
+    "glamour",
+    "gnosis",
+    "humanity",
+    "instinct",
+    "ka_rating",
+    "pathos",
+    "rage",
+    "sekhem",
+    "self_control",
+    "willpower",
+)
 
 
 def roll_record(kind, text, spent, *, pool, difficulty, specialty, results, **extra):
@@ -845,6 +865,16 @@ def _roll_line(text, spent, description, outcome):
 class MalformedDiceCommand(ValueError):
     """The message contains a point tag or roll the parser cannot interpret."""
 
+    user_message = "Command does not match the expected format."
+
+
+class DiceCommandUsageError(MalformedDiceCommand):
+    """A parser rejection with a specific message for the player."""
+
+    @property
+    def user_message(self):
+        return str(self)
+
 
 def process_message(character, message):
     """Apply a message's point spends and roll its dice command.
@@ -867,6 +897,8 @@ def process_message(character, message):
             roller.save()
         try:
             result = _roll_message(roller, message, expenditures, wp_spend)
+        except MalformedDiceCommand:
+            raise
         except ValueError as exc:
             raise MalformedDiceCommand(str(exc)) from exc
     if needs_save:
@@ -876,12 +908,11 @@ def process_message(character, message):
 
 
 def _apply_point_tags(character, message):
-    temporary_point_regex = re.compile(r"#WP(-?\d+)|#WP|#Q(-?\d+)|#P(-?\d+)|#(-?\d+)(B|L|A)")
     wp_spend = False
     expenditures = []
     needs_save = False
 
-    for match in temporary_point_regex.finditer(message):
+    for match in POINT_TAG.finditer(message):
         full_match = match.group(0)
         if match.group(1):
             wp_amount = int(match.group(1))
@@ -922,13 +953,28 @@ def _apply_point_tags(character, message):
     return expenditures, wp_spend, needs_save
 
 
+def _rollable_traits(character):
+    traits = {name: getattr(character, name, None) for name in ROLLABLE_STAT_POOLS}
+    for source in ("get_attributes", "get_abilities"):
+        get_traits = getattr(character, source, None)
+        if get_traits is not None:
+            traits.update(get_traits())
+    return traits
+
+
 def _roll_message(character, message, expenditures, wp_spend):
-    if "/extended" in message:
-        text, roll = message.split("/extended")
-        text = text.strip()
-        roll = roll.strip()
-        if match := re.match(
-            r"^(?P<num_dice>\d+)\s+target\s+(?P<target>\d+)(?:\s+difficulty\s+(?P<difficulty>\d+))?(?:\s+(?P<specialty>\S+))?",
+    command = ROLL_COMMAND.search(message)
+    if command is None:
+        return message, None
+    if ROLL_COMMAND.search(message, command.end()):
+        raise DiceCommandUsageError("Use one dice command per message.")
+    text = message[: command.start()].strip()
+    roll = POINT_TAG.sub(" ", message[command.end() :]).strip()
+    kind = command.group("command")
+
+    if kind == "extended":
+        if match := re.fullmatch(
+            r"(?P<num_dice>\d+)\s+target\s+(?P<target>\d+)(?:\s+difficulty\s+(?P<difficulty>\d+))?(?:\s+(?P<specialty>true|false))?",
             roll,
             re.IGNORECASE,
         ):
@@ -958,12 +1004,9 @@ def _roll_message(character, message, expenditures, wp_spend):
             record["complete"] = not record["botch"] and record["successes"] >= target_successes
             return _roll_line(text, expenditures, roll_description, outcome), record
         raise ValueError("Command does not match the expected format.")
-    elif "/rolls" in message:
-        text, roll = message.split("/rolls")
-        text = text.strip()
-        roll = roll.strip()
-        if match := re.match(
-            r"^(?P<num_rolls>\d+)\s+rolls\s+@\s+(?P<num_dice>\d+)(?:\s+difficulty\s+(?P<difficulty>\d+))?(?:\s+(?P<specialty>\S+))?",
+    elif kind == "rolls":
+        if match := re.fullmatch(
+            r"(?P<num_rolls>\d+)\s+rolls\s+@\s+(?P<num_dice>\d+)(?:\s+difficulty\s+(?P<difficulty>\d+))?(?:\s+(?P<specialty>true|false))?",
             roll,
             re.IGNORECASE,
         ):
@@ -988,14 +1031,9 @@ def _roll_message(character, message, expenditures, wp_spend):
             )
             return _roll_line(text, expenditures, roll_description, format_rolls(results)), record
         raise ValueError("Command does not match the expected format.")
-    elif "/stat" in message:
-        text, roll = message.split("/stat")
-        text = text.strip()
-        roll = roll.strip()
-        # Pattern for stat-based roll: "Dexterity + Firearms" or "Strength + Brawl + 2" difficulty 6
-        # The stats group must stop at 'difficulty' or end of string, and specialty only follows difficulty
-        if match := re.match(
-            r"^(?P<stats>[a-zA-Z0-9\s+]+?)(?:\s+difficulty\s+(?P<difficulty>\d+)(?:\s+(?P<specialty>\S+))?)?$",
+    elif kind == "stat":
+        if match := re.fullmatch(
+            r"(?P<stats>[-a-zA-Z0-9_\s+]+?)(?:\s+difficulty\s+(?P<difficulty>\d+)(?:\s+(?P<specialty>true|false))?)?",
             roll,
             re.IGNORECASE,
         ):
@@ -1006,8 +1044,12 @@ def _roll_message(character, message, expenditures, wp_spend):
 
             # Parse the stats (e.g., "Dexterity + Firearms" or "Strength + Brawl + 2")
             stat_parts = [s.strip() for s in stats_string.split("+")]
+            stat_words = re.split(r"[\s+]+", stats_string.lower())
+            if not all(stat_parts) or {"difficulty", "true", "false"}.intersection(stat_words):
+                raise ValueError(MalformedDiceCommand.user_message)
             num_dice = 0
             stat_display_parts = []
+            traits = _rollable_traits(character)
 
             for stat in stat_parts:
                 # Check if it's a number (flat modifier)
@@ -1015,13 +1057,12 @@ def _roll_message(character, message, expenditures, wp_spend):
                     num_dice += int(stat)
                     stat_display_parts.append(stat)
                 else:
-                    # Convert to lowercase for attribute lookup
-                    stat_lower = stat.lower().replace(" ", "_")
-                    stat_value = getattr(character, stat_lower, None)
-                    if stat_value is None:
-                        raise ValueError(f"Stat '{stat}' not found on character")
+                    trait = re.sub(r"[\s_-]+", "_", stat.lower())
+                    stat_value = traits.get(trait)
+                    if not isinstance(stat_value, int) or isinstance(stat_value, bool):
+                        raise DiceCommandUsageError(f"Stat '{stat}' not found on character")
                     num_dice += stat_value
-                    stat_display_parts.append(f"{stat.title()} ({stat_value})")
+                    stat_display_parts.append(f"{stat.replace('_', ' ').title()} ({stat_value})")
 
             if num_dice <= 0:
                 raise ValueError("Dice pool must be at least 1")
@@ -1049,13 +1090,9 @@ def _roll_message(character, message, expenditures, wp_spend):
             line = _roll_line(text, expenditures, roll_description, format_roll(result))
             return line, record
         raise ValueError("Command does not match the expected format.")
-    elif "/roll" in message:
-        text, roll = message.split("/roll")
-        text = text.strip()
-        roll = roll.strip()
-        # Full Pattern
-        if match := re.match(
-            r"^(?P<num_dice>\d+)(?:\s+difficulty\s+(?P<difficulty>\d+))?(?:\s+(?P<specialty>\S+))?",
+    else:
+        if match := re.fullmatch(
+            r"(?P<num_dice>\d+)(?:\s+difficulty\s+(?P<difficulty>\d+))?(?:\s+(?P<specialty>true|false))?",
             roll,
             re.IGNORECASE,
         ):
@@ -1082,7 +1119,6 @@ def _roll_message(character, message, expenditures, wp_spend):
             line = _roll_line(text, expenditures, roll_description, format_roll(result))
             return line, record
         raise ValueError("Command does not match the expected format.")
-    return message, None
 
 
 def roll_result(number_of_dice, difficulty=6, specialty=False, willpower=False):
