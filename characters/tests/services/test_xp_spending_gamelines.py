@@ -8,6 +8,7 @@ from characters.models.core.attribute_block import Attribute
 from characters.models.demon.demon import Demon
 from characters.models.demon.thrall import Thrall
 from characters.models.hunter.hunter import Hunter
+from characters.models.vampire.path import Path
 from characters.models.vampire.vampire import Vampire
 from characters.models.werewolf.garou import Werewolf
 from characters.models.wraith.wraith import Wraith
@@ -31,3 +32,27 @@ class GamelineAttributeXPSpendTest(TestCase):
             with self.subTest(model=model.__name__):
                 result = self.spend_attribute(model)
                 self.assertTrue(result.success, result.error)
+
+    def test_quote_and_spend_agree_on_a_vampires_derived_virtues(self):
+        path = Path.objects.create(name="Test path", requires_instinct=False)
+        character = Vampire.objects.create(
+            name="Legacy path follower",
+            owner=self.user,
+            path=path,
+            conviction=2,
+            path_rating=5,
+            strength=2,
+            xp=12,
+        )
+        Vampire.objects.filter(pk=character.pk).update(has_conviction=False)
+        character.refresh_from_db()
+        service = XPSpendingServiceFactory.get_service(character)
+
+        quote = service.quote("Attribute", self.strength)
+        self.assertEqual((quote.trait_value, quote.cost), (3, 8))
+        self.assertFalse(character.has_conviction)
+        result = service.spend("Attribute", self.strength)
+        self.assertTrue(result.success, result.error)
+        character.refresh_from_db()
+        self.assertEqual(character.xp, 4)
+        self.assertFalse(character.has_conviction)

@@ -19,7 +19,7 @@ from .base import (
     HumanXPSpendingService,
     XPApplyResult,
     XPSpendingServiceFactory,
-    XPSpendResult,
+    XPSpendQuote,
     applier,
     handler,
 )
@@ -48,53 +48,41 @@ class GarouXPSpendingService(WtAHumanXPSpendingService):
     """
 
     @handler("Gift")
-    def _handle_gift(self, example, **kwargs) -> XPSpendResult:
+    def _handle_gift(self, example, **kwargs) -> XPSpendQuote:
         """Handle gift XP spending."""
         trait = example.name
         # Gift cost is 3 × gift level (for breed/auspice/tribe gifts)
         gift_level = example.rank if hasattr(example, "rank") else 1
         cost = get_xp_cost("gift") * gift_level
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="",
-            trait_display=trait,
-            cost=cost,
-            category="gift",
-            trait_value=gift_level,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="gift",
+            trait_value=gift_level,
             message=f"Spent {cost} XP on Gift: {trait}",
         )
 
     @handler("Rite")
-    def _handle_rite(self, example, **kwargs) -> XPSpendResult:
+    def _handle_rite(self, example, **kwargs) -> XPSpendQuote:
         """Handle rite XP spending."""
         trait = example.name
         # Rite cost is 1 × rite level
         rite_level = example.level if hasattr(example, "level") else 1
         cost = get_xp_cost("rite") * rite_level
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="",
-            trait_display=trait,
-            cost=cost,
-            category="rite",
-            trait_value=rite_level,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="rite",
+            trait_value=rite_level,
             message=f"Spent {cost} XP on Rite: {trait}",
         )
 
     @handler("Rage")
-    def _handle_rage(self, **kwargs) -> XPSpendResult:
+    def _handle_rage(self, **kwargs) -> XPSpendQuote:
         """Handle Rage XP spending."""
         trait = "Rage"
         current_value = self.character.rage
@@ -103,23 +91,17 @@ class GarouXPSpendingService(WtAHumanXPSpendingService):
         # Cost is 1 × current value
         cost = get_xp_cost("rage") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="rage",
-            trait_display=trait,
-            cost=cost,
-            category="rage",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="rage",
+            trait_value=new_value,
             message=f"Spent {cost} XP on Rage",
         )
 
     @handler("Gnosis")
-    def _handle_gnosis(self, **kwargs) -> XPSpendResult:
+    def _handle_gnosis(self, **kwargs) -> XPSpendQuote:
         """Handle Gnosis XP spending."""
         trait = "Gnosis"
         current_value = self.character.gnosis
@@ -128,18 +110,12 @@ class GarouXPSpendingService(WtAHumanXPSpendingService):
         # Cost is 2 × current value
         cost = get_xp_cost("gnosis") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="gnosis",
-            trait_display=trait,
-            cost=cost,
-            category="gnosis",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="gnosis",
+            trait_value=new_value,
             message=f"Spent {cost} XP on Gnosis",
         )
 

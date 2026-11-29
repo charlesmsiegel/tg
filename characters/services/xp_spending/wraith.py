@@ -13,7 +13,7 @@ from .base import (
     HumanXPSpendingService,
     XPApplyResult,
     XPSpendingServiceFactory,
-    XPSpendResult,
+    XPSpendQuote,
     applier,
     handler,
 )
@@ -39,7 +39,7 @@ class WraithXPSpendingService(WtOHumanXPSpendingService):
     """
 
     @handler("Arcanos")
-    def _handle_arcanos(self, example, **kwargs) -> XPSpendResult:
+    def _handle_arcanos(self, example, **kwargs) -> XPSpendQuote:
         """Handle Arcanos XP spending."""
         trait = example.name
         property_name = example.property_name
@@ -52,23 +52,17 @@ class WraithXPSpendingService(WtOHumanXPSpendingService):
         else:
             cost = get_xp_cost("arcanos") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name=property_name,
-            trait_display=trait,
-            cost=cost,
-            category="arcanos",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="arcanos",
+            trait_value=new_value,
             message=f"Spent {cost} XP on {trait}",
         )
 
     @handler("Pathos")
-    def _handle_pathos(self, **kwargs) -> XPSpendResult:
+    def _handle_pathos(self, **kwargs) -> XPSpendQuote:
         """Handle Pathos XP spending."""
         trait = "Pathos"
         current_value = self.character.pathos
@@ -77,23 +71,17 @@ class WraithXPSpendingService(WtOHumanXPSpendingService):
         # Calculate cost: 2 × current value
         cost = get_xp_cost("pathos") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="pathos",
-            trait_display=trait,
-            cost=cost,
-            category="pathos",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="pathos",
+            trait_value=new_value,
             message=f"Spent {cost} XP on Pathos",
         )
 
     @handler("Corpus")
-    def _handle_corpus(self, **kwargs) -> XPSpendResult:
+    def _handle_corpus(self, **kwargs) -> XPSpendQuote:
         """Handle Corpus XP spending."""
         trait = "Corpus"
         current_value = self.character.corpus
@@ -102,18 +90,12 @@ class WraithXPSpendingService(WtOHumanXPSpendingService):
         # Calculate cost: 1 × current value
         cost = get_xp_cost("corpus") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="corpus",
-            trait_display=trait,
-            cost=cost,
-            category="corpus",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="corpus",
+            trait_value=new_value,
             message=f"Spent {cost} XP on Corpus",
         )
 

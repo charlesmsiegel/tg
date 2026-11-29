@@ -19,7 +19,7 @@ from django.test import RequestFactory, TestCase
 from django.utils.timezone import now
 
 from characters.models.core import Human
-from core.constants import XPApprovalStatus
+from core.constants import GameLine, XPApprovalStatus
 from core.models import CharacterTemplate
 from game.admin import PostAdmin
 from game.models import (
@@ -738,6 +738,21 @@ class TestChronicleModel(TestCase):
         scene = chronicle.add_scene("Night at Elysium", "The Elysium")
         self.assertEqual(scene.name, "Night at Elysium")
         self.assertEqual(scene.location.name, "The Elysium")
+
+    def test_chronicle_add_scene_does_not_save_pending_chronicle_changes(self):
+        chronicle = Chronicle.objects.create(name="Test Chronicle", theme="Original theme")
+        location = LocationModel.objects.create(name="Location", chronicle=chronicle)
+        chronicle.theme = "Unsaved theme"
+        scene_date = date(2024, 2, 3)
+
+        scene = chronicle.add_scene("New Scene", location, scene_date, GameLine.MTA)
+
+        scene.refresh_from_db()
+        self.assertEqual(scene.chronicle_id, chronicle.pk)
+        self.assertEqual(scene.location_id, location.pk)
+        self.assertEqual(scene.date_of_scene, scene_date)
+        self.assertEqual(scene.gameline, GameLine.MTA)
+        self.assertEqual(Chronicle.objects.get(pk=chronicle.pk).theme, "Original theme")
 
     def test_chronicle_add_scene_returns_existing(self):
         """Test Chronicle add_scene returns existing scene if duplicate."""

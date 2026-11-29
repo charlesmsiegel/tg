@@ -16,7 +16,7 @@ from .base import (
     HumanXPSpendingService,
     XPApplyResult,
     XPSpendingServiceFactory,
-    XPSpendResult,
+    XPSpendQuote,
     applier,
     handler,
 )
@@ -31,7 +31,7 @@ class DtFHumanXPSpendingService(HumanXPSpendingService):
     """
 
     @handler("Virtue")
-    def _handle_virtue(self, example, **kwargs) -> XPSpendResult:
+    def _handle_virtue(self, example, **kwargs) -> XPSpendQuote:
         """Handle virtue XP spending."""
         trait = example.name
         property_name = example.property_name
@@ -41,18 +41,12 @@ class DtFHumanXPSpendingService(HumanXPSpendingService):
         # Calculate cost: 2 × current value
         cost = get_xp_cost("virtue") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name=property_name,
-            trait_display=trait,
-            cost=cost,
-            category="virtue",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="virtue",
+            trait_value=new_value,
             message=f"Spent {cost} XP on {trait}",
         )
 
@@ -85,7 +79,7 @@ class DemonXPSpendingService(DtFHumanXPSpendingService):
     """
 
     @handler("Lore")
-    def _handle_lore(self, example, **kwargs) -> XPSpendResult:
+    def _handle_lore(self, example, **kwargs) -> XPSpendQuote:
         """Handle Lore XP spending."""
         trait = example.name
         property_name = example.property_name
@@ -110,23 +104,17 @@ class DemonXPSpendingService(DtFHumanXPSpendingService):
             # Existing lore: 5× current for all lores
             cost = get_xp_cost("lore") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name=property_name,
-            trait_display=trait,
-            cost=cost,
-            category="lore",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="lore",
+            trait_value=new_value,
             message=f"Spent {cost} XP on {trait}",
         )
 
     @handler("Faith")
-    def _handle_faith(self, **kwargs) -> XPSpendResult:
+    def _handle_faith(self, **kwargs) -> XPSpendQuote:
         """Handle Faith XP spending."""
         trait = "Faith"
         current_value = self.character.faith
@@ -135,23 +123,17 @@ class DemonXPSpendingService(DtFHumanXPSpendingService):
         # Calculate cost: 10 × current value
         cost = get_xp_cost("faith") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="faith",
-            trait_display=trait,
-            cost=cost,
-            category="faith",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="faith",
+            trait_value=new_value,
             message=f"Spent {cost} XP on Faith",
         )
 
     @handler("Torment Reduction")
-    def _handle_torment_reduction(self, **kwargs) -> XPSpendResult:
+    def _handle_torment_reduction(self, **kwargs) -> XPSpendQuote:
         """Handle Torment reduction XP spending."""
         trait = "Torment Reduction"
         current_value = self.character.torment
@@ -160,18 +142,12 @@ class DemonXPSpendingService(DtFHumanXPSpendingService):
         # Cost is 10 per point of torment reduction
         cost = get_xp_cost("reduce_torment")
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="torment",
-            trait_display=trait,
-            cost=cost,
-            category="torment_reduction",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="torment_reduction",
+            trait_value=new_value,
             message=f"Spent {cost} XP to reduce Torment",
         )
 
@@ -222,7 +198,7 @@ class ThrallXPSpendingService(DtFHumanXPSpendingService):
     """
 
     @handler("Faith Potential")
-    def _handle_faith_potential(self, **kwargs) -> XPSpendResult:
+    def _handle_faith_potential(self, **kwargs) -> XPSpendQuote:
         """Handle Faith Potential XP spending."""
         trait = "Faith Potential"
         current_value = (
@@ -233,18 +209,12 @@ class ThrallXPSpendingService(DtFHumanXPSpendingService):
         # Calculate cost: 10 × current value
         cost = get_xp_cost("faith_potential") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="faith_potential",
-            trait_display=trait,
-            cost=cost,
-            category="faith_potential",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="faith_potential",
+            trait_value=new_value,
             message=f"Spent {cost} XP on Faith Potential",
         )
 

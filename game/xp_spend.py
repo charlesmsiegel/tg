@@ -1,17 +1,12 @@
 """Spend XP (Spread M8): what a selected spend would cost, and the spend itself.
 
-Costs are never computed here. The preview runs the character's own XP spending
-service (characters.services.xp_spending) inside a savepoint that is always rolled
-back, so it shows exactly what the spend will charge: new-trait prices, affinity
-Spheres, background multipliers, merit and flaw rating changes.
+The character's XP spending service quotes and charges the cost using the same
+pricing rules for new traits, affinity Spheres, backgrounds, merits and flaws.
 """
 
 from dataclasses import dataclass
 
-from django.db import transaction
-
-from characters.services.xp_spending import XPSpendingServiceFactory
-from game.models import XPSpendingRequest
+from characters.services.xp_spending import XPSpendingServiceFactory, XPSpendResult
 
 DOTS_SHOWN = 5
 DOTS_MAX = 10
@@ -57,17 +52,10 @@ def spend(character, cleaned_data):
 def preview(character, cleaned_data):
     """A SpendPreview of the selection, or a SpendRefusal with the service's reason."""
     arguments = spend_arguments(cleaned_data)
-    with transaction.atomic():
-        result = XPSpendingServiceFactory.get_service(character).spend(**arguments)
-        request = (
-            XPSpendingRequest.objects.filter(character_id=character.pk).order_by("-pk").first()
-            if result.success
-            else None
-        )
-        transaction.set_rollback(True)
-    if not result.success:
+    result = XPSpendingServiceFactory.get_service(character).quote(**arguments)
+    if isinstance(result, XPSpendResult):
         return SpendRefusal(result.error or "This trait cannot be raised now.")
-    new = request.trait_value
+    new = result.trait_value
     if arguments["category"] == "MeritFlaw":
         current = character.mf_rating(arguments["example"])
     else:

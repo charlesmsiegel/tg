@@ -16,7 +16,7 @@ from .base import (
     HumanXPSpendingService,
     XPApplyResult,
     XPSpendingServiceFactory,
-    XPSpendResult,
+    XPSpendQuote,
     applier,
     handler,
 )
@@ -31,7 +31,7 @@ class VtMHumanXPSpendingService(HumanXPSpendingService):
     """
 
     @handler("Virtue")
-    def _handle_virtue(self, example, **kwargs) -> XPSpendResult:
+    def _handle_virtue(self, example, **kwargs) -> XPSpendQuote:
         """Handle virtue XP spending."""
         trait = example.name
         property_name = example.property_name
@@ -41,18 +41,12 @@ class VtMHumanXPSpendingService(HumanXPSpendingService):
         # Calculate cost: 2 × current value
         cost = get_xp_cost("virtue") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name=property_name,
-            trait_display=trait,
-            cost=cost,
-            category="virtue",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="virtue",
+            trait_value=new_value,
             message=f"Spent {cost} XP on {trait}",
         )
 
@@ -86,7 +80,7 @@ class VampireXPSpendingService(VtMHumanXPSpendingService):
     """
 
     @handler("Discipline")
-    def _handle_discipline(self, example, **kwargs) -> XPSpendResult:
+    def _handle_discipline(self, example, **kwargs) -> XPSpendQuote:
         """Handle discipline XP spending."""
         trait = example.name
         property_name = example.property_name
@@ -104,23 +98,17 @@ class VampireXPSpendingService(VtMHumanXPSpendingService):
         else:
             cost = get_xp_cost("out_of_clan_discipline") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name=property_name,
-            trait_display=trait,
-            cost=cost,
-            category="discipline",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="discipline",
+            trait_value=new_value,
             message=f"Spent {cost} XP on {trait}",
         )
 
     @handler("Morality")
-    def _handle_morality(self, **kwargs) -> XPSpendResult:
+    def _handle_morality(self, **kwargs) -> XPSpendQuote:
         """Handle morality (Humanity or Path) XP spending."""
         # Check if character is on a Path or using Humanity
         if hasattr(self.character, "path") and self.character.path:
@@ -138,18 +126,12 @@ class VampireXPSpendingService(VtMHumanXPSpendingService):
         # Calculate cost: 1 × current value
         cost = get_xp_cost(cost_type) * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name=property_name,
-            trait_display=trait,
-            cost=cost,
-            category="morality",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="morality",
+            trait_value=new_value,
             message=f"Spent {cost} XP on {trait}",
         )
 

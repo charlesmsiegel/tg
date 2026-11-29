@@ -66,10 +66,17 @@ if not result.success:
 
 ### XP: spend, then approve or deny
 
-An XP handler computes the cost (see [Costs and rules](costs-and-rules.md)) and calls
+An XP handler computes the cost and target rating (see
+[Costs and rules](costs-and-rules.md)). The Spend XP preview calls `service.quote()`
+to price the selection and validate the proposed debit on a fresh character
+instance. The quote reads the needed traits and catalogue entries without writing
+to the database.
+
+`service.spend()` uses the same handler and files the result through
 `Character.spend_xp(trait_name=..., trait_display=..., cost=..., category=...,
-trait_value=...)`, which deducts the XP and creates a `Pending`
-`game.models.XPSpendingRequest`. The trait does not change yet.
+trait_value=...)`. The model rechecks the balance under a lock, deducts the XP and
+files a `Pending` request. The service returns that row as `result.request`. The
+trait changes only after approval.
 
 The merit/flaw handler checks the requested rating against the catalogue before
 charging XP or filing a request.

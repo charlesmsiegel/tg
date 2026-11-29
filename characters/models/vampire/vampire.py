@@ -377,15 +377,13 @@ class Vampire(VtMHuman):
             )
         return errors
 
-    def save(self, *args, **kwargs):
-        """Override save to update generation-dependent values and handle path changes."""
+    def _prepare_for_save(self):
+        super()._prepare_for_save()
         self.update_generation_values()
 
         # If a path is set, ensure virtues match the path's requirements
         if self.path:
             self.path.update_character_virtues(self)
-
-        super().save(*args, **kwargs)
 
     def get_disciplines(self):
         """Return a dictionary of all disciplines with their ratings."""

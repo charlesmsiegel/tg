@@ -15,7 +15,7 @@ from .base import (
     HumanXPSpendingService,
     XPApplyResult,
     XPSpendingServiceFactory,
-    XPSpendResult,
+    XPSpendQuote,
     applier,
     handler,
 )
@@ -41,7 +41,7 @@ class ChangelingXPSpendingService(CtDHumanXPSpendingService):
     """
 
     @handler("Art")
-    def _handle_art(self, example, **kwargs) -> XPSpendResult:
+    def _handle_art(self, example, **kwargs) -> XPSpendQuote:
         """Handle Art XP spending."""
         trait = example.name
         property_name = example.property_name
@@ -54,23 +54,17 @@ class ChangelingXPSpendingService(CtDHumanXPSpendingService):
         else:
             cost = get_xp_cost("art") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name=property_name,
-            trait_display=trait,
-            cost=cost,
-            category="art",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="art",
+            trait_value=new_value,
             message=f"Spent {cost} XP on {trait}",
         )
 
     @handler("Realm")
-    def _handle_realm(self, example, **kwargs) -> XPSpendResult:
+    def _handle_realm(self, example, **kwargs) -> XPSpendQuote:
         """Handle Realm XP spending."""
         trait = example.name
         property_name = example.property_name
@@ -83,23 +77,17 @@ class ChangelingXPSpendingService(CtDHumanXPSpendingService):
         else:
             cost = get_xp_cost("realm") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name=property_name,
-            trait_display=trait,
-            cost=cost,
-            category="realm",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="realm",
+            trait_value=new_value,
             message=f"Spent {cost} XP on {trait}",
         )
 
     @handler("Glamour")
-    def _handle_glamour(self, **kwargs) -> XPSpendResult:
+    def _handle_glamour(self, **kwargs) -> XPSpendQuote:
         """Handle Glamour XP spending."""
         trait = "Glamour"
         current_value = self.character.glamour
@@ -108,23 +96,17 @@ class ChangelingXPSpendingService(CtDHumanXPSpendingService):
         # Calculate cost: 3 × current value
         cost = get_xp_cost("glamour") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="glamour",
-            trait_display=trait,
-            cost=cost,
-            category="glamour",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="glamour",
+            trait_value=new_value,
             message=f"Spent {cost} XP on Glamour",
         )
 
     @handler("Banality Reduction")
-    def _handle_banality_reduction(self, **kwargs) -> XPSpendResult:
+    def _handle_banality_reduction(self, **kwargs) -> XPSpendQuote:
         """Handle Banality reduction XP spending."""
         trait = "Banality Reduction"
         current_value = self.character.banality
@@ -133,18 +115,12 @@ class ChangelingXPSpendingService(CtDHumanXPSpendingService):
         # Cost is 2 × current banality
         cost = get_xp_cost("banality") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="banality",
-            trait_display=trait,
-            cost=cost,
-            category="banality_reduction",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="banality_reduction",
+            trait_value=new_value,
             message=f"Spent {cost} XP to reduce Banality",
         )
 

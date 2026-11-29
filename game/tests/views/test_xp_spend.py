@@ -178,11 +178,53 @@ class PreviewTests(SpendXPTestBase):
         self.assertIn("After this request: 12 XP unspent.", body)
 
     def test_preview_changes_nothing(self):
-        self.get(f"?category=Attribute&example={self.strength.pk}", **HTMX)
+        # The form's merit catalogue uses a reference row already present on a seeded site.
+        ObjectType.objects.create(name="human", type="char", gameline="wod")
+        self.client.force_login(self.owner)
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(
+                f"{self.url}?category=Attribute&example={self.strength.pk}", **HTMX
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["preview"].cost, 8)
+        writes = [
+            query["sql"]
+            for query in queries.captured_queries
+            if query["sql"].lstrip().upper().startswith(("INSERT ", "UPDATE ", "DELETE "))
+        ]
+        self.assertEqual(writes, [])
+        self.assertFalse(
+            any(
+                "GAME_XPSPENDINGREQUEST" in query["sql"].upper()
+                and '."ID" DESC' in query["sql"].upper()
+                for query in queries.captured_queries
+            )
+        )
         self.character.refresh_from_db()
         self.assertEqual(self.character.xp, 20)
         self.assertEqual(self.character.strength, 2)
         self.assertFalse(XPSpendingRequest.objects.exists())
+
+    def test_preview_reports_existing_character_validation_errors(self):
+        mage = Mage.objects.create(
+            name="Adept",
+            owner=self.owner,
+            chronicle=self.chronicle,
+            status="App",
+            arete=1,
+            xp=20,
+            willpower=3,
+        )
+        Mage.objects.filter(pk=mage.pk).update(life=2)
+        url = reverse("game:xp_spending_request:create", kwargs={"character_pk": mage.pk})
+        self.client.force_login(self.owner)
+
+        response = self.client.get(f"{url}?category=Willpower", **HTMX)
+
+        self.assertContains(response, "Life rating (2) cannot exceed Arete (1).")
+        self.assertFalse(XPSpendingRequest.objects.filter(character_id=mage.pk).exists())
+        mage.refresh_from_db()
+        self.assertEqual(mage.xp, 20)
 
     def test_new_ability_is_a_flat_price(self):
         response = self.get(f"?category=Ability&example={self.alertness.pk}", **HTMX)

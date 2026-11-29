@@ -16,7 +16,7 @@ from .base import (
     HumanXPSpendingService,
     XPApplyResult,
     XPSpendingServiceFactory,
-    XPSpendResult,
+    XPSpendQuote,
     applier,
     handler,
 )
@@ -31,7 +31,7 @@ class HtRHumanXPSpendingService(HumanXPSpendingService):
     """
 
     @handler("Virtue")
-    def _handle_virtue(self, example, **kwargs) -> XPSpendResult:
+    def _handle_virtue(self, example, **kwargs) -> XPSpendQuote:
         """Handle virtue XP spending."""
         trait = example.name
         property_name = example.property_name
@@ -41,18 +41,12 @@ class HtRHumanXPSpendingService(HumanXPSpendingService):
         # Calculate cost: 2 × current value
         cost = get_xp_cost("virtue") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name=property_name,
-            trait_display=trait,
-            cost=cost,
-            category="virtue",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="virtue",
+            trait_value=new_value,
             message=f"Spent {cost} XP on {trait}",
         )
 
@@ -85,25 +79,19 @@ class HunterXPSpendingService(HtRHumanXPSpendingService):
     """
 
     @handler("Edge")
-    def _handle_edge(self, example, **kwargs) -> XPSpendResult:
+    def _handle_edge(self, example, **kwargs) -> XPSpendQuote:
         """Handle Edge XP spending."""
         trait = example.name
         # Edge cost is 3 × edge level
         edge_level = example.level if hasattr(example, "level") else 1
         cost = get_xp_cost("edge") * edge_level
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="",
-            trait_display=trait,
-            cost=cost,
-            category="edge",
-            trait_value=edge_level,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="edge",
+            trait_value=edge_level,
             message=f"Spent {cost} XP on Edge: {trait}",
         )
 
