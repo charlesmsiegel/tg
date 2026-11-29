@@ -34,8 +34,6 @@ class TestFetishCreateView(TestCase):
         self.valid_data = {
             "name": "Fetish",
             "rank": 2,
-            "background_cost": 2,
-            "quintessence_max": 2,
             "description": "Test",
             "gnosis": 2,
             "spirit": "Test",
@@ -75,8 +73,6 @@ class TestFetishUpdateView(TestCase):
         self.valid_data = {
             "name": "Fetish Updated",
             "rank": 2,
-            "background_cost": 2,
-            "quintessence_max": 2,
             "description": "Test",
             "gnosis": 2,
             "spirit": "Test",

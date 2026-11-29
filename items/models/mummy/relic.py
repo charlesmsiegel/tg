@@ -2,10 +2,10 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from core.models import BaseResonanceRating
-from items.models.core.item import ItemModel
+from items.models.core.item import DerivedBackgroundCostMixin, ItemModel
 
 
-class MummyRelic(ItemModel):
+class MummyRelic(DerivedBackgroundCostMixin, ItemModel):
     """
     Ancient Egyptian magical artifacts and items of power.
     Represents Background: Artifact for Mummy.
@@ -167,11 +167,6 @@ class MummyRelic(ItemModel):
         if self.ba_cost > mummy.ba:
             return False
         return True
-
-    def save(self, *args, **kwargs):
-        """Auto-set background_cost to rank"""
-        self.background_cost = self.rank
-        super().save(*args, **kwargs)
 
     # ========================================
     # URLS

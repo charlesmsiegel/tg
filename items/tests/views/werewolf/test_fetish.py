@@ -8,4 +8,4 @@ class FetishRouteTests(ItemRouteChecks, TestCase):
     model = Fetish
     line = "werewolf"
     route = "fetish"
-    create_fields = {"rank": 1, "background_cost": 0, "quintessence_max": 0, "gnosis": 1}
+    create_fields = {"rank": 1, "gnosis": 1}

@@ -27,7 +27,7 @@ adds placeholder attributes or help text to named fields. See
 | `Periapt` | Charm fields plus `max_charges`, `current_charges`, `is_consumable` | |
 | `Grimoire` | `name`, `rank`, `background_cost`, `description`, `abilities`, `spheres`, `date_written`, `faction`, `practices`, `instruments`, `is_primer`, `language`, `length`, `cover_material`, `inner_material`, `medium`, `rotes` | Same without `background_cost` |
 | `SorcererArtifact` | `name`, `rank`, `description` | |
-| `Fetish`, `Talen` | `name`, `rank`, `background_cost`, `quintessence_max`, `description`, `gnosis`, `spirit` | |
+| `Fetish`, `Talen` | `name`, `rank`, `description`, `gnosis`, `spirit` | |
 | `Bloodstone` | `name`, `description`, `blood_stored`, `max_blood`, `is_active`, `created_by_generation`, `stone_type` | |
 | `WraithRelic` | `name`, `description`, `level`, `rarity`, `pathos_cost` | |
 | `WraithArtifact` | `name`, `description`, `level`, `artifact_type`, `material`, `corpus`, `pathos_cost` | |
@@ -40,9 +40,12 @@ adds placeholder attributes or help text to named fields. See
 | `Vessel` | `name`, `description`, `rank`, `vessel_type`, `transfer_rate`, `efficiency`, `is_portable`, `requires_ritual`, `is_attuned`, `attuned_to`, `material`, `inscriptions` | Adds `current_ba` |
 | `Ushabti` | `name`, `description`, `rank`, `purpose`, `physical_rating`, `mental_rating`, `special_abilities`, `material`, `size_description`, `appearance`, `command_word`, `obeys_only_creator`, `creator` | Adds `is_currently_animated`, `animation_duration_hours` |
 
-Some of these fields are recalculated on save (for example `background_cost` on
-`Fetish`, `Talen` and `MummyRelic`); see
-[models](models.md#computed-fields-at-a-glance).
+The Fetish and Talen forms use rank to determine background cost and omit
+Quintessence. See [computed fields](models.md#computed-fields-at-a-glance) for
+how each item type determines its cost.
+
+The Vessel update form reports a field error when its current Ba exceeds the
+capacity for the submitted rank.
 
 `Wonder` and `VampireArtifact` use form classes, described below.
 

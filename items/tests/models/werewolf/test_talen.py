@@ -97,8 +97,6 @@ class TestTalenCreateView(TestCase):
         self.valid_data = {
             "name": "Test Talen",
             "rank": 2,
-            "background_cost": 2,
-            "quintessence_max": 2,
             "description": "Test",
             "gnosis": 2,
             "spirit": "Test Spirit",
@@ -139,8 +137,6 @@ class TestTalenUpdateView(TestCase):
         self.valid_data = {
             "name": "Updated Talen",
             "rank": 3,
-            "background_cost": 3,
-            "quintessence_max": 3,
             "description": "Updated",
             "gnosis": 3,
             "spirit": "Updated Spirit",

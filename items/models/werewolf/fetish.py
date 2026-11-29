@@ -1,9 +1,12 @@
 from django.db import models
 
+from items.models.core.item import DerivedBackgroundCostMixin
 from items.models.mage.wonder import Wonder
 
 
-class Fetish(Wonder):
+class Fetish(DerivedBackgroundCostMixin, Wonder):
+    """Werewolf spirit item sharing Wonder's persisted rating and Resonance relations."""
+
     type = "fetish"
     gameline = "wta"
 
@@ -13,7 +16,3 @@ class Fetish(Wonder):
     class Meta:
         verbose_name = "Fetish"
         verbose_name_plural = "Fetishes"
-
-    def save(self, *args, **kwargs):
-        self.background_cost = self.rank
-        return super().save(*args, **kwargs)

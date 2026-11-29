@@ -1,12 +1,14 @@
 from django.db import models
 
+from items.models.core.item import DerivedBackgroundCostMixin
 from items.models.mage.wonder import Wonder
 
 
-class Talen(Wonder):
+class Talen(DerivedBackgroundCostMixin, Wonder):
     """
     Talens are one-use spirit-infused items. Unlike Fetishes, which can be
     used multiple times, Talens are consumed or destroyed after a single use.
+    The Wonder parent provides the persisted rating and Resonance relations.
     """
 
     type = "talen"
@@ -18,8 +20,3 @@ class Talen(Wonder):
     class Meta:
         verbose_name = "Talen"
         verbose_name_plural = "Talens"
-
-    def save(self, *args, **kwargs):
-        # Talens typically cost Background points equal to their rank
-        self.background_cost = self.rank
-        return super().save(*args, **kwargs)

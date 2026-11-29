@@ -1,10 +1,11 @@
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models
+from django.db import models, router, transaction
 
-from items.models.core.item import ItemModel
+from items.models.core.item import DerivedBackgroundCostMixin, ItemModel
 
 
-class Vessel(ItemModel):
+class Vessel(DerivedBackgroundCostMixin, ItemModel):
     """
     Magical container for storing Ba/Sekhem energy.
     Represents Background: Vessel for Mummy.
@@ -163,13 +164,64 @@ class Vessel(ItemModel):
             return False
         return True
 
-    def save(self, *args, **kwargs):
-        """Auto-calculate max_ba from rank, set background_cost"""
-        self.max_ba = self.rank * 10
-        self.background_cost = self.rank
-        # Ensure current doesn't exceed max
-        self.current_ba = min(self.current_ba, self.max_ba)
-        super().save(*args, **kwargs)
+    def _derive_ba_capacity(self):
+        if isinstance(self.rank, int):
+            self.max_ba = self.rank * 10
+            return self.max_ba
+        return None
+
+    def clean(self):
+        super().clean()
+        capacity = self._derive_ba_capacity()
+        if capacity is not None and isinstance(self.current_ba, int) and self.current_ba > capacity:
+            raise ValidationError(
+                {"current_ba": f"Stored Ba cannot exceed this vessel's capacity of {capacity}."}
+            )
+
+    def save(
+        self, force_insert=False, force_update=False, using=None, update_fields=None, **kwargs
+    ):
+        capacity_fields = {"rank", "current_ba"}
+        skip_validation = kwargs.get("skip_validation", False)
+        if update_fields is not None:
+            update_fields = set(update_fields)
+            update_fields.discard("max_ba")
+            if "rank" in update_fields or ("current_ba" in update_fields and not skip_validation):
+                update_fields.add("max_ba")
+        kwargs.update(
+            force_insert=force_insert,
+            force_update=force_update,
+            using=using,
+            update_fields=update_fields,
+        )
+        omitted = capacity_fields - update_fields if update_fields else set()
+        if not omitted or self.pk is None or skip_validation:
+            return self._save_with_ba_capacity(**kwargs)
+
+        # Validate the values that will remain in the database on a partial save.
+        using = using or router.db_for_write(type(self), instance=self)
+        kwargs["using"] = using
+        with transaction.atomic(using=using):
+            rows = type(self).objects.using(using).filter(pk=self.pk)
+            if len(omitted) == 1:
+                rows = rows.select_for_update()
+            stored = rows.values(*omitted).first()
+            if stored is None:
+                return self._save_with_ba_capacity(**kwargs)
+            unsaved = {name: getattr(self, name) for name in stored}
+            for name, value in stored.items():
+                setattr(self, name, value)
+            try:
+                return self._save_with_ba_capacity(**kwargs)
+            finally:
+                for name, value in unsaved.items():
+                    setattr(self, name, value)
+
+    def _save_with_ba_capacity(self, **kwargs):
+        self._derive_ba_capacity()
+        return super().save(**kwargs)
+
+    save.alters_data = True
 
     # ========================================
     # URLS
