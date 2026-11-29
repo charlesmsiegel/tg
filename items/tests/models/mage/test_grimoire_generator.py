@@ -1,6 +1,7 @@
 """Grimoire.random() and Library.random_book() run end to end on small reference data."""
 
 import datetime
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -11,7 +12,9 @@ from characters.models.mage.effect import Effect
 from characters.models.mage.faction import MageFaction
 from characters.models.mage.focus import Instrument, Practice
 from characters.models.mage.resonance import Resonance
+from characters.models.mage.rote import Rote
 from characters.models.mage.sphere import Sphere
+from core.constants import CharacterStatus
 from core.models import Language, Noun
 from items.models.core.material import Material
 from items.models.core.medium import Medium
@@ -80,6 +83,108 @@ class GrimoireGeneratorTest(TestCase):
         grimoire.random(faction=self.faction, cover_material=cover, inner_material=inner)
         self.assertEqual(grimoire.cover_material, cover)
         self.assertEqual(grimoire.inner_material, inner)
+
+    def test_random_rolls_back_saved_book_and_relations_on_late_failure(self):
+        grimoire = Grimoire.objects.create(
+            name="Original title", description="Saved description", status=CharacterStatus.APPROVED
+        )
+        old_instrument = Instrument.objects.create(name="Original Instrument")
+        grimoire.instruments.add(old_instrument)
+        original_values = Grimoire.objects.filter(pk=grimoire.pk).values().get()
+        original_rotes = set(Rote.objects.values_list("pk", flat=True))
+        new_instrument = Instrument.objects.exclude(pk=old_instrument.pk).first()
+        grimoire.name = "Pending title"
+        grimoire.description = "Pending description"
+        grimoire.rank = 3
+        practice = self.faction.practices.first()
+        sphere = Sphere.objects.get(property_name="forces")
+        save = Grimoire.save
+
+        def save_then_fail(book, *args, **kwargs):
+            save(book, *args, **kwargs)
+            stored = Grimoire.objects.get(pk=book.pk)
+            self.assertEqual(stored.status, CharacterStatus.SUBMITTED)
+            self.assertEqual(stored.description, "Pending description")
+            self.assertEqual(stored.rank, 1)
+            self.assertTrue(stored.practices.exists())
+            self.assertEqual(list(stored.instruments.all()), [new_instrument])
+            self.assertTrue(stored.abilities.exists())
+            self.assertEqual(list(stored.spheres.all()), [sphere])
+            self.assertTrue(stored.rotes.exists())
+            raise RuntimeError("late generation failure")
+
+        with patch.object(Grimoire, "save", autospec=True, side_effect=save_then_fail):
+            with self.assertRaisesMessage(RuntimeError, "late generation failure"):
+                grimoire.random(
+                    rank=1,
+                    is_primer=False,
+                    faction=self.faction,
+                    practices=[practice],
+                    instruments=[new_instrument],
+                    abilities=[practice.abilities.first()],
+                    spheres=[sphere],
+                )
+
+        self.assertEqual(Grimoire.objects.filter(pk=grimoire.pk).values().get(), original_values)
+        self.assertEqual(list(grimoire.instruments.all()), [old_instrument])
+        for relation in ("practices", "abilities", "spheres", "rotes"):
+            with self.subTest(relation=relation):
+                self.assertFalse(getattr(grimoire, relation).exists())
+        self.assertEqual(set(Rote.objects.values_list("pk", flat=True)), original_rotes)
+        self.assertEqual(grimoire.status, CharacterStatus.APPROVED)
+        self.assertEqual(grimoire.name, "Pending title")
+        self.assertEqual(grimoire.description, "Pending description")
+        self.assertEqual(grimoire.rank, 3)
+        self.assertEqual(grimoire.background_cost, original_values["background_cost"])
+        self.assertEqual(grimoire.quintessence_max, original_values["quintessence_max"])
+
+    def test_random_names_books_with_empty_noun_vocabulary(self):
+        Noun.objects.all().delete()
+        grimoire = self.new_grimoire()
+
+        grimoire.random(rank=1, is_primer=False, faction=self.faction)
+
+        grimoire.refresh_from_db()
+        self.assertTrue(grimoire.name)
+        self.assertNotEqual(grimoire.name, Grimoire.PLACEHOLDER_NAME)
+
+    def test_random_names_books_with_no_resonance_for_their_sphere(self):
+        sphere = Sphere.objects.get(property_name="forces")
+        Resonance.objects.filter(forces=True).delete()
+        self.assertTrue(Resonance.objects.exists())
+        grimoire = self.new_grimoire()
+
+        grimoire.random(rank=1, is_primer=False, faction=self.faction, spheres=[sphere])
+
+        grimoire.refresh_from_db()
+        self.assertTrue(grimoire.name)
+        self.assertNotEqual(grimoire.name, Grimoire.PLACEHOLDER_NAME)
+
+    def test_random_keeps_positive_length_with_missing_or_zero_divisor(self):
+        for divisor in (None, 0):
+            with self.subTest(divisor=divisor):
+                medium = Medium.objects.create(
+                    name=f"Codex divider {divisor}",
+                    length_modifier_type="/",
+                    length_modifier=divisor,
+                )
+                grimoire = self.new_grimoire()
+
+                grimoire.random(rank=1, is_primer=False, faction=self.faction, medium=medium)
+
+                grimoire.refresh_from_db()
+                self.assertEqual(grimoire.medium, medium)
+                self.assertGreater(grimoire.length, 0)
+
+    def test_random_allows_an_empty_language_catalog(self):
+        Language.objects.all().delete()
+        grimoire = self.new_grimoire()
+
+        grimoire.random(rank=1, is_primer=False, faction=self.faction)
+
+        grimoire.refresh_from_db()
+        self.assertEqual(grimoire.status, CharacterStatus.SUBMITTED)
+        self.assertIsNone(grimoire.language)
 
     def test_random_date_uses_faction_founding(self):
         founded = datetime.date.today().year - 5

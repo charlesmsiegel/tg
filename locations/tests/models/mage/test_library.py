@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 
@@ -210,3 +212,31 @@ class TestLibraryRandomBook(TestCase):
         self.library.increase_rank()
         self.assertEqual(self.library.rank, 3)
         self.assertEqual(self.library.num_books(), 1)
+
+    def test_failed_book_generation_rolls_back_the_placeholder(self):
+        book_ids = set(Grimoire.objects.values_list("pk", flat=True))
+        with patch.object(Grimoire, "random", side_effect=RuntimeError("generation failed")):
+            with self.assertRaisesMessage(RuntimeError, "generation failed"):
+                self.library.random_book()
+        self.assertFalse(self.library.books.exists())
+        self.assertEqual(set(Grimoire.objects.values_list("pk", flat=True)), book_ids)
+
+    def test_failed_rank_increase_restores_the_library_rank(self):
+        rank = self.library.rank
+        with patch.object(Grimoire, "random", side_effect=RuntimeError("generation failed")):
+            with self.assertRaisesMessage(RuntimeError, "generation failed"):
+                self.library.increase_rank()
+        self.assertEqual(self.library.rank, rank)
+        self.library.refresh_from_db()
+        self.assertEqual(self.library.rank, rank)
+        self.assertFalse(self.library.books.exists())
+
+    def test_high_library_rank_caps_the_rolled_book_rank(self):
+        self.library.rank = 8
+        with (
+            patch("locations.models.mage.library.random.randint", return_value=7) as roll,
+            patch.object(Grimoire, "random", autospec=True) as generate,
+        ):
+            self.library.random_book()
+        roll.assert_called_once_with(1, 8)
+        self.assertEqual(generate.call_args.kwargs["rank"], 5)

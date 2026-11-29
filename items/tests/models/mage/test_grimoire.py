@@ -55,7 +55,7 @@ class TestGrimoire(TestCase):
 
     def test_set_rank(self):
         self.assertEqual(self.grimoire.rank, 0)
-        self.assertTrue(self.grimoire.set_rank(3))
+        self.assertIsNone(self.grimoire.set_rank(3))
         self.assertEqual(self.grimoire.rank, 3)
 
     def test_has_rank(self):
@@ -65,12 +65,12 @@ class TestGrimoire(TestCase):
 
     def test_set_is_primer(self):
         self.assertFalse(self.grimoire.is_primer)
-        self.assertTrue(self.grimoire.set_is_primer(True))
+        self.assertIsNone(self.grimoire.set_is_primer(True))
         self.assertTrue(self.grimoire.is_primer)
 
     def test_set_faction(self):
         self.assertIsNone(self.grimoire.faction)
-        self.assertTrue(self.grimoire.set_faction(self.faction))
+        self.assertIsNone(self.grimoire.set_faction(self.faction))
         self.assertEqual(self.grimoire.faction, self.faction)
 
     def test_has_faction(self):
@@ -81,7 +81,7 @@ class TestGrimoire(TestCase):
     def test_set_focus(self):
         self.assertEqual(self.grimoire.practices.count(), 0)
         self.assertEqual(self.grimoire.instruments.count(), 0)
-        self.assertTrue(self.grimoire.set_focus(self.practices, self.instruments))
+        self.assertIsNone(self.grimoire.set_focus(self.practices, self.instruments))
         self.assertEqual(set(self.grimoire.practices.all()), set(self.practices))
         self.assertEqual(set(self.grimoire.instruments.all()), set(self.instruments))
 
@@ -92,7 +92,7 @@ class TestGrimoire(TestCase):
 
     def test_set_abilities(self):
         self.assertEqual(self.grimoire.abilities.count(), 0)
-        self.assertTrue(self.grimoire.set_abilities(self.abilities))
+        self.assertIsNone(self.grimoire.set_abilities(self.abilities))
         self.assertEqual(set(self.grimoire.abilities.all()), set(self.abilities))
 
     def test_has_abilities(self):
@@ -103,7 +103,7 @@ class TestGrimoire(TestCase):
     def test_set_materials(self):
         self.assertIsNone(self.grimoire.cover_material)
         self.assertIsNone(self.grimoire.inner_material)
-        self.assertTrue(self.grimoire.set_materials(self.cover_material, self.inner_material))
+        self.assertIsNone(self.grimoire.set_materials(self.cover_material, self.inner_material))
         self.assertEqual(self.grimoire.cover_material, self.cover_material)
         self.assertEqual(self.grimoire.inner_material, self.inner_material)
 
@@ -114,7 +114,7 @@ class TestGrimoire(TestCase):
 
     def test_set_language(self):
         self.assertIsNone(self.grimoire.language)
-        self.assertTrue(self.grimoire.set_language(self.language))
+        self.assertIsNone(self.grimoire.set_language(self.language))
         self.assertEqual(self.grimoire.language, self.language)
 
     def test_has_language(self):
@@ -124,7 +124,7 @@ class TestGrimoire(TestCase):
 
     def test_set_medium(self):
         self.assertIsNone(self.grimoire.medium)
-        self.assertTrue(self.grimoire.set_medium(self.medium))
+        self.assertIsNone(self.grimoire.set_medium(self.medium))
         self.assertEqual(self.grimoire.medium, self.medium)
 
     def test_has_medium(self):
@@ -134,7 +134,7 @@ class TestGrimoire(TestCase):
 
     def test_set_length(self):
         self.assertEqual(self.grimoire.length, 0)
-        self.assertTrue(self.grimoire.set_length(self.length))
+        self.assertIsNone(self.grimoire.set_length(self.length))
         self.assertEqual(self.grimoire.length, self.length)
 
     def test_has_length(self):
@@ -144,7 +144,7 @@ class TestGrimoire(TestCase):
 
     def test_set_date_written(self):
         self.assertEqual(self.grimoire.date_written, -5000)
-        self.assertTrue(self.grimoire.set_date_written(self.date_written))
+        self.assertIsNone(self.grimoire.set_date_written(self.date_written))
         self.assertEqual(self.grimoire.date_written, self.date_written)
 
     def test_has_date_written(self):
@@ -154,7 +154,7 @@ class TestGrimoire(TestCase):
 
     def test_set_spheres(self):
         self.assertEqual(self.grimoire.spheres.count(), 0)
-        self.assertTrue(self.grimoire.set_spheres(self.spheres))
+        self.assertIsNone(self.grimoire.set_spheres(self.spheres))
         self.assertEqual(set(self.grimoire.spheres.all()), set(self.spheres))
 
     def test_has_spheres(self):
@@ -164,7 +164,7 @@ class TestGrimoire(TestCase):
 
     def test_set_rotes(self):
         self.assertEqual(self.grimoire.rotes.count(), 0)
-        self.assertTrue(self.grimoire.set_rotes(self.rotes))
+        self.assertIsNone(self.grimoire.set_rotes(self.rotes))
         self.assertEqual(set(self.grimoire.rotes.all()), set(self.rotes))
 
     def test_has_rotes(self):
@@ -293,26 +293,22 @@ class TestGrimoireUrls(TestCase):
 
 
 class TestGrimoireRankBoundaries(TestCase):
-    """Test rank boundary clamping behavior."""
+    """Generation accepts integer ranks one through five."""
 
     def setUp(self):
         self.grimoire = Grimoire.objects.create(name="Rank Test Grimoire")
 
-    def test_set_rank_clamps_minimum(self):
-        self.assertTrue(self.grimoire.set_rank(0))
-        self.assertEqual(self.grimoire.rank, 1)
-
-    def test_set_rank_clamps_negative(self):
-        self.assertTrue(self.grimoire.set_rank(-5))
-        self.assertEqual(self.grimoire.rank, 1)
-
-    def test_set_rank_clamps_maximum(self):
-        self.assertTrue(self.grimoire.set_rank(10))
-        self.assertEqual(self.grimoire.rank, 5)
+    def test_set_rank_rejects_invalid_values_without_changing_rank(self):
+        self.grimoire.set_rank(2)
+        for rank in (0, -5, 6, 10, 2.5, True, "3"):
+            with self.subTest(rank=rank):
+                with self.assertRaises(ValueError):
+                    self.grimoire.set_rank(rank)
+                self.assertEqual(self.grimoire.rank, 2)
 
     def test_set_rank_within_bounds(self):
         for rank in range(1, 6):
-            self.assertTrue(self.grimoire.set_rank(rank))
+            self.assertIsNone(self.grimoire.set_rank(rank))
             self.assertEqual(self.grimoire.rank, rank)
 
 
@@ -324,17 +320,15 @@ class TestGrimoireAbilitiesValidation(TestCase):
         self.ability = Ability.objects.create(name="Test Ability", property_name="test_ability")
 
     def test_set_abilities_with_valid_ability(self):
-        result = self.grimoire.set_abilities([self.ability])
-        self.assertTrue(result)
-        self.assertIn(self.ability, self.grimoire.abilities.all())
+        self.assertIsNone(self.grimoire.set_abilities(iter([self.ability])))
+        self.assertEqual(list(self.grimoire.abilities.all()), [self.ability])
 
-    def test_set_abilities_with_non_ability_returns_false(self):
-        result = self.grimoire.set_abilities(["not an ability"])
-        self.assertFalse(result)
-
-    def test_set_abilities_with_mixed_valid_invalid(self):
-        result = self.grimoire.set_abilities([self.ability, "invalid"])
-        self.assertFalse(result)
+    def test_set_abilities_validates_the_whole_iterable_before_writing(self):
+        existing = Ability.objects.create(name="Existing Ability", property_name="existing_ability")
+        self.grimoire.abilities.add(existing)
+        with self.assertRaises(TypeError):
+            self.grimoire.set_abilities(iter([self.ability, "not an ability"]))
+        self.assertEqual(list(self.grimoire.abilities.all()), [existing])
 
 
 class TestGrimoireSpheresValidation(TestCase):
@@ -345,17 +339,15 @@ class TestGrimoireSpheresValidation(TestCase):
         self.sphere = Sphere.objects.create(name="Forces", property_name="forces")
 
     def test_set_spheres_with_valid_sphere(self):
-        result = self.grimoire.set_spheres([self.sphere])
-        self.assertTrue(result)
-        self.assertIn(self.sphere, self.grimoire.spheres.all())
+        self.assertIsNone(self.grimoire.set_spheres(iter([self.sphere])))
+        self.assertEqual(list(self.grimoire.spheres.all()), [self.sphere])
 
-    def test_set_spheres_with_non_sphere_returns_false(self):
-        result = self.grimoire.set_spheres(["not a sphere"])
-        self.assertFalse(result)
-
-    def test_set_spheres_with_mixed_valid_invalid(self):
-        result = self.grimoire.set_spheres([self.sphere, "invalid"])
-        self.assertFalse(result)
+    def test_set_spheres_validates_the_whole_iterable_before_writing(self):
+        existing = Sphere.objects.create(name="Prime", property_name="prime")
+        self.grimoire.spheres.add(existing)
+        with self.assertRaises(TypeError):
+            self.grimoire.set_spheres(iter([self.sphere, "not a sphere"]))
+        self.assertEqual(list(self.grimoire.spheres.all()), [existing])
 
 
 class TestGrimoireHasRotesLogic(TestCase):
