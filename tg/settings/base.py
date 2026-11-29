@@ -210,63 +210,67 @@ MEDIA_URL = "/media/"
 
 # Gameline Configuration
 # ====================
-# Centralized configuration for all World of Darkness gamelines
-# This replaces hardcoded gameline strings throughout the codebase
+# All registered game lines, including the umbrella and reference-only lines.
 GAMELINES = {
     "wod": {
         "name": "World of Darkness",
-        "short": "",
         "app_name": "wod",
+        "implemented": True,
+        "umbrella": True,
     },
     "vtm": {
         "name": "Vampire: the Masquerade",
-        "short": "VtM",
         "app_name": "vampire",
+        "implemented": True,
     },
     "wta": {
         "name": "Werewolf: the Apocalypse",
-        "short": "WtA",
         "app_name": "werewolf",
+        "implemented": True,
     },
     "mta": {
         "name": "Mage: the Ascension",
-        "short": "MtA",
         "app_name": "mage",
+        "implemented": True,
     },
     "wto": {
         "name": "Wraith: the Oblivion",
-        "short": "WtO",
         "app_name": "wraith",
+        "implemented": True,
     },
     "ctd": {
         "name": "Changeling: the Dreaming",
-        "short": "CtD",
         "app_name": "changeling",
+        "implemented": True,
     },
     "dtf": {
         "name": "Demon: the Fallen",
-        "short": "DtF",
         "app_name": "demon",
+        "implemented": True,
     },
     "mtr": {
         "name": "Mummy: the Resurrection",
-        "short": "MtR",
         "app_name": "mummy",
+        "implemented": True,
     },
     "htr": {
         "name": "Hunter: the Reckoning",
-        "short": "HtR",
         "app_name": "hunter",
+        "implemented": True,
     },
     "orp": {
         "name": "Orpheus",
-        "short": "Orp",
         "app_name": "orpheus",
+        "implemented": False,
     },
 }
 
-# Helper to get gameline choices for model fields
-GAMELINE_CHOICES = [(key, val["name"]) for key, val in GAMELINES.items()]
+# Model choices include every registered code.
+GAMELINE_CHOICES = [(code, line["name"]) for code, line in GAMELINES.items()]
+UMBRELLA_GAMELINE = next(code for code, line in GAMELINES.items() if line.get("umbrella"))
+IMPLEMENTED_GAMELINES = [
+    code for code, line in GAMELINES.items() if line["implemented"] and code != UMBRELLA_GAMELINE
+]
 
 # Logging Configuration
 # ======================

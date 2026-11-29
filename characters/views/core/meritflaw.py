@@ -51,11 +51,11 @@ class MeritFlawListView(ListView):
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
-        gamelines = [code for code, _ in settings.GAMELINE_CHOICES if code != "wod"]
+        specific_lines = settings.GAMELINES.keys() - {settings.UMBRELLA_GAMELINE}
         for mf in context["object_list"]:
-            # Gamelines the entry is limited to; none means every line may take it.
+            # Keep stored restrictions even when their line has no filter option.
             mf.line_codes = sorted(
-                {t.gameline for t in mf.allowed_types.all() if t.gameline in gamelines}
+                {t.gameline for t in mf.allowed_types.all() if t.gameline in specific_lines}
             )
-        context["gamelines"] = gamelines
+        context["gamelines"] = list(settings.IMPLEMENTED_GAMELINES)
         return context

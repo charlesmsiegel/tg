@@ -63,6 +63,34 @@ def load_settings(env, dotenv=None, *, module_name="tg.settings"):
         tg.settings = saved_package
 
 
+class GamelineRegistryTests(SimpleTestCase):
+    def test_registry_marks_supported_lines_and_one_umbrella(self):
+        registry = settings.GAMELINES
+        for code, entry in registry.items():
+            with self.subTest(code=code):
+                self.assertTrue({"name", "app_name", "implemented"} <= entry.keys())
+                self.assertIsInstance(entry["implemented"], bool)
+                self.assertIsInstance(entry.get("umbrella", False), bool)
+                self.assertNotIn("short", entry)
+
+        umbrellas = [code for code, entry in registry.items() if entry.get("umbrella")]
+        self.assertEqual(umbrellas, ["wod"])
+        self.assertEqual(settings.UMBRELLA_GAMELINE, umbrellas[0])
+        self.assertFalse(registry["orp"]["implemented"])
+        self.assertEqual(len(settings.IMPLEMENTED_GAMELINES), 8)
+        self.assertEqual(
+            settings.IMPLEMENTED_GAMELINES,
+            [
+                code
+                for code, entry in registry.items()
+                if entry["implemented"] and code not in umbrellas
+            ],
+        )
+        self.assertEqual(
+            settings.GAMELINE_CHOICES, [(code, entry["name"]) for code, entry in registry.items()]
+        )
+
+
 class SettingsSecurityTest(TestCase):
     """Tests for security-related settings."""
 

@@ -16,12 +16,9 @@ class ChronicleDataService:
     Consolidates gameline grouping logic from ChronicleDetailView into
     a reusable, testable service class.
 
-    Groups polymorphic models by their `gameline` class attribute rather than
-    hardcoded model name lists. Models with gameline='wod' appear in all tabs.
+    Groups polymorphic models by their `gameline` class attribute. Umbrella
+    models appear in every implemented gameline tab.
     """
-
-    # Gameline ordering from settings (excluding orpheus which isn't fully implemented)
-    GAMELINE_ORDER = [k for k in settings.GAMELINES.keys() if k != "orp"]
 
     @classmethod
     def get_display_name(cls, gameline_code):
@@ -29,9 +26,9 @@ class ChronicleDataService:
         Get display name for gameline tab.
 
         Derives tab labels from settings.GAMELINES rather than hardcoding.
-        Special case: 'wod' returns 'All' for the combined view.
+        The umbrella code is labeled "All" for the combined view.
         """
-        if gameline_code == "wod":
+        if gameline_code == settings.UMBRELLA_GAMELINE:
             return "All"
         gl = settings.GAMELINES.get(gameline_code, {})
         # Extract first word from name (e.g., "Vampire: the Masquerade" -> "Vampire")
@@ -43,8 +40,8 @@ class ChronicleDataService:
         """
         Group items by gameline, only including gamelines that have content.
 
-        Returns an OrderedDict with 'wod' (All) first if there's content,
-        followed by specific gamelines in GAMELINE_ORDER.
+        Returns an OrderedDict with the umbrella (All) first if there's content,
+        followed by tabs in settings.IMPLEMENTED_GAMELINES order.
 
         Args:
             queryset: Django queryset to group
@@ -54,18 +51,16 @@ class ChronicleDataService:
             OrderedDict with gameline codes as keys
         """
         result = OrderedDict()
+        umbrella = settings.UMBRELLA_GAMELINE
 
-        # 'wod' (All) shows everything if there's any content
         if queryset.exists():
-            result["wod"] = {
-                "name": cls.get_display_name("wod"),
+            result[umbrella] = {
+                "name": cls.get_display_name(umbrella),
                 "items": queryset,
             }
 
         # Add specific gamelines that have content
-        for gl_code in cls.GAMELINE_ORDER:
-            if gl_code == "wod":
-                continue
+        for gl_code in settings.IMPLEMENTED_GAMELINES:
             filtered = queryset.filter(**{gameline_attr: gl_code})
             if filtered.exists():
                 result[gl_code] = {
@@ -81,7 +76,7 @@ class ChronicleDataService:
         Group characters by gameline using the model's gameline attribute.
 
         Fetches all characters once and filters in Python by gameline.
-        Models with gameline='wod' appear in all gameline tabs.
+        Umbrella characters appear in every implemented gameline tab.
 
         Args:
             queryset: Character queryset to group
@@ -95,17 +90,14 @@ class ChronicleDataService:
         if not all_characters:
             return result
 
-        # All shows everything
-        result["wod"] = {
-            "name": cls.get_display_name("wod"),
+        umbrella = settings.UMBRELLA_GAMELINE
+        result[umbrella] = {
+            "name": cls.get_display_name(umbrella),
             "characters": all_characters,
         }
 
-        # Add specific gamelines - include generic (wod) models in each tab
-        for gl_code in cls.GAMELINE_ORDER:
-            if gl_code == "wod":
-                continue
-            filtered = [c for c in all_characters if c.gameline in (gl_code, "wod")]
+        for gl_code in settings.IMPLEMENTED_GAMELINES:
+            filtered = [c for c in all_characters if c.gameline in (gl_code, umbrella)]
             if filtered:
                 result[gl_code] = {
                     "name": cls.get_display_name(gl_code),
@@ -120,7 +112,7 @@ class ChronicleDataService:
         Group locations by gameline using the model's gameline attribute.
 
         Fetches all locations once and filters in Python by gameline.
-        Models with gameline='wod' (generic locations) appear in all tabs.
+        Umbrella locations appear in every implemented gameline tab.
         Only root locations (parent=None) are returned; children are handled
         by recursive templates.
 
@@ -136,23 +128,15 @@ class ChronicleDataService:
         if not all_locations:
             return result
 
-        # All shows everything - only root locations
+        umbrella = settings.UMBRELLA_GAMELINE
         root_locations = [loc for loc in all_locations if loc.parent is None]
-        result["wod"] = {
-            "name": cls.get_display_name("wod"),
+        result[umbrella] = {
+            "name": cls.get_display_name(umbrella),
             "locations": root_locations,
         }
 
-        # Add specific gamelines - include generic (wod) models in each tab
-        for gl_code in cls.GAMELINE_ORDER:
-            if gl_code == "wod":
-                continue
-            # Filter by gameline, include generic locations, only roots
-            filtered = [
-                loc
-                for loc in all_locations
-                if loc.gameline in (gl_code, "wod") and loc.parent is None
-            ]
+        for gl_code in settings.IMPLEMENTED_GAMELINES:
+            filtered = [loc for loc in root_locations if loc.gameline in (gl_code, umbrella)]
             if filtered:
                 result[gl_code] = {
                     "name": cls.get_display_name(gl_code),
@@ -167,7 +151,7 @@ class ChronicleDataService:
         Group items by gameline using the model's gameline attribute.
 
         Fetches all items once and filters in Python by gameline.
-        Models with gameline='wod' appear in all gameline tabs.
+        Umbrella items appear in every implemented gameline tab.
 
         Args:
             queryset: Item queryset to group
@@ -181,17 +165,14 @@ class ChronicleDataService:
         if not all_items:
             return result
 
-        # All shows everything
-        result["wod"] = {
-            "name": cls.get_display_name("wod"),
+        umbrella = settings.UMBRELLA_GAMELINE
+        result[umbrella] = {
+            "name": cls.get_display_name(umbrella),
             "items": all_items,
         }
 
-        # Add specific gamelines - include generic (wod) models in each tab
-        for gl_code in cls.GAMELINE_ORDER:
-            if gl_code == "wod":
-                continue
-            filtered = [item for item in all_items if item.gameline in (gl_code, "wod")]
+        for gl_code in settings.IMPLEMENTED_GAMELINES:
+            filtered = [item for item in all_items if item.gameline in (gl_code, umbrella)]
             if filtered:
                 result[gl_code] = {
                     "name": cls.get_display_name(gl_code),
@@ -240,19 +221,17 @@ class ChronicleDataService:
             OrderedDict with gameline codes as keys
         """
         result = OrderedDict()
+        umbrella = settings.UMBRELLA_GAMELINE
 
-        # All shows everything if there's any content
         if queryset.exists():
-            result["wod"] = {
-                "name": cls.get_display_name("wod"),
+            result[umbrella] = {
+                "name": cls.get_display_name(umbrella),
                 "scenes": queryset,
                 "scenes_by_month": cls.group_scenes_by_month(queryset),
             }
 
         # Add specific gamelines that have content
-        for gl_code in cls.GAMELINE_ORDER:
-            if gl_code == "wod":
-                continue
+        for gl_code in settings.IMPLEMENTED_GAMELINES:
             filtered = queryset.filter(gameline=gl_code)
             if filtered.exists():
                 result[gl_code] = {

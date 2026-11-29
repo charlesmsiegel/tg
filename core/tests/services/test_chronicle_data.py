@@ -5,7 +5,7 @@ from datetime import date
 from unittest.mock import MagicMock
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from characters.models.core import Human
 from characters.models.core.character import Character
@@ -18,17 +18,7 @@ from locations.models.core.location import LocationModel
 from locations.models.mage import Node
 
 
-class TestChronicleDataServiceConstants(TestCase):
-    """Test ChronicleDataService class constants."""
-
-    def test_gameline_order(self):
-        """Test that GAMELINE_ORDER is derived from settings and excludes 'orp'."""
-        # Should contain all gamelines from settings except 'orp'
-        self.assertIn("wod", ChronicleDataService.GAMELINE_ORDER)
-        self.assertIn("vtm", ChronicleDataService.GAMELINE_ORDER)
-        self.assertIn("mta", ChronicleDataService.GAMELINE_ORDER)
-        self.assertNotIn("orp", ChronicleDataService.GAMELINE_ORDER)
-
+class TestChronicleDataServiceLabels(TestCase):
     def test_get_display_name(self):
         """Test that get_display_name returns proper tab labels."""
         self.assertEqual(ChronicleDataService.get_display_name("wod"), "All")
@@ -103,6 +93,8 @@ class TestChronicleDataServiceGroupCharacters(TestCase):
         # Vampire is in vtm gameline
         self.assertIn("vtm", result)
         self.assertEqual(result["vtm"]["name"], "Vampire")
+        self.assertCountEqual(result["vtm"]["characters"], [human, vampire])
+        self.assertEqual(result["mta"]["characters"], [human])
 
 
 class TestChronicleDataServiceGroupLocations(TestCase):
@@ -296,3 +288,24 @@ class TestChronicleDataServiceGroupScenesByGameline(TestCase):
         self.assertIn("mta", result)
         self.assertIn("scenes_by_month", result["mta"])
         self.assertEqual(len(result["mta"]["scenes_by_month"]), 1)
+
+    @override_settings(IMPLEMENTED_GAMELINES=("mta", "vtm"), UMBRELLA_GAMELINE="wod")
+    def test_tabs_follow_implemented_order_and_all_keeps_legacy_scenes(self):
+        scenes = {
+            code: Scene.objects.create(
+                name=f"{code} scene", chronicle=self.chronicle, gameline=code
+            )
+            for code in ("vtm", "mta", "wod", "orp", "htr")
+        }
+        queryset = Scene.objects.filter(chronicle=self.chronicle)
+
+        for group, content_key in (
+            (ChronicleDataService.group_scenes_by_gameline, "scenes"),
+            (ChronicleDataService.group_by_gameline, "items"),
+        ):
+            with self.subTest(method=group.__name__):
+                result = group(queryset)
+                self.assertEqual(list(result), ["wod", "mta", "vtm"])
+                self.assertCountEqual(result["wod"][content_key], scenes.values())
+                self.assertEqual(list(result["mta"][content_key]), [scenes["mta"]])
+                self.assertEqual(list(result["vtm"][content_key]), [scenes["vtm"]])

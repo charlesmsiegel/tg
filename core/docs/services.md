@@ -107,19 +107,19 @@ characters, locations, items, setting elements and scenes into gameline tabs for
 chronicle page. `game.selectors` calls it. All methods are class methods and return an
 `OrderedDict` keyed by gameline code.
 
-- The tab order is `GAMELINE_ORDER`: the keys of `settings.GAMELINES` except `orp`.
-- The `wod` key is always first and labelled "All"; it holds everything.
-- Other tabs appear only when they have content. Their label is the part of the
-  gameline name before the colon ("Vampire: the Masquerade" becomes "Vampire"), from
-  `get_display_name(code)`.
+- The `settings.UMBRELLA_GAMELINE` key comes first when there is content and is
+  labeled "All". It includes data from unimplemented gamelines.
+- Other tabs follow `settings.IMPLEMENTED_GAMELINES` and appear when they have
+  content. `get_display_name(code)` takes the part of the registered name before
+  the colon ("Vampire: the Masquerade" becomes "Vampire").
 
 | Method | Grouping | Entry keys |
 |--------|----------|------------|
-| `group_by_gameline(queryset, gameline_attr="gameline")` | Filters the queryset per gameline in SQL (one `exists()` per tab) | `name`, `items` |
-| `group_characters_by_gameline(queryset)` | Evaluates once (through `characters.models.core.character.attach_first_groups`) and filters in Python on the class attribute `gameline`; `wod` characters appear in every tab | `name`, `characters` |
-| `group_locations_by_gameline(queryset)` | Evaluates once; only root locations (`parent is None`); `wod` locations in every tab | `name`, `locations` |
-| `group_items_by_gameline(queryset)` | Evaluates once; `wod` items in every tab | `name`, `items` |
-| `group_scenes_by_gameline(queryset)` | Filters the `gameline` field in SQL | `name`, `scenes`, `scenes_by_month` |
+| `group_by_gameline(queryset, gameline_attr="gameline")` | Filters the queryset in SQL for each exact gameline (one `exists()` per tab) | `name`, `items` |
+| `group_characters_by_gameline(queryset)` | Evaluates once through `characters.models.core.character.attach_first_groups` and filters on the class attribute `gameline`. Umbrella characters appear in every tab. | `name`, `characters` |
+| `group_locations_by_gameline(queryset)` | Evaluates once and includes only root locations (`parent is None`). Umbrella root locations appear in every tab. | `name`, `locations` |
+| `group_items_by_gameline(queryset)` | Evaluates once. Umbrella items appear in every tab. | `name`, `items` |
+| `group_scenes_by_gameline(queryset)` | Filters the `gameline` field in SQL for each exact gameline | `name`, `scenes`, `scenes_by_month` |
 | `group_scenes_by_month(queryset)` | `[(datetime(year, month, 1), [scenes])]` by `date_of_scene`, in the queryset's order; scenes without a date go under 1900-01 | |
 
 The Python-side methods group by the model class attribute, not a database column,

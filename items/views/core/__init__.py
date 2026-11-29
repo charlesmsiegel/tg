@@ -115,7 +115,7 @@ class ItemIndexView(View):
             "line_tabs": [{"key": "all", "label": "All lines", "count": len(chronicle_items)}]
             + [
                 {"key": code, "label": gameline_label(code), "count": line_counts[code]}
-                for code in [*(c for c in settings.GAMELINES if c != "wod"), "wod"]
+                for code in [*settings.IMPLEMENTED_GAMELINES, settings.UMBRELLA_GAMELINE]
                 if code in line_counts
             ],
             "item_groups": group_items(shown),
@@ -133,7 +133,7 @@ ITEM_GROUPS = (
 def gameline_label(code):
     """ "Mage" for "mta", "World of Darkness" for the generic line."""
     name = settings.GAMELINES.get(code, {}).get("name", code)
-    return name if code == "wod" else name.split(":")[0]
+    return name if code == settings.UMBRELLA_GAMELINE else name.split(":")[0]
 
 
 def item_group(item):
@@ -143,22 +143,28 @@ def item_group(item):
         return ITEM_GROUPS[1] if kind == "grimoire" else ITEM_GROUPS[0]
     if line == "wta":
         return ITEM_GROUPS[2]
-    if line == "wod":
-        return ("weapons", "Weapons") if "weapon" in kind else ("wod", "Other items")
+    if line == settings.UMBRELLA_GAMELINE:
+        return ("weapons", "Weapons") if "weapon" in kind else (line, "Other items")
     return (line, f"{gameline_label(line)} items")
 
 
 def group_items(items):
-    """[{key, label, items}] in ITEM_GROUPS order, then gameline order, then weapons and
-    other generic items."""
-    order = [key for key, _ in ITEM_GROUPS] + [
-        code for code in settings.GAMELINES if code not in ("mta", "wta", "wod")
-    ]
-    order += ["weapons", "wod"]
+    """Group items by kind and registered line, with generic groups last."""
     groups = {}
     for item in items:
         key, label = item_group(item)
         groups.setdefault(key, {"key": key, "label": label, "items": []})["items"].append(item)
+
+    umbrella = settings.UMBRELLA_GAMELINE
+    order = [key for key, _ in ITEM_GROUPS] + [
+        code for code in settings.IMPLEMENTED_GAMELINES if code not in ("mta", "wta")
+    ]
+    order += [
+        code
+        for code in settings.GAMELINES
+        if code in groups and code not in order and code != umbrella
+    ]
+    order += ["weapons", umbrella]
     return [groups[key] for key in order if key in groups]
 
 

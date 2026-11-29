@@ -59,6 +59,11 @@ signed-in users. Staff get the full index: visible characters grouped by chronic
 status tab (`?chronicle=<pk|none>&status=active|retired|deceased|npc`). The pickers submit
 to `core:object_type_redirect` (see [Forms](forms.md#creation-pickers-and-npc-profiles)).
 
+The merits and flaws list offers implemented gamelines in settings order. Its rows keep
+specific gameline restrictions from `allowed_types`, including registered lines such as
+Orpheus. An entry without a specific restriction displays All and matches each offered
+filter. [Merits and flaws view](../views/core/meritflaw.py).
+
 ## Routers
 
 [`characters/views/core/__init__.py`](../views/core/__init__.py) defines two

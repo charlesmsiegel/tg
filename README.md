@@ -7,10 +7,13 @@ reference material in one place.
 
 ## Features
 
-- **Characters for eight game lines**: *Vampire: the Masquerade*, *Werewolf: the Apocalypse*
-  (with the Fera and Kinfolk), *Mage: the Ascension* (with Sorcerers and Companions), *Wraith:
-  the Oblivion*, *Changeling: the Dreaming*, *Demon: the Fallen*, *Mummy: the Resurrection* and
-  *Hunter: the Reckoning*, plus mortals. Game lines are at different levels of completeness.
+- **Characters for eight implemented game lines**: *Vampire: the Masquerade*, *Werewolf: the
+  Apocalypse* (with the Fera and Kinfolk), *Mage: the Ascension* (with Sorcerers and Companions),
+  *Wraith: the Oblivion*, *Changeling: the Dreaming*, *Demon: the Fallen*,
+  *Mummy: the Resurrection* and *Hunter: the Reckoning*, plus mortals under the
+  *World of Darkness* umbrella.
+  Game lines are at different levels of completeness. Orpheus is registered for reference
+  data and has no character models.
 - **Guided character creation**: step-by-step workflows per character type with trait
   allocation, priority ranks and freebie spending, then submission for Storyteller approval.
 - **Advancement**: XP earned per week, scene and story; XP and freebie spending requests that

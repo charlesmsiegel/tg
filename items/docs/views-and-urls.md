@@ -139,11 +139,14 @@ listed only for staff and superusers.
 - Staff and superusers get `items/index.html`: one chronicle at a time (`?chronicle=<pk>`
   or `?chronicle=none`; default: the first chronicle that has items), optionally
   narrowed to one gameline (`?line=<code>`). Items come from
-  `ItemModel.objects.visible()` and are grouped into tables in this order: Wonders
-  (every Mage item except grimoires), Grimoires, Fetishes & Talens (all Werewolf
-  items), each other gameline, then Weapons and Other items (generic items whose `type`
-  does or does not contain "weapon"). The helpers are `item_group()` and
-  `group_items()`.
+  `ItemModel.objects.visible()`. The tabs start with All lines and show populated
+  lines in `IMPLEMENTED_GAMELINES` order, with `UMBRELLA_GAMELINE` last when it has items.
+  The tables show Wonders (every Mage item except grimoires), Grimoires,
+  Fetishes & Talens (all Werewolf items), each other implemented line in the same
+  order as the tabs, populated groups for other registered lines, then Weapons and Other
+  items (generic items whose `type` does or does not contain "weapon"). Existing items
+  for a line without a tab remain visible in All lines and through direct filters.
+  The helpers are `item_group()` and `group_items()`.
 - Everyone else gets the shared public list of items (`render_public_object_list`),
   with the creation form in the context when logged in.
 
