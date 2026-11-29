@@ -12,6 +12,7 @@ from characters.models.changeling.changeling import Changeling
 from characters.models.core.ability_block import Ability
 from characters.models.core.attribute_block import Attribute
 from characters.models.core.background_block import Background, BackgroundRating
+from characters.models.core.merit_flaw_block import MeritFlaw, MeritFlawRating
 from characters.models.core.statistic import Statistic
 from characters.models.demon.demon import Demon
 from characters.models.demon.thrall import Thrall
@@ -153,6 +154,49 @@ class TestHumanFreebieSpendingService(TestCase):
         )
         self.strength = Attribute.objects.create(name="Strength", property_name="strength")
         self.alertness = Ability.objects.create(name="Alertness", property_name="alertness")
+
+    def test_refused_merit_and_flaw_ratings_do_not_change_the_pool_or_records(self):
+        service = HumanFreebieSpendingService(self.mage)
+        for name, ratings, requested in (
+            ("Keen Eyesight", (1, 3), 2),
+            ("Poor Hearing", (-1, -3), -2),
+        ):
+            with self.subTest(trait=name):
+                trait = MeritFlaw.objects.create(name=name)
+                trait.add_ratings(ratings)
+
+                result = service.spend("MeritFlaw", trait, value=requested)
+
+                self.assertFalse(result.success)
+                self.assertEqual(result.error, f"Invalid rating for {name}.")
+                self.assertEqual(self.mage.freebies, 15)
+                self.mage.refresh_from_db()
+                self.assertEqual(self.mage.freebies, 15)
+                self.assertFalse(MeritFlawRating.objects.filter(character=self.mage).exists())
+                self.assertFalse(FreebieSpendingRecord.objects.filter(character=self.mage).exists())
+
+    def test_valid_merit_debits_and_valid_flaw_credits_freebies(self):
+        service = HumanFreebieSpendingService(self.mage)
+        for name, rating, remaining in (("Keen Eyesight", 2, 13), ("Poor Hearing", -2, 15)):
+            with self.subTest(trait=name):
+                trait = MeritFlaw.objects.create(name=name)
+                trait.add_rating(rating)
+
+                result = service.spend("MeritFlaw", trait, value=rating)
+
+                self.assertTrue(result.success)
+                self.assertEqual(result.cost, rating)
+                self.assertEqual(self.mage.freebies, remaining)
+                self.mage.refresh_from_db()
+                self.assertEqual(self.mage.freebies, remaining)
+                self.assertEqual(
+                    MeritFlawRating.objects.get(character=self.mage, mf=trait).rating, rating
+                )
+                record = FreebieSpendingRecord.objects.get(character=self.mage, trait_name=name)
+                self.assertEqual(
+                    (record.trait_type, record.trait_value, record.cost),
+                    ("meritflaw", rating, rating),
+                )
 
     def test_spend_on_attribute(self):
         """Test spending freebies on an attribute."""

@@ -522,8 +522,16 @@ class HumanXPSpendingService(XPSpendingService):
     @handler("MeritFlaw")
     def _handle_merit_flaw(self, example, value=None, **kwargs) -> XPSpendResult:
         """Handle merit/flaw XP spending."""
-        current_rating = self.character.mf_rating(example)
         trait = example.name
+        if value not in example.get_ratings():
+            return XPSpendResult(
+                success=False,
+                trait=trait,
+                cost=0,
+                message="",
+                error=f"Invalid rating for {trait}.",
+            )
+        current_rating = self.character.mf_rating(example)
 
         # Calculate cost: 3 × |new_rating - current_rating|
         cost = get_meritflaw_xp_cost(current_rating, value)
@@ -658,10 +666,18 @@ class HumanXPSpendingService(XPSpendingService):
         )
 
     @applier("meritflaw")
+    @transaction.atomic
     def _apply_merit_flaw(self, xp_request, approver) -> XPApplyResult:
         """Apply approved merit/flaw XP spending."""
-        mf = MeritFlaw.objects.get(name=xp_request.trait_name)
-        self.character.add_mf(mf, xp_request.trait_value)
+        trait = xp_request.trait_name
+        mf = MeritFlaw.objects.get(name=trait)
+        if not self.character.add_mf(mf, xp_request.trait_value):
+            return XPApplyResult(
+                success=False,
+                trait=trait,
+                message="",
+                error=f"Invalid rating for {trait}.",
+            )
 
         # Mark as approved
         xp_request.approved = "Approved"
@@ -671,8 +687,8 @@ class HumanXPSpendingService(XPSpendingService):
 
         return XPApplyResult(
             success=True,
-            trait=xp_request.trait_name,
-            message=f"Approved merit/flaw {xp_request.trait_name}",
+            trait=trait,
+            message=f"Approved merit/flaw {trait}",
         )
 
 
