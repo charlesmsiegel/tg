@@ -1,6 +1,7 @@
 from typing import Any
 
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -211,15 +212,44 @@ class ChantryBasicsView(LoginRequiredMixin, CreateView):
 
 
 class ChantryObjectMixin:
-    """Wizard steps 1-2 are FormViews; resolve the chantry for permission checks."""
+    """Authorize and bind a wizard POST to the step the editor submitted."""
+
+    step = None
 
     def get_object(self, queryset=None):
         return get_object_or_404(Chantry, pk=self.kwargs["pk"])
 
+    def is_current_step(self, chantry):
+        return (
+            chantry.creation_status == self.step and chantry.status in chantry_points.OPEN_STATUSES
+        )
+
+    def post(self, request, *args, **kwargs):
+        chantry = self.get_object()
+        step = str(self.step)
+        if request.POST.get("wizard_step", step) != step or not self.is_current_step(chantry):
+            return HttpResponseRedirect(chantry.get_absolute_url())
+
+        try:
+            with transaction.atomic():
+                locked = chantry_points.lock_chantry(chantry)
+                if not self.is_current_step(locked):
+                    return HttpResponseRedirect(locked.get_absolute_url())
+                self._cached_object = self.object = locked
+                PermissionManager.invalidate_request_cache(request)
+                if not self.has_permission():
+                    raise PermissionDenied("Insufficient permissions")
+                return self.post_current_step(request, *args, **kwargs)
+        except ValidationError as error:
+            messages.error(request, " ".join(error.messages))
+            return HttpResponseRedirect(chantry.get_absolute_url())
+
+    def post_current_step(self, request, *args, **kwargs):
+        return super().post(request, *args, **kwargs)
+
 
 class _ChantryPurchaseView(EditPermissionMixin, ChantryObjectMixin, FormView):
     template_name = "locations/mage/chantry/locgen.html"
-    step = None
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -248,20 +278,10 @@ class _ChantryPurchaseView(EditPermissionMixin, ChantryObjectMixin, FormView):
             return self.form_invalid(form)
         return super().form_valid(form)
 
-    @transaction.atomic
-    def post(self, request, *args, **kwargs):
-        # The wizard chose the step before we locked the row. A concurrent
-        # refund or purchase may already have moved it to another step.
-        obj = get_object_or_404(Chantry.objects.select_for_update(), pk=self.kwargs["pk"])
-        if obj.status not in chantry_points.OPEN_STATUSES or obj.creation_status != self.step:
-            return HttpResponseRedirect(obj.get_absolute_url())
-        self._cached_object = obj
-        PermissionManager.invalidate_request_cache(request)
-        if not self.has_permission():
-            raise PermissionDenied("Insufficient permissions")
-        if self.advance_step(obj):
-            return HttpResponseRedirect(obj.get_absolute_url())
-        return super().post(request, *args, **kwargs)
+    def post_current_step(self, request, *args, **kwargs):
+        if self.advance_step(self.object):
+            return HttpResponseRedirect(self.object.get_absolute_url())
+        return super().post_current_step(request, *args, **kwargs)
 
 
 class ChantryPointsView(_ChantryPurchaseView):
@@ -304,9 +324,7 @@ class ChantryIntegratedEffectsView(_ChantryPurchaseView):
         # Custom effects can still be created when the catalog has no options.
         if obj.current_ie_points() != 0:
             return False
-        obj.creation_status = 3
-        obj.save(update_fields=["creation_status"])
-        return True
+        return chantry_points.advance_wizard_step(obj, self.step)
 
 
 class _ChantryRefundView(ObjectActionView):
@@ -369,10 +387,14 @@ class ChantryBackgroundView(EditPermissionMixin, ChantryObjectMixin, FormView):
 
     def dispatch(self, request, *args, **kwargs):
         self.object = self.get_object()
-        self.current_background = self.object.backgrounds.filter(
+        if request.method != "POST":
+            self.current_background = self.get_current_background()
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_current_background(self):
+        return self.object.backgrounds.filter(
             bg__property_name=self.background_name, complete=False
         ).first()
-        return super().dispatch(request, *args, **kwargs)
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -397,14 +419,17 @@ class ChantryBackgroundView(EditPermissionMixin, ChantryObjectMixin, FormView):
         context["current_background"] = self.current_background
         return context
 
-    def post(self, request, *args, **kwargs):
+    def post_current_step(self, request, *args, **kwargs):
+        self.current_background = self.get_current_background()
+        rating = "" if self.current_background is None else str(self.current_background.pk)
+        if request.POST.get("wizard_rating", rating) != rating:
+            return HttpResponseRedirect(self.object.get_absolute_url())
         if self.current_background is None:
             return self.next_step()
-        return super().post(request, *args, **kwargs)
+        return super().post_current_step(request, *args, **kwargs)
 
     def next_step(self):
-        self.object.creation_status += 1
-        self.object.save(update_fields=["creation_status"])
+        chantry_points.advance_wizard_step(self.object, self.step)
         return HttpResponseRedirect(self.object.get_absolute_url())
 
     def attach(self, background_object):
@@ -435,6 +460,7 @@ class ChantryBackgroundView(EditPermissionMixin, ChantryObjectMixin, FormView):
 
 
 class ChantryNodeView(ChantryBackgroundView):
+    step = 3
     background_name = "node"
     form_class = NodeForm
 
@@ -443,6 +469,7 @@ class ChantryNodeView(ChantryBackgroundView):
 
 
 class ChantryLibrarysView(ChantryBackgroundView):
+    step = 4
     background_name = "library"
     form_class = LibraryForm
 
@@ -452,11 +479,13 @@ class ChantryLibrarysView(ChantryBackgroundView):
 
 
 class ChantryAlliesView(ChantryBackgroundView):
+    step = 5
     background_name = "allies"
     form_class = LinkedNPCForm
 
 
 class ChantrySanctumView(ChantryBackgroundView):
+    step = 6
     background_name = "sanctum"
     form_class = SanctumForm
 
@@ -464,12 +493,15 @@ class ChantrySanctumView(ChantryBackgroundView):
 class ChantryCreationView(DictView):
     chargen_router = True
     view_mapping = {
-        1: ChantryPointsView,  # Backgrounds
-        2: ChantryIntegratedEffectsView,  # effects
-        3: ChantryNodeView,  # Nodes
-        4: ChantryLibrarysView,  # Libraries
-        5: ChantryAlliesView,  # allies
-        6: ChantrySanctumView,  # sanctum
+        view.step: view
+        for view in (
+            ChantryPointsView,
+            ChantryIntegratedEffectsView,
+            ChantryNodeView,
+            ChantryLibrarysView,
+            ChantryAlliesView,
+            ChantrySanctumView,
+        )
     }
     model_class = Chantry
     key_property = "creation_status"

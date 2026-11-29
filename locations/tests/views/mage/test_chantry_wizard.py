@@ -17,7 +17,7 @@ from locations.forms.mage.chantry import ChantryEffectsForm, ChantryPointForm
 from locations.models.mage.chantry import Chantry, ChantryBackgroundRating
 from locations.models.mage.library import Library
 from locations.models.mage.node import Node
-from locations.tests.views.mage.chantry_fixtures import add_chantry_actors
+from locations.tests.views.mage.chantry_fixtures import add_chantry_actors, submitted_values
 
 
 class RefundMarkup(HTMLParser):
@@ -104,6 +104,7 @@ class ChantryRoutingTests(TestCase):
         self.assertTemplateNotUsed(response, "core/public_object_detail.html")
         self.assertTemplateNotUsed(response, "locations/mage/chantry/locgen.html")
         self.assertEqual(self.client.post(self.url, {}).status_code, 404)
+        self.assertEqual(self.client.post(self.url, {"wizard_step": "2"}).status_code, 404)
         self.chantry.refresh_from_db()
         self.assertEqual(self.chantry.creation_status, 1)
 
@@ -228,6 +229,80 @@ class ChantryBackgroundStepTests(TestCase):
         self.assertEqual(self.client.post(self.url, {}).status_code, 302)
         self.chantry.refresh_from_db()
         self.assertEqual(self.chantry.creation_status, 4)
+
+    def rendered_wizard_step(self, expected):
+        page = self.client.get(self.url)
+        self.assertTemplateUsed(page, "locations/mage/chantry/locgen.html")
+        markers = submitted_values(page).get("wizard_step")
+        self.assertEqual(markers, [str(expected)])
+        return {"wizard_step": markers[0]}
+
+    def test_replayed_continue_advances_only_the_rendered_step(self):
+        for step in (2, 3):
+            with self.subTest(step=step):
+                self.at_step(step)
+                original = self.rendered_wizard_step(step)
+                for _ in range(2):
+                    response = self.client.post(self.url, original)
+                    self.assertRedirects(response, self.url, fetch_redirect_response=False)
+                    self.chantry.refresh_from_db()
+                    self.assertEqual(self.chantry.creation_status, step + 1)
+
+                fresh = self.rendered_wizard_step(step + 1)
+                response = self.client.post(self.url, fresh)
+                self.assertRedirects(response, self.url, fetch_redirect_response=False)
+                self.chantry.refresh_from_db()
+                self.assertEqual(self.chantry.creation_status, step + 2)
+
+    def test_malformed_wizard_step_does_not_advance(self):
+        self.at_step(3)
+
+        response = self.client.post(self.url, {"wizard_step": "not-a-step"})
+
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        self.chantry.refresh_from_db()
+        self.assertEqual(self.chantry.creation_status, 3)
+
+    def test_replayed_ally_submission_does_not_detail_the_next_rating(self):
+        ratings = [self.at_step(5, "allies", rating=1) for _ in range(2)]
+        page = self.client.get(self.url)
+        values = submitted_values(page)
+        self.assertEqual(values.get("wizard_step"), ["5"])
+        selected = values.get("wizard_rating")
+        self.assertEqual(len(selected or []), 1)
+        first_id = int(selected[0])
+        first, next_rating = sorted(ratings, key=lambda rating: rating.pk != first_id)
+        self.assertEqual(first.pk, first_id)
+        data = {
+            "wizard_step": "5",
+            "wizard_rating": selected[0],
+            "npc_type": "mtahuman",
+            "name": "First Ally",
+            "rank": 1,
+        }
+
+        for _ in range(2):
+            response = self.client.post(self.url, data)
+            self.assertRedirects(response, self.url, fetch_redirect_response=False)
+            self.chantry.refresh_from_db()
+            first.refresh_from_db()
+            next_rating.refresh_from_db()
+            self.assertEqual(self.chantry.creation_status, 5)
+            self.assertTrue(first.complete)
+            self.assertFalse(next_rating.complete)
+            self.assertIsNone(next_rating.linked_object)
+            self.assertEqual(MtAHuman.objects.filter(name="First Ally").count(), 1)
+
+        fresh = submitted_values(self.client.get(self.url))["wizard_rating"]
+        self.assertEqual(fresh, [str(next_rating.pk)])
+        response = self.client.post(
+            self.url, {**data, "wizard_rating": fresh[0], "name": "Next Ally"}
+        )
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        next_rating.refresh_from_db()
+        self.assertTrue(next_rating.complete)
+        self.chantry.refresh_from_db()
+        self.assertEqual(self.chantry.creation_status, 6)
 
 
 class ChantryPurchaseStepTests(TestCase):

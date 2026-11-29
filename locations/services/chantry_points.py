@@ -1,19 +1,23 @@
 """M20 chantry point rules using the model's price and allowance tables.
 
 Predicates (``can_*``, ``*_error``, ``has_affordable_purchase``) read the
-chantry as passed. Mutations lock the chantry row with ``select_for_update``
-inside ``transaction.atomic()``, re-check their preconditions against the
-locked row and raise ``ValidationError`` when a rule is broken. Views, forms
-and templates never compute costs themselves.
+chantry as passed. Mutations that must read before writing recheck the
+budget inside a transaction. PostgreSQL locks the row with SELECT FOR UPDATE.
+SQLite takes its database-wide writer lock before the service reads by issuing
+an UPDATE. An earlier read in the same outer transaction can still cause a
+retryable lock conflict. Views, forms and templates never compute costs.
 """
 
+from contextlib import contextmanager
+
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import OperationalError, connection, transaction
 from django.db.models import F
 
 from characters.models.core.background_block import Background
 from characters.models.mage.effect import Effect
 from core.constants import CharacterStatus
+from core.db import sqlite_lock_conflict
 
 MAX_BACKGROUND_RATING = 5
 MAX_IE_SCORE = 10
@@ -21,20 +25,38 @@ MAX_IE_SCORE = 10
 OPEN_STATUSES = (CharacterStatus.UNAPPROVED, CharacterStatus.REVISION_REQUESTED)
 
 
-def _lock_row(model, pk):
-    """Lock and return the ``model`` row ``pk``.
-
-    Raises ``ValidationError`` when the chantry was deleted behind the
-    caller's back, so every mutation refuses a vanished chantry cleanly.
-    """
+@contextmanager
+def _retryable_write_conflict():
     try:
-        return model.objects.select_for_update().get(pk=pk)
-    except model.DoesNotExist:
-        raise ValidationError("That chantry no longer exists.") from None
+        yield
+    except OperationalError as error:
+        if not sqlite_lock_conflict(error):
+            raise
+        raise ValidationError(
+            "Concurrent chantry change. Refresh before retrying.", code="write_conflict"
+        ) from error
 
 
-def _lock(chantry):
-    """Lock and return the current row for the ``chantry`` instance."""
+def _lock_row(model, pk):
+    """Read the current chantry after acquiring a writer or row lock."""
+    with _retryable_write_conflict():
+        rows = model.objects.all()
+        if connection.vendor == "sqlite":
+            # On SQLite SELECT FOR UPDATE is a plain read. This field and PK
+            # share one table, so the ORM emits one UPDATE with no prior read.
+            owner = model._meta.get_field("total_points").model
+            if not owner._base_manager.filter(pk=pk).update(total_points=F("total_points")):
+                raise ValidationError("That chantry no longer exists.")
+        else:
+            rows = rows.select_for_update()
+        try:
+            return rows.get(pk=pk)
+        except model.DoesNotExist:
+            raise ValidationError("That chantry no longer exists.") from None
+
+
+def lock_chantry(chantry):
+    """Lock and return the current chantry inside the caller's atomic block."""
     return _lock_row(type(chantry), chantry.pk)
 
 
@@ -66,8 +88,8 @@ def set_total_points(chantry, total):
             raise ValidationError(error)
         chantry.total_points = total
         return total
-    with transaction.atomic():
-        locked = _lock(chantry)
+    with _retryable_write_conflict(), transaction.atomic():
+        locked = lock_chantry(chantry)
         error = funding_error(locked, total)
         if error:
             raise ValidationError(error)
@@ -94,7 +116,7 @@ def add_points(chantry, points):
     if points < 0:
         raise ValidationError("Points can only be added; set the total to lower it.")
     model = type(chantry)
-    with transaction.atomic():
+    with _retryable_write_conflict(), transaction.atomic():
         updated = model.objects.filter(pk=chantry.pk, status__in=OPEN_STATUSES).update(
             total_points=F("total_points") + points
         )
@@ -181,24 +203,36 @@ def has_affordable_purchase(chantry):
     return bool(new or existing) or can_buy_ie(chantry)
 
 
+def advance_wizard_step(chantry, expected_step):
+    """Advance once if the persisted chantry is still open and on this step."""
+    # Updating this inherited field via Chantry would select parent IDs before
+    # the UPDATE. Keep the stage and status predicates on the physical write.
+    owner = chantry._meta.get_field("creation_status").model
+    next_step = expected_step + 1
+    with _retryable_write_conflict():
+        advanced = owner._base_manager.filter(
+            pk=chantry.pk, creation_status=expected_step, status__in=OPEN_STATUSES
+        ).update(creation_status=next_step)
+    if advanced:
+        chantry.creation_status = next_step
+    return bool(advanced)
+
+
 def advance_background_step(chantry):
     """Advance an open chantry with no affordable purchases to Integrated Effects."""
-    with transaction.atomic():
-        locked = _lock(chantry)
+    with _retryable_write_conflict(), transaction.atomic():
+        locked = lock_chantry(chantry)
         if locked.status not in OPEN_STATUSES or locked.creation_status != 1:
             return False
         if has_affordable_purchase(locked):
             return False
-        locked.creation_status = 2
-        locked.save(update_fields=["creation_status"])
-        chantry.creation_status = locked.creation_status
-        return True
+        return advance_wizard_step(chantry, expected_step=1)
 
 
 def buy_background_dot(chantry, bg, *, note="", display_alt_name=False):
     """Buy one dot of ``bg``: create its rating at 1 or raise the held one."""
-    with transaction.atomic():
-        locked = _lock(chantry)
+    with _retryable_write_conflict(), transaction.atomic():
+        locked = lock_chantry(chantry)
         error = background_purchase_error(locked, bg)
         if error:
             raise ValidationError(error)
@@ -217,8 +251,8 @@ def buy_background_dot(chantry, bg, *, note="", display_alt_name=False):
 
 def buy_ie_dot(chantry):
     """Buy one Integrated Effects dot. Returns the new score."""
-    with transaction.atomic():
-        locked = _lock(chantry)
+    with _retryable_write_conflict(), transaction.atomic():
+        locked = lock_chantry(chantry)
         error = ie_purchase_error(locked)
         if error:
             raise ValidationError(error)
@@ -268,7 +302,7 @@ def remove_background_dot(rating):
     ``DoesNotExist``) when a concurrent request already removed the rating,
     or its chantry, first.
     """
-    with transaction.atomic():
+    with _retryable_write_conflict(), transaction.atomic():
         locked = _lock_row(rating._meta.get_field("chantry").related_model, rating.chantry_id)
         try:
             rating = locked.backgrounds.select_related("bg").get(pk=rating.pk)
@@ -305,8 +339,8 @@ def ie_removal_error(chantry):
 
 def remove_ie_dot(chantry):
     """Refund an Integrated Effects dot and reopen Backgrounds from step 2."""
-    with transaction.atomic():
-        locked = _lock(chantry)
+    with _retryable_write_conflict(), transaction.atomic():
+        locked = lock_chantry(chantry)
         error = ie_removal_error(locked)
         if error:
             raise ValidationError(error)
@@ -324,8 +358,8 @@ def remove_ie_dot(chantry):
 
 def remove_effect(chantry, effect):
     """Remove a chosen integrated effect, freeing its IE points."""
-    with transaction.atomic():
-        locked = _lock(chantry)
+    with _retryable_write_conflict(), transaction.atomic():
+        locked = lock_chantry(chantry)
         if not locked.integrated_effects.filter(pk=effect.pk).exists():
             raise ValidationError(f"{effect} is not one of this chantry's effects.")
         locked.integrated_effects.remove(effect)
@@ -351,8 +385,8 @@ def apply_type_grants(chantry):
     Does nothing for other types; dots already above the floor are kept.
     Returns the Library rating, or None when no grant applies.
     """
-    with transaction.atomic():
-        locked = _lock(chantry)
+    with _retryable_write_conflict(), transaction.atomic():
+        locked = lock_chantry(chantry)
         floor = locked.free_dots("library")
         if floor == 0:
             return None
