@@ -19,6 +19,7 @@ import logging
 from urllib.parse import parse_qs
 
 from channels.db import database_sync_to_async
+from channels.exceptions import StopConsumer
 from channels.generic.websocket import AsyncWebsocketConsumer
 from django.conf import settings
 from django.db import transaction
@@ -49,33 +50,50 @@ class InvalidSceneMessage(ValueError):
     """A client frame did not match the scene socket protocol."""
 
 
-class SceneChatConsumer(AsyncWebsocketConsumer):
+class ScopedWebsocketConsumer(AsyncWebsocketConsumer):
+    """Check access before Channels joins groups or opens an authorized socket."""
+
+    async def websocket_connect(self, message):
+        decision = await self.authorize_connection()
+        if decision is True:
+            await super().websocket_connect(message)
+            return
+
+        # A refused handshake reaches the client as 1006, which it retries.
+        # Accept and close with the application code to end the retries.
+        code = decision if isinstance(decision, int) and decision is not False else CLOSE_DENIED
+        await self.accept()
+        await self.close(code=code)
+        raise StopConsumer()
+
+    async def authorize_connection(self):
+        """Return True to open the socket, or an application close code."""
+        return CLOSE_DENIED
+
+
+class SceneChatConsumer(ScopedWebsocketConsumer):
     """Live posts for one scene; see the module docstring for the protocol."""
 
     # Connection ------------------------------------------------------------
 
-    async def connect(self):
+    async def authorize_connection(self):
         self.scene_id = int(self.scope["url_route"]["kwargs"]["scene_id"])
         self.room_group_name = scene_chat.group_name(self.scene_id)
         self.user = self.scope["user"]
         self.joined = False
         query = parse_qs(self.scope.get("query_string", b"").decode())
 
-        # A refused handshake reaches the browser as 1006, which clients retry;
-        # accepting and closing with a code of our own ends the retries.
         if query.get("v") != [PROTOCOL]:
             # A tab from before the switch: its script falls back to HTTP posting.
-            await self.accept()
-            await self.close(code=CLOSE_OUTDATED)
-            return
+            return CLOSE_OUTDATED
         # Public scenes admit anonymous readers; every other audience is
         # checked before joining the broadcast group. Missing and hidden
         # scenes are refused alike.
         if not await self.can_view():
-            await self.accept()
-            await self.close(code=CLOSE_DENIED)
-            return
+            return CLOSE_DENIED
+        return True
 
+    async def connect(self):
         await self.channel_layer.group_add(self.room_group_name, self.channel_name)
         self.joined = True
         await self.accept()

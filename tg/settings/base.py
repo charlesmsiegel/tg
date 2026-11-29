@@ -388,13 +388,3 @@ LOGGING = {
         },
     },
 }
-
-# Channel Layers Configuration
-# ============================
-# Default to InMemoryChannelLayer for development
-# Production should override this to use Redis
-CHANNEL_LAYERS = {
-    "default": {
-        "BACKEND": "channels.layers.InMemoryChannelLayer",
-    }
-}

@@ -34,8 +34,14 @@ For WebSockets:
 - `URLRouter` dispatches `game.routing.websocket_urlpatterns`, which has one route:
   `ws/scene/<scene_id>/` to `game.consumers.SceneChatConsumer`.
 
-The HTTP route policies in `core` do not apply to WebSocket connections; the consumer
-checks the user's access to the scene itself (see the [game app](../../game/README.md)).
+WebSocket authorization runs separately from the HTTP route policies.
+`SceneChatConsumer` subclasses [`ScopedWebsocketConsumer`](../../game/consumers.py).
+Its connect event delegates to Channels only after `authorize_connection()` returns
+`True`, before Channels can subscribe to groups. The scene consumer checks the
+protocol version and the viewer's access before joining its scene group. The
+route guard checks that each routed WebSocket consumer inherits the scoped
+connect event and supplies its own authorization hook.
+[Live scene WebSocket](../../game/docs/websockets.md#connecting).
 
 The channel layer that carries messages between consumers is `InMemoryChannelLayer` in
 development (single process) and `channels_redis` in production (`REDIS_URL`); see

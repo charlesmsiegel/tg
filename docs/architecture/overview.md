@@ -124,7 +124,7 @@ access check (`game.security.can_view_scene`) before joining the scene's channel
 re-checks access when it renders each event for its viewer. Posting goes through
 [`game/scene_chat.py`](../../game/scene_chat.py), which is also the HTTP fallback path.
 
-`CHANNEL_LAYERS` is `InMemoryChannelLayer` in the base settings and
+`CHANNEL_LAYERS` uses `InMemoryChannelLayer` in development and
 `channels_redis.core.RedisChannelLayer` (host from `REDIS_URL`) in production. The in-memory
 layer only works within a single process. Details: [Scenes and real-time chat](scenes-and-realtime.md).
 
