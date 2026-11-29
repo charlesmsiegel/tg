@@ -90,10 +90,10 @@
     class FilterableListManager {
         constructor() {
             this.lists = Object.create(null);
-            this.registeredLists = new WeakMap();
         }
 
         init() {
+            this.lists = Object.create(null);
             document.querySelectorAll('[data-filterable-list]').forEach(container =>
                 this.registerList(container)
             );
@@ -102,13 +102,6 @@
         registerList(container) {
             const listName = container.dataset.filterableList;
             if (!listName) return;
-
-            const registered = this.registeredLists.get(container);
-            if (registered) {
-                this.lists[listName] = registered;
-                this.updateFilters(listName);
-                return;
-            }
 
             const items = Array.from(container.querySelectorAll('[data-filterable-item]')).filter(
                 item => item.closest('[data-filterable-list]') === container
@@ -123,26 +116,11 @@
                 container,
                 items,
                 filters,
-                clearButtons: controlsFor('data-filter-clear', listName),
                 counts: controlsFor('data-filter-count', listName),
                 emptyStates: controlsFor('data-filter-no-results', listName)
             };
 
-            this.registeredLists.set(container, this.lists[listName]);
-            this.bindListeners(listName);
             this.updateFilters(listName);
-        }
-
-        bindListeners(listName) {
-            const list = this.lists[listName];
-            for (const { kind, controls } of list.filters) {
-                for (const control of controls) {
-                    control.addEventListener(kind.event, () => this.updateFilters(listName));
-                }
-            }
-            for (const button of list.clearButtons) {
-                button.addEventListener('click', () => this.clearFilters(listName));
-            }
         }
 
         collectFilters(list) {
@@ -191,11 +169,14 @@
         }
 
         clearFilters(listName) {
-            const list = this.lists[listName];
-            if (!list?.container.isConnected) return;
+            const lists = (listName === undefined ? Object.values(this.lists) : [this.lists[listName]])
+                .filter(list => list?.container.isConnected);
+            if (!lists.length) return;
 
-            for (const { kind, controls } of list.filters) {
-                controls.forEach(kind.clear);
+            for (const list of lists) {
+                for (const { kind, controls } of list.filters) {
+                    controls.forEach(kind.clear);
+                }
             }
 
             // A cleared control may be shared with other lists.
@@ -218,9 +199,32 @@
         }
     }
 
-    window.FilterableList = new FilterableListManager();
+    const manager = new FilterableListManager();
+    window.FilterableList = manager;
 
-    const init = () => window.FilterableList.init();
+    const init = () => manager.init();
+
+    // Delegate once so replacing lists or filter bars cannot leave extra listeners.
+    function onFilterEvent(event) {
+        const control = event.target;
+        if (!filterKinds.some(kind => kind.event === event.type && control.hasAttribute?.(kind.attribute))) {
+            return;
+        }
+        if (control.hasAttribute('data-filter-list')) {
+            manager.updateFilters(control.dataset.filterList);
+        } else {
+            manager.refresh();
+        }
+    }
+
+    for (const event of new Set(filterKinds.map(kind => kind.event))) {
+        document.addEventListener(event, onFilterEvent);
+    }
+
+    document.addEventListener('click', event => {
+        const button = event.target.closest?.('[data-filter-clear]');
+        if (button) manager.clearFilters(button.dataset.filterList);
+    });
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);

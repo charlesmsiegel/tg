@@ -480,6 +480,74 @@ class StaticAssetsBrowserTests(SimpleTestCase):
             """,
         )
 
+    def test_filterable_list_uses_replacement_controls_after_htmx_swap(self):
+        self.run_browser(
+            """
+            <div id="filters">
+              <input id="old-search" data-filter-input="name" data-filter-list="names">
+            </div>
+            <div data-filterable-list="names">
+              <div id="apple" data-filterable-item data-name="Apple">Apple</div>
+              <div id="berry" data-filterable-item data-name="Berry">Berry</div>
+            </div>
+            <template id="replacement">
+              <input id="search" data-filter-input="name" data-filter-list="names">
+              <button id="clear" data-filter-clear data-filter-list="names">Clear</button>
+              <span id="count" data-filter-count data-filter-list="names"></span>
+              <div id="empty" data-filter-no-results data-filter-list="names" hidden></div>
+            </template>
+            """
+            + filterable_list_script_tag(),
+            """
+            change('old-search', 'apple');
+            check(visible('apple') && !visible('berry'), 'original control filters the list');
+            const filters = get('filters');
+            filters.replaceChildren(get('replacement').content.cloneNode(true));
+            filters.dispatchEvent(new Event('htmx:afterSwap', {bubbles: true}));
+            check(visible('apple') && visible('berry'), 'detached search no longer applies');
+            check(get('count').textContent === '2 of 2 shown', 'replacement count initialized');
+            change('search', 'missing');
+            check(!visible('apple') && !visible('berry'), 'replacement input filters the list');
+            check(visible('empty'), 'replacement empty state appears');
+            check(get('count').textContent === '0 of 2 shown', 'replacement count updates');
+            get('clear').click();
+            check(get('search').value === '' && visible('apple') && visible('berry'),
+                  'replacement clear resets the list');
+            check(!visible('empty'), 'replacement empty state clears');
+            """,
+        )
+
+    def test_filterable_list_replacements_do_not_duplicate_shared_input_updates(self):
+        self.run_browser(
+            """
+            <input id="search" data-filter-input="name">
+            <div id="list" data-filterable-list="names">
+              <div id="apple" data-filterable-item data-name="Apple">Apple</div>
+              <div id="berry" data-filterable-item data-name="Berry">Berry</div>
+            </div>
+            """
+            + filterable_list_script_tag(),
+            """
+            for (let index = 0; index < 2; index++) {
+                const oldList = get('list');
+                const newList = oldList.cloneNode(true);
+                oldList.replaceWith(newList);
+                newList.dispatchEvent(new Event('htmx:afterSwap', {bubbles: true}));
+            }
+            const manager = window.FilterableList;
+            const updateFilters = manager.updateFilters;
+            let updates = 0;
+            manager.updateFilters = function (...args) {
+                if (args[0] === 'names') updates++;
+                return updateFilters.apply(this, args);
+            };
+            get('search').value = 'apple';
+            get('search').dispatchEvent(new Event('input', {bubbles: true}));
+            check(visible('apple') && !visible('berry'), 'the latest list filters');
+            check(updates === 1, 'one shared input updates the current list once: ' + updates);
+            """,
+        )
+
     def test_filterable_list_count_token_select_and_hidden_empty_state(self):
         self.run_browser(
             """

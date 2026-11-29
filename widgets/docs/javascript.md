@@ -12,8 +12,8 @@ these components or scripts that talk to them. The server side is in
   load more than once: it returns early if its global already exists.
 - Each initialises on `DOMContentLoaded` (or at once if the document has loaded) and
   again after `htmx:afterSwap`, so content swapped in by htmx is enhanced.
-- Each tracks the elements it has set up so calling `init()` again avoids binding
-  listeners twice.
+- Each makes `init()` safe to repeat, so an htmx swap can initialize the current
+  elements without duplicating listeners.
 - Configuration is read from `data-*` attributes and from inert
   `<script type="application/json">` tags; none of the scripts evaluates code from the
   page.
@@ -176,7 +176,8 @@ leave those controls unscoped. You can use more than one output element for a li
 
 Clearing a list resets its own filter inputs and any shared filter inputs it uses.
 Every list using a cleared shared input refreshes, and the other lists' scoped
-filters still apply. Hidden items get `display: none`.
+filters still apply. After `htmx:afterSwap`, the manager refreshes its lists and
+matches their controls again. Hidden items get `display: none`.
 
 ## See also
 
