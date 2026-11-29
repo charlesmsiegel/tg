@@ -50,15 +50,15 @@ the development `ALLOWED_HOSTS` leaves `[::1]` out, and the websocket origin che
 `manage.py`, [`tg/asgi.py`](../../tg/asgi.py) and [`tg/wsgi.py`](../../tg/wsgi.py) all
 default `DJANGO_SETTINGS_MODULE` to `tg.settings`, the package in
 [`tg/settings/`](../../tg/settings/). Its [`__init__.py`](../../tg/settings/__init__.py)
-reads the `DJANGO_ENVIRONMENT` environment variable (lower-cased) and star-imports one
-module:
+reads `DJANGO_ENVIRONMENT` case-insensitively and exposes the uppercase settings from
+the selected module.
 
 | `DJANGO_ENVIRONMENT` | Settings loaded |
 |----------------------|-----------------|
 | unset | [`development.py`](../../tg/settings/development.py) |
 | `development` | `development.py` |
 | `production` | [`production.py`](../../tg/settings/production.py) |
-| anything else, including an empty string | `ValueError` at import; nothing starts |
+| anything else, including an empty string | `ImproperlyConfigured` at startup |
 
 Both modules start with `from .base import *`, so [`base.py`](../../tg/settings/base.py)
 holds everything shared and the two environment modules only override.

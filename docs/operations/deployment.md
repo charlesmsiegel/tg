@@ -67,7 +67,7 @@ non-interactive install stop for account credentials. After installation, run
 |-------|---------------|
 | unset or `development` | [`tg/settings/development.py`](../../tg/settings/development.py) (`DEBUG = True`) |
 | `production` | [`tg/settings/production.py`](../../tg/settings/production.py) (`DEBUG = False`) |
-| anything else | `ValueError` at import |
+| anything else | `ImproperlyConfigured` at startup |
 
 The value is compared case-insensitively.
 
@@ -83,15 +83,19 @@ applies to production unless `production.py` overrides it.
 ## Environment variables
 
 [`.env.example`](../../.env.example) is the template: copy it to `.env` in the repository
-root (gitignored) and fill it in. The variables the settings read in production:
+root (gitignored) and fill it in. Environment booleans accept `1/true/yes/on` and
+`0/false/no/off`, ignoring case and surrounding whitespace. Defaults apply to unset
+variables. Empty or invalid boolean and integer values raise `ImproperlyConfigured`.
+
+Production reads the following variables.
 
 | Variable | Read in | Required | Default | Effect |
 |----------|---------|----------|---------|--------|
 | `DJANGO_ENVIRONMENT` | `settings/__init__.py` | Yes | `development` | Selects the settings module (above). |
 | `SECRET_KEY` | `production.py` | Yes | none | A missing or empty value raises `ImproperlyConfigured` at startup. |
-| `DJANGO_ALLOWED_HOSTS` | `production.py` | Yes | none | Comma-separated host names (spaces trimmed). Empty raises `ValueError`. Also used by the WebSocket origin check. |
+| `DJANGO_ALLOWED_HOSTS` | `production.py` | Yes | none | Comma-separated host names (spaces trimmed). Empty raises `ImproperlyConfigured`. Also used by the WebSocket origin check. |
 | `CSRF_TRUSTED_ORIGINS` | `production.py` | No | empty list | Comma-separated origins with scheme, e.g. `https://example.com`. |
-| `SECURE_SSL_REDIRECT` | `production.py` | No | `True` | Redirect HTTP to HTTPS. Only the exact string `True` enables it. |
+| `SECURE_SSL_REDIRECT` | `production.py` | No | `True` | Redirect HTTP to HTTPS. |
 | `SECURE_HSTS_SECONDS` | `production.py` | No | `31536000` | HSTS max-age; `0` disables HSTS. |
 | `SECURE_HSTS_INCLUDE_SUBDOMAINS` | `production.py` | No | `True` | |
 | `SECURE_HSTS_PRELOAD` | `production.py` | No | `True` | |
@@ -101,7 +105,7 @@ root (gitignored) and fill it in. The variables the settings read in production:
 | `REDIS_URL` | `production.py` | Yes, in practice | `redis://127.0.0.1:6379/1` (cache), `redis://127.0.0.1:6379/0` (channels) | One URL for cache, sessions and channel layer. |
 | `DB_CONN_MAX_AGE` | `production.py` | No | `600` | Persistent connection lifetime for the default database. |
 | `EMAIL_BACKEND` | `base.py` | Yes, for mail | console backend | Neither `base.py` nor `production.py` changes the default, so without this variable password-reset mail is printed to the server's stdout. |
-| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_TIMEOUT` | `base.py` | For SMTP | `localhost`, `25`, `False`, `False`, empty, empty, `30` | Boolean flags are enabled only by the string `True`. |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_TIMEOUT` | `base.py` | For SMTP | `localhost`, `25`, `False`, `False`, empty, empty, `30` | SMTP connection settings. |
 | `DEFAULT_FROM_EMAIL`, `SERVER_EMAIL` | `base.py` | No | `noreply@tellurian-games.com`; `SERVER_EMAIL` defaults to `DEFAULT_FROM_EMAIL` | |
 | `PASSWORD_RESET_TIMEOUT` | `base.py` | No | `3600` | Seconds a reset link stays valid. |
 
@@ -186,12 +190,12 @@ repository root looks like:
 DJANGO_ENVIRONMENT=production daphne -b 127.0.0.1 -p 8000 tg.asgi:application
 ```
 
-Useful Daphne options (from `daphne --help`): `-u/--unix-socket` to bind a socket instead of
-a port, `--proxy-headers` to take the client address from `X-Forwarded-For` (use it behind
-a proxy: the log-in throttle counts attempts per client address, see
-[Security](security.md)),
-`--access-log` to choose where the access log goes, and `--websocket-max-message-size` /
-`--websocket-max-frame-size`.
+Daphne provides `-u/--unix-socket` to bind a socket, `--access-log` to direct its
+access log, and `--websocket-max-message-size` and `--websocket-max-frame-size` for
+WebSocket limits. The optional `--proxy-headers` reads the forwarded client address
+and scheme. Enable it only behind a trusted proxy that overwrites both headers with
+values it determines. The login throttle counts attempts per client address.
+[Security](security.md).
 
 Run the server from the repository root: `populate_gamedata`, `reset_db` and the Python
 import path all assume it as the working directory.
@@ -206,12 +210,21 @@ restart every process after an update.
 
 ## Reverse proxy requirements
 
-The repository contains no proxy configuration. Whatever you use must:
+The installer generates nginx configuration. If you configure your own proxy, meet the
+same requirements.
 
-- **Terminate TLS and set `X-Forwarded-Proto`.** `SECURE_PROXY_SSL_HEADER` is
-  `("HTTP_X_FORWARDED_PROTO", "https")`. Without the header Django treats every request as
-  plain HTTP and, with `SECURE_SSL_REDIRECT` on, redirects forever. Overwrite any
-  `X-Forwarded-Proto` sent by clients.
+- **Terminate TLS and overwrite `X-Forwarded-Proto`.** The TLS edge must discard any
+  client-supplied value and set the header from the incoming connection's scheme. Django
+  uses `SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")` to recognize
+  HTTPS. If the proxy omits the header on HTTPS requests, `SECURE_SSL_REDIRECT` can
+  cause a redirect loop. [Django settings](https://docs.djangoproject.com/en/5.2/ref/settings/#secure-proxy-ssl-header)
+
+  In nginx, put `proxy_set_header X-Forwarded-Proto $scheme;` in both the HTTP and
+  WebSocket proxy locations. Header directives are inherited only when the location
+  defines none of its own. [nginx proxy module](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header)
+
+  When Caddy is the direct TLS edge, the default `reverse_proxy` behavior sets this
+  header from the connection and ignores the incoming value. [Caddy reverse proxy defaults](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults)
 - **Pass the original `Host`.** It must match `DJANGO_ALLOWED_HOSTS`. The WebSocket route's
   `AllowedHostsOriginValidator` also checks the browser's `Origin` header against
   `ALLOWED_HOSTS`, so pass `Origin` through unchanged.
@@ -346,8 +359,8 @@ command then exits with an error. Options (`--gameline`, `--only`,
 - [ ] `ADMIN_EMAILS` lists who should receive error email, and `SERVER_EMAIL` is a sender the
       mail server accepts (see
       [Logging and monitoring](logging-and-monitoring.md#admins-and-error-email)).
-- [ ] The proxy sets `X-Forwarded-Proto`, preserves `Host` and `Origin`, upgrades `/ws/`, serves
-      `/static/` and `/media/`, and caps upload size.
+- [ ] The proxy overwrites `X-Forwarded-Proto` with the original scheme, preserves
+      `Host` and `Origin`, upgrades `/ws/`, serves `/static/` and `/media/`, and caps upload size.
 - [ ] You understand HSTS preload before leaving `SECURE_HSTS_PRELOAD` and
       `SECURE_HSTS_INCLUDE_SUBDOMAINS` at `True` ([Security](security.md#https-and-hsts)).
 - [ ] `logs/` exists and is writable: the file handlers open their files when settings load, and

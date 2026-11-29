@@ -10,7 +10,7 @@ variables see the [settings reference](../docs/reference/settings.md).
 
 - **Default settings entry point.** `DJANGO_SETTINGS_MODULE` defaults to `tg.settings`
   ([`manage.py`](../manage.py), [`asgi.py`](asgi.py), [`wsgi.py`](wsgi.py)). The package
-  [`settings/__init__.py`](settings/__init__.py) imports everything from
+  [`settings/__init__.py`](settings/__init__.py) exposes the uppercase settings from
   `settings/development.py` or `settings/production.py` according to the environment
   variable `DJANGO_ENVIRONMENT`; both start from `settings/base.py`. See
   [settings](docs/settings.md).
@@ -28,7 +28,7 @@ variables see the [settings reference](../docs/reference/settings.md).
 
 | Path | Responsibility |
 |------|----------------|
-| [`settings/__init__.py`](settings/__init__.py) | Loads `.env`, then chooses development or production settings from `DJANGO_ENVIRONMENT` (default `development`); any other value raises `ValueError` |
+| [`settings/__init__.py`](settings/__init__.py) | Loads `.env`, then chooses development or production settings from `DJANGO_ENVIRONMENT` (default `development`). An empty or unknown value raises `ImproperlyConfigured` |
 | [`settings/base.py`](settings/base.py) | Shared settings: apps, middleware, templates and context processors, SQLite database with `ATOMIC_REQUESTS`, static and media paths, e-mail, `GAMELINES`/`GAMELINE_CHOICES`, logging, test runner |
 | [`settings/development.py`](settings/development.py) | `DEBUG = True`, default secret key, console e-mail, optional Django Debug Toolbar, opt-in SQL logging (`DJANGO_LOG_SQL`), local-memory cache and channel layer |
 | [`settings/production.py`](settings/production.py) | `DEBUG = False`, required `SECRET_KEY` and `DJANGO_ALLOWED_HOSTS`, HTTPS and cookie security, Redis cache, sessions and channel layer, hashed static files, rotating log files |

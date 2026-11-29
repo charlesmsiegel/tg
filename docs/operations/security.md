@@ -17,7 +17,7 @@ sets none of the HTTPS or cookie options.
 |---------|-------|-----|
 | `DEBUG` | `False` (hard-coded) | No debug pages or settings leaks. |
 | `SECRET_KEY` | `os.environ["SECRET_KEY"]` | No default in production; startup fails without it. |
-| `ALLOWED_HOSTS` | from `DJANGO_ALLOWED_HOSTS` | Host-header validation; empty raises `ValueError`. Also gates WebSocket origins. |
+| `ALLOWED_HOSTS` | from `DJANGO_ALLOWED_HOSTS` | Host-header validation. An empty host list raises `ImproperlyConfigured`. Also gates WebSocket origins. |
 | `SECURE_SSL_REDIRECT` | env, default `True` | Redirect HTTP to HTTPS. |
 | `SECURE_PROXY_SSL_HEADER` | `("HTTP_X_FORWARDED_PROTO", "https")` | Trust the proxy's scheme header; see [Deployment](deployment.md#reverse-proxy-requirements). |
 | `SECURE_HSTS_SECONDS` | env, default `31536000` | One year of HSTS. |
