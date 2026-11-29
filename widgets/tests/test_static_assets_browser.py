@@ -36,7 +36,6 @@ from widgets.widgets.formset_manager import formset_manager_script_tag
 from widgets.widgets.metadata_select import OptionMetadataSelect
 
 ROOT = Path(__file__).resolve().parents[2]
-urlpatterns = []
 
 
 class ConditionalNoteForm(ConditionalFieldsMixin, forms.Form):
@@ -1069,7 +1068,7 @@ if __name__ == "__main__":
     settings.configure(
         SECRET_KEY="browser-fixtures",
         STATIC_URL="/static/",
-        ROOT_URLCONF=__name__,
+        ROOT_URLCONF="widgets.urls",
         INSTALLED_APPS=["django.contrib.staticfiles", "widgets"],
         STATICFILES_DIRS=[
             ROOT / "source_static",
