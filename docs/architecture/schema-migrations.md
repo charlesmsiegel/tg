@@ -32,8 +32,9 @@ chain. The import guard derives the app list from Django's installed-app registr
 
 Each host runs `makemigrations` against its existing local migration history and the
 current models. Hosts that upgrade at different times can get different migration files,
-so shared schema changes cannot depend on particular local migration names or operations. The committed `tg_schema`
-chain checks the live schema and applies guarded changes across those histories.
+so shared schema changes cannot depend on particular local migration names or operations.
+The committed `tg_schema` chain checks the live schema and applies guarded changes across
+those histories.
 `update.sh` continues to generate and apply local migrations using ordinary settings.
 
 Do not commit files from a local app's `migrations/` directory.

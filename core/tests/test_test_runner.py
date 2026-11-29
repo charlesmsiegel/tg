@@ -1,7 +1,11 @@
 """Test migration policy for checkout apps and the project's Django runner."""
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from textwrap import dedent
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -63,3 +67,46 @@ class LocalMigrationPolicyTests(SimpleTestCase):
         self.assertEqual(modules, {**before, "clean_app": None})
         self.assertEqual(configured, before)
         setup_databases.assert_called_once_with(aliases={"default"})
+
+
+class PytestSettingsImportTests(SimpleTestCase):
+    def test_local_migration_policy_waits_for_django_app_loading(self):
+        script = dedent(
+            """
+            import importlib
+            import sys
+            from pathlib import Path
+
+            import django
+            from django.apps import apps
+
+            settings = importlib.import_module("tg.settings.test")
+            assert "game.apps" not in sys.modules, "Test settings eagerly imported game.apps"
+
+            django.setup()
+            migrations = Path(apps.get_app_config("game").path) / "migrations"
+            generated = any(
+                path.is_file() and path.name != "__init__.py" for path in migrations.glob("*.py")
+            )
+            modules = settings.MIGRATION_MODULES
+            if migrations.is_dir() and not generated:
+                assert "game" in modules and modules["game"] is None, modules
+            else:
+                assert "game" not in modules, modules
+            assert "tg_schema" not in modules, modules
+            """
+        )
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", script],
+            cwd=settings.BASE_DIR,
+            env={
+                **os.environ,
+                "DJANGO_ENVIRONMENT": "development",
+                "DJANGO_SETTINGS_MODULE": "tg.settings.test",
+            },
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
