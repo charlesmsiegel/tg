@@ -55,6 +55,7 @@ stays quiet when a column already exists.
 | `0014_dynasty_seed_key` | `characters.Dynasty` | Column and unique index |
 | `0015_ritual_lore_keys` | `characters.Ritual` and `characters.Lore` | Data |
 | `0016_chantry_background_rating_checks` | `locations.ChantryBackgroundRating` | Data and check constraints |
+| `0017_profile_text_not_null` | `accounts.Profile` | Data and column nullability |
 
 ## 0001_scene_visibility
 
@@ -319,6 +320,25 @@ PY
 ```
 
 Then run `python manage.py makemigrations` and `python manage.py migrate` as usual.
+
+## 0017_profile_text_not_null
+
+[`0017_profile_text_not_null.py`](../migrations/0017_profile_text_not_null.py)
+converts existing `NULL` values in `accounts.Profile.lines` and `veils` to empty
+strings and requires both columns to be `NOT NULL`. Existing text is preserved.
+
+On SQLite, the migration checks the table layout and related schema objects
+before rebuilding the table once. It preserves the existing primary-key
+sequence. On PostgreSQL, it locks the table and backfills `NULL` values before
+enforcing `NOT NULL` in the same transaction.
+
+The migration skips missing models, tables, or target columns, relocated or
+incompatible fields, and unsupported backends. It also skips when both columns
+are already `NOT NULL`, including on fresh databases and hosts whose generated
+`accounts` migrations apply the change first. A generated SQLite migration uses
+Django's ordinary table rebuild, while the compatibility checks and sequence
+restoration apply when 0017 rebuilds the table. See
+[`test_profile_text_not_null.py`](../tests/test_profile_text_not_null.py).
 
 ## See also
 

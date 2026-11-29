@@ -32,8 +32,9 @@ Subclass of `UserCreationForm` used by `SignUp`.
 
 `ModelForm` on `Profile` used by `ProfileUpdateView`. Fields: `preferred_heading`,
 `theme`, `highlight_text`, `discord_id`, `lines`, `veils`, `discord_toggle`,
-`lines_toggle`, `veils_toggle`. `discord_id` is optional. Validation beyond the field
-choices comes from `Profile.clean()` (see [models](models.md#validation)).
+`lines_toggle`, `veils_toggle`. The form uses the profile's field validation.
+`discord_id`, `lines`, and `veils` are optional and empty input saves as an empty
+string. See [profile validation](models.md#validation).
 
 ## SceneXP
 
