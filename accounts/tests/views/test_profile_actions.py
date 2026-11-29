@@ -49,14 +49,23 @@ class TestSceneXPAwardView(TestCase):
     def test_pre_upgrade_submission_leaves_scene_xp_pending(self):
         self.client.force_login(self.st_user)
         url = reverse("accounts:scene_xp_award", kwargs={"scene_pk": self.scene.pk})
+        profile = reverse("accounts:profile", kwargs={"pk": self.st_user.profile.pk})
 
-        response = self.client.post(url, {f"scene_{self.scene.pk}-{self.char.name}": "on"})
+        for version in (None, "0"):
+            with self.subTest(version=version):
+                data = {f"scene_{self.scene.pk}-{self.char.name}": "on"}
+                if version is not None:
+                    data[f"scene_{self.scene.pk}-award_version"] = version
+                response = self.client.post(url, data, follow=True)
 
-        self.assertEqual(response.status_code, 302)
-        self.char.refresh_from_db()
-        self.scene.refresh_from_db()
-        self.assertEqual(self.char.xp, 0)
-        self.assertFalse(self.scene.xp_given)
+                self.assertRedirects(response, f"{profile}?tab=experience")
+                self.assertContains(
+                    response, "The scene XP form has changed. Select characters and try again."
+                )
+                self.char.refresh_from_db()
+                self.scene.refresh_from_db()
+                self.assertEqual(self.char.xp, 0)
+                self.assertFalse(self.scene.xp_given)
 
     def test_st_can_award_xp(self):
         self.client.force_login(self.st_user)
@@ -364,8 +373,14 @@ class TestFreebieAwardView(TestCase):
         initial_freebies = self.char.freebies
         self.client.force_login(self.st_user)
         url = reverse("accounts:freebie_award", kwargs={"character_pk": self.char.pk})
-        response = self.client.post(url, {"backstory_freebies": 99})
-        self.assertEqual(response.status_code, 302)
+        profile = reverse("accounts:profile", kwargs={"pk": self.st_user.profile.pk})
+        response = self.client.post(url, {"backstory_freebies": 99}, follow=True)
+
+        self.assertRedirects(response, profile)
+        self.assertIn(
+            "Backstory freebies: Ensure this value is less than or equal to 15.",
+            [str(message) for message in response.context["messages"]],
+        )
         self.char.refresh_from_db()
         self.assertEqual(self.char.freebies, initial_freebies)
         self.assertFalse(self.char.freebies_approved)
@@ -422,6 +437,54 @@ class TestWeeklyXPRequestView(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         self.assertTrue(
+            WeeklyXPRequest.objects.filter(character=self.char, week=self.week).exists()
+        )
+
+    def test_invalid_learning_scene_redirects_with_field_error_and_no_request(self):
+        stale_scene = Scene.objects.create(
+            name="Unfinished Scene", chronicle=self.chronicle, finished=False
+        )
+        self.client.force_login(self.user)
+        url = reverse(
+            "accounts:weekly_xp_request",
+            kwargs={"week_pk": self.week.pk, "character_pk": self.char.pk},
+        )
+        profile = reverse("accounts:profile", kwargs={"pk": self.user.profile.pk})
+
+        response = self.client.post(
+            url, {"learning": "on", "learning_scene": stale_scene.pk}, follow=True
+        )
+
+        self.assertRedirects(response, f"{profile}?tab=experience")
+        self.assertContains(
+            response,
+            "Learning scene: Select a valid choice. That choice is not one of the available choices.",
+        )
+        self.assertFalse(
+            WeeklyXPRequest.objects.filter(character=self.char, week=self.week).exists()
+        )
+        self.char.refresh_from_db()
+        self.assertEqual(self.char.xp, 0)
+
+    def test_missing_learning_scene_flashes_form_wide_error_and_field_error(self):
+        self.client.force_login(self.user)
+        url = reverse(
+            "accounts:weekly_xp_request",
+            kwargs={"week_pk": self.week.pk, "character_pk": self.char.pk},
+        )
+        profile = reverse("accounts:profile", kwargs={"pk": self.user.profile.pk})
+
+        response = self.client.post(url, {"learning": "on"}, follow=True)
+
+        self.assertRedirects(response, f"{profile}?tab=experience")
+        self.assertIn(
+            "Must include scene for any XP claimed",
+            [str(message) for message in response.context["messages"]],
+        )
+        self.assertContains(
+            response, "Learning scene: Learning scene required when learning XP is claimed"
+        )
+        self.assertFalse(
             WeeklyXPRequest.objects.filter(character=self.char, week=self.week).exists()
         )
 
@@ -531,6 +594,32 @@ class TestWeeklyXPApprovalView(TestCase):
         self.assertTrue(self.xp_request.approved)
         self.char.refresh_from_db()
         self.assertEqual(self.char.xp, 1)  # 1 XP for the finishing category
+
+    def test_invalid_learning_scene_redirects_with_field_error_and_no_approval(self):
+        stale_scene = Scene.objects.create(
+            name="Unfinished Scene", chronicle=self.chronicle, finished=False
+        )
+        self.client.force_login(self.st_user)
+        url = reverse(
+            "accounts:weekly_xp_approval",
+            kwargs={"week_pk": self.week.pk, "character_pk": self.char.pk},
+        )
+        profile = reverse("accounts:profile", kwargs={"pk": self.st_user.profile.pk})
+        pending = WeeklyXPRequest.objects.filter(pk=self.xp_request.pk)
+        before = pending.values().get()
+
+        response = self.client.post(
+            url, {"learning": "on", "learning_scene": stale_scene.pk}, follow=True
+        )
+
+        self.assertRedirects(response, f"{profile}?tab=experience")
+        self.assertContains(
+            response,
+            "Learning scene: Select a valid choice. That choice is not one of the available choices.",
+        )
+        self.assertEqual(pending.values().get(), before)
+        self.char.refresh_from_db()
+        self.assertEqual(self.char.xp, 0)
 
     def test_non_st_cannot_approve(self):
         self.client.force_login(self.user)

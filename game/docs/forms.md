@@ -144,7 +144,8 @@ The template hides a form whose `gameline` choices are empty.
   instance=None)`.
 - Fields: `finishing`, `learning`, `rp`, `focus`, `standingout`, and the four scene
   fields. With a `week`, each scene field offers `week.finished_scenes()` that
-  `character` played in. `finishing` and the scene fields are optional.
+  `character` played in. A submitted scene outside these choices raises a field
+  validation error. `finishing` and the scene fields are optional.
 - `clean()` raises "Must include scene for any XP claimed" when a claimed criterion has
   no scene.
 - `player_save(commit=True)`: sets `finishing=True`, `week` and `character` on the

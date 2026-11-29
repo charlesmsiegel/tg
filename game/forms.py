@@ -589,17 +589,14 @@ class WeeklyXPRequestForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
-        if cleaned_data["learning"]:
-            if cleaned_data["learning_scene"] is None:
-                raise forms.ValidationError("Must include scene for any XP claimed")
-        if cleaned_data["rp"]:
-            if cleaned_data["rp_scene"] is None:
-                raise forms.ValidationError("Must include scene for any XP claimed")
-        if cleaned_data["focus"]:
-            if cleaned_data["focus_scene"] is None:
-                raise forms.ValidationError("Must include scene for any XP claimed")
-        if cleaned_data["standingout"]:
-            if cleaned_data["standingout_scene"] is None:
+        for criterion in ("learning", "rp", "focus", "standingout"):
+            scene_field = f"{criterion}_scene"
+            # A rejected choice already has a field error and is absent from cleaned_data.
+            if (
+                cleaned_data.get(criterion)
+                and scene_field in cleaned_data
+                and cleaned_data[scene_field] is None
+            ):
                 raise forms.ValidationError("Must include scene for any XP claimed")
         return cleaned_data
 

@@ -7,6 +7,7 @@ from django.db.models import Prefetch
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
+from django.utils.html import escape
 from django.views import View
 from django.views.generic import CreateView, DetailView, UpdateView
 
@@ -90,6 +91,16 @@ def profile_tab_redirect(request, tab):
     return redirect(f"{url}?tab={tab}")
 
 
+def _flash_form_errors(request, form):
+    """Show plain-text errors from an invalid profile action form."""
+    for name, errors in form.errors.items():
+        field = form[name] if name in form.fields else None
+        label = field.label if field is not None and not field.is_hidden else None
+        for error in errors:
+            message = f"{label}: {error}" if label else error
+            messages.error(request, escape(message))
+
+
 class SceneXPAwardView(LoginRequiredMixin, View):
     """Award XP for a completed scene. ST only."""
 
@@ -108,9 +119,7 @@ class SceneXPAwardView(LoginRequiredMixin, View):
             else:
                 messages.success(request, f"XP awarded for scene '{scene.name}'!")
         else:
-            messages.error(
-                request, "The scene XP form has changed. Select characters and try again."
-            )
+            _flash_form_errors(request, form)
         return profile_tab_redirect(request, "experience")
 
 
@@ -204,7 +213,7 @@ class FreebieAwardView(LoginRequiredMixin, View):
             else:
                 messages.success(request, f"Freebies awarded to '{char.name}'!")
         else:
-            messages.error(request, "Failed to award freebies. Please check your input.")
+            _flash_form_errors(request, form)
         return redirect("accounts:profile", pk=request.user.profile.pk)
 
 
@@ -227,7 +236,7 @@ class WeeklyXPRequestView(LoginRequiredMixin, View):
             else:
                 messages.success(request, f"Weekly XP request submitted for '{char.name}'!")
         else:
-            messages.error(request, "Failed to submit XP request. Please check your input.")
+            _flash_form_errors(request, form)
         return profile_tab_redirect(request, "experience")
 
 
@@ -261,7 +270,7 @@ class WeeklyXPApprovalView(LoginRequiredMixin, View):
             else:
                 messages.success(request, f"Weekly XP request approved for '{char.name}'!")
         else:
-            messages.error(request, "Failed to approve XP request. Please check your input.")
+            _flash_form_errors(request, form)
         return profile_tab_redirect(request, "experience")
 
 
