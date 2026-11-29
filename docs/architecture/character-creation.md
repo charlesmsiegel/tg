@@ -383,8 +383,19 @@ carry `TG-Chain` (the ancestor values they were computed for) and, when the form
 `field_visibility()`, an `HX-Trigger-After-Swap` event `tg-visibility`. All interactive
 responses vary on the htmx request headers (`core.htmx.vary_on_htmx`).
 
-For chained selects, the step enables htmx with
-`form.enable_htmx_chains(self.request.path, options_param="_options", expected_fragment="chargen-options")`.
+For chained selects, the step passes the same `CHAIN_OPTIONS_PARAM` (`_options`)
+used by its request dispatcher and the `OPTIONS_FRAGMENT` (`chargen-options`)
+used in its response.
+
+```python
+form.enable_htmx_chains(
+    self.request.path,
+    options_param=CHAIN_OPTIONS_PARAM,
+    expected_fragment=OPTIONS_FRAGMENT,
+)
+```
+
+Other views can choose a parameter and read it from their own requests.
 After the step applies its existing authorization and partial-request checks,
 `render_options()` asks `form.chain_options(name, request.GET)` for the result.
 The widget layer supplies option pairs, descendant reset targets, logical field

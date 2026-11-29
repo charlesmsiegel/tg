@@ -207,7 +207,11 @@ class ChargenStepMixin:
         use_dot_widgets(form, self.dot_bounds(), alpine=interactive)
         if interactive:
             if hasattr(form, "enable_htmx_chains"):
-                form.enable_htmx_chains(self.request.path, expected_fragment=OPTIONS_FRAGMENT)
+                form.enable_htmx_chains(
+                    self.request.path,
+                    options_param=CHAIN_OPTIONS_PARAM,
+                    expected_fragment=OPTIONS_FRAGMENT,
+                )
         return form
 
     def dot_bounds(self):
