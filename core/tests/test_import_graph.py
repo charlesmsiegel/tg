@@ -1,13 +1,11 @@
-"""Guard: every import sits at module scope and the module import graph has no cycles.
+"""Check import placement and guard the project packages against import cycles.
 
 A function-level import hides a dependency and usually papers over a circular
 import. The project breaks cycles structurally instead (string model references,
 reverse accessors, ``apps.get_model`` at call time, or a service that imports both
-sides); see ``docs/development/code-style.md``. The only exceptions are the signal
-registrations in ``AppConfig.ready()``, which Django requires because the receivers
-import models. Optional-dependency guards (``debug_toolbar``, Playwright) pass
-because they are module-level ``try`` blocks, not function bodies, and ``manage.py``
-is outside the packages checked.
+sides). The placement check covers project packages and scripts. Its exact
+exceptions defer model-dependent imports until Django has initialized.
+See ``docs/development/code-style.md``.
 """
 
 import ast
@@ -32,10 +30,28 @@ PACKAGES = (
 )
 SKIP_DIRS = {"migrations", "__pycache__"}
 
-# Imports that Django's app loading makes necessary: (file, function, module).
+# Exact deferred imports, keyed by file, qualified scope, and import statement.
 ALLOWED_FUNCTION_IMPORTS = {
-    ("accounts/apps.py", "ready", "accounts.signals"),
-    ("game/apps.py", "ready", "game.signals"),
+    (
+        "accounts/apps.py",
+        "AccountsConfig.ready",
+        "import accounts.signals",
+    ): "Account signal receivers import models and need Django's app registry.",
+    (
+        "game/apps.py",
+        "GameConfig.ready",
+        "import game.signals",
+    ): "Game signal receivers import models and need Django's app registry.",
+    (
+        "scripts/template_screenshots.py",
+        "seed_pages",
+        "from core.tests.template_fixtures import fixture_pages, seed",
+    ): "Fixture imports load models after Django setup with the screenshot database.",
+    (
+        "scripts/template_screenshots.py",
+        "_create_login_session",
+        "from django.contrib.sessions.backends.db import SessionStore",
+    ): "The database session model needs the settings and registry initialized by seed_pages.",
 }
 
 
@@ -82,32 +98,32 @@ class ImportPlacementTests(SimpleTestCase):
 
     def test_imports_sit_at_module_scope(self):
         offenders = []
+        remaining = set(ALLOWED_FUNCTION_IMPORTS)
 
         def visit(node, scope, relative):
             for child in ast.iter_child_nodes(node):
                 if isinstance(child, ast.Import | ast.ImportFrom):
-                    if scope is None:
+                    if not scope:
                         continue
-                    imported = {alias.name for alias in child.names}
-                    if isinstance(child, ast.ImportFrom):
-                        imported = {child.module or ""}
-                    if any(
-                        (relative, scope.name, name) in ALLOWED_FUNCTION_IMPORTS
-                        for name in imported
-                    ):
-                        continue
-                    offenders.append(f"{relative}:{child.lineno} {ast.unparse(child)}")
+                    statement = ast.unparse(child)
+                    site = (relative, ".".join(scope), statement)
+                    if site in remaining:
+                        remaining.remove(site)
+                    else:
+                        offenders.append(f"{relative}:{child.lineno} {statement}")
                 elif isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-                    visit(child, child, relative)
+                    visit(child, (*scope, child.name), relative)
                 else:
                     visit(child, scope, relative)
 
-        for path in sorted(project_modules().values()):
+        paths = set(project_modules().values()) | set((ROOT / "scripts").rglob("*.py"))
+        for path in sorted(paths):
             tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
-            visit(tree, None, path.relative_to(ROOT).as_posix())
+            visit(tree, (), path.relative_to(ROOT).as_posix())
         self.assertEqual(
             offenders, [], "Imports inside functions or classes:\n" + "\n".join(offenders)
         )
+        self.assertEqual(sorted(remaining), [], "Unused deferred import exceptions")
 
 
 class LocalAppClassificationTests(SimpleTestCase):

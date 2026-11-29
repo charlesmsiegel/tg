@@ -73,10 +73,9 @@ The same directories as black are excluded. Run `ruff check .` to lint and
 
 ### Imports
 
-Every import sits at the top of its module; nothing imports inside a function or method.
-The module-level import graph of the project is acyclic. When a change would need a cycle
-(a model reaching a model that imports it, a model calling a service that imports the
-model), restructure instead of deferring the import:
+Keep imports at module scope. The module-level import graph of the project is acyclic.
+When a model would import a second model or service that imports it back, use one of
+the existing ways to break the cycle.
 
 - name the related model by string in the field (`ForeignKey("game.Chronicle", ...)`)
   and reach the class through the field (`self._meta.get_field("location").related_model`,
@@ -87,10 +86,17 @@ model), restructure instead of deferring the import:
 - or move the rule into a service module that imports both sides (for example
   `characters/services/templates.py`, `game/scene_chat.py`).
 
-The only imports inside a function are the signal registrations in `AppConfig.ready()`
-(`accounts/apps.py`, `game/apps.py`), which Django requires because the receivers import
-models, and the optional-dependency guards (`debug_toolbar`, Playwright in the browser
-tests).
+The import placement guard checks the project packages and scripts. Optional dependencies
+such as `debug_toolbar` and Playwright are handled by module-level `try` blocks.
+The [guard's deferred import allowlist](../../core/tests/test_import_graph.py) records
+four exact exceptions.
+
+| File and scope | Deferred import | Reason |
+|----------------|-----------------|--------|
+| `accounts/apps.py`, `AccountsConfig.ready()` | `accounts.signals` | Account signal receivers import Django models after the registry loads them. |
+| `game/apps.py`, `GameConfig.ready()` | `game.signals` | Game signal receivers import Django models after the registry loads them. |
+| `scripts/template_screenshots.py`, `seed_pages()` | `fixture_pages` and `seed` from `core.tests.template_fixtures` | The fixture helpers import models after Django initializes with the screenshot database. |
+| `scripts/template_screenshots.py`, `_create_login_session()` | `SessionStore` from `django.contrib.sessions.backends.db` | The database session model requires the Django setup performed by `seed_pages()`. |
 
 [`pyproject.toml`](../../pyproject.toml) is tracked in git even though `.gitignore`
 lists it; git ignores only untracked files, so your edits to it show up as normal
