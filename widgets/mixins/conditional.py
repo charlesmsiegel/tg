@@ -54,7 +54,7 @@ import json
 from django import forms
 from django.utils.html import format_html
 
-from ..utils import config_script
+from ..utils import config_script, control_value
 
 
 class ConditionalFieldsMixin:
@@ -116,6 +116,7 @@ class ConditionalFieldsMixin:
 
     @property
     def media(self):
+        # ChainedSelectMixin declares this mode when the server handles visibility.
         if getattr(self, "htmx_chains", False):
             # Visibility is evaluated server-side (field_visibility) instead.
             return super().media
@@ -196,20 +197,7 @@ class ConditionalFieldsMixin:
 
     def current_values(self):
         """What the browser would read from each control right now."""
-        values = {}
-        for name, field in self.fields.items():
-            if self.is_bound:
-                if isinstance(field.widget, forms.CheckboxInput):
-                    values[name] = self.add_prefix(name) in self.data
-                else:
-                    values[name] = self.data.get(self.add_prefix(name), "")
-                continue
-            initial = self.get_initial_for_field(field, name)
-            if initial in (None, "") and getattr(field, "choices", None):
-                # An unselected <select> shows (and submits) its first option.
-                initial = next(iter(field.choices), ("",))[0]
-            values[name] = "" if initial is None else initial
-        return values
+        return {name: control_value(self, name) for name in self.fields}
 
     @property
     def visibility(self):

@@ -99,7 +99,7 @@ class MageXPForm(XPForm):
         self.fields["value"].choices_map = value_choices_map
 
         # Re-run chain setup
-        self._setup_chains()
+        self.rebuild_chains()
 
     def _build_example_choices_map(self, category_choices):
         """Override to add mage-specific categories."""

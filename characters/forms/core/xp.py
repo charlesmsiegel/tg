@@ -59,7 +59,7 @@ class XPForm(ChainedSelectMixin, forms.Form):
         self.fields["value"].choices_map = value_choices_map
 
         # Re-run chain setup after choices configured
-        self._setup_chains()
+        self.rebuild_chains()
 
     def _build_example_choices_map(self, category_choices):
         """Build the choices_map for example field based on categories."""

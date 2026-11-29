@@ -147,7 +147,7 @@ class CharacterCreationForm(ChainedSelectMixin, forms.Form):
 
         self._configure_creation_choices(user)
         # Re-run chain setup after choices are configured.
-        self._setup_chains()
+        self.rebuild_chains()
 
     def _configure_creation_choices(self, user):
         object_types = ObjectType.objects.filter(type="char").exclude(name__in=self.EXCLUDED_TYPES)

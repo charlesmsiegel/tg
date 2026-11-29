@@ -55,7 +55,11 @@ empty_label="---------", choices=(), **kwargs)`:
 
 ## What `ChainedSelectMixin` does
 
-On `__init__`, `_setup_chains()`:
+The mixin calls `rebuild_chains()` during initialization. Call it again after
+setting per-instance `choices_map` or `choices_callback` values. Rebuilding
+retains any htmx options settings already enabled.
+
+For classic widgets, `rebuild_chains()` works as follows.
 
 1. Finds the chained fields and builds one chain per root: a chained field with no
    `parent_field`, followed by the child whose `parent_field` names it, and so on. Chains
@@ -69,8 +73,16 @@ On `__init__`, `_setup_chains()`:
 4. If any field in the chain has a `choices_callback` and no `choices_map`, sets
    `ajax_url` (the form's `chained_ajax_url`, default `/__chained_select__/`) and
    `form_path` (`"<module>.<ClassName>"`) on the widgets of the callback fields.
-5. Fills each child's choices from the bound value (or initial value; a model instance
-   is reduced to its `pk`) of its parent, so a re-rendered form shows the right options.
+5. Fills each child's choices from its parent's current value so a bound form
+   re-renders with the right options.
+
+`chain_value(name, submitted=None)` resolves one field's value. An explicit
+`submitted` mapping or the form's bound data is read by HTML field name,
+including the form prefix. On an unbound form the resolver uses the initial
+value, reducing a model instance to its primary key. A select with no initial
+value uses its first option. `ConditionalFieldsMixin.current_values()` uses the
+same resolution for visibility rules and returns values keyed by logical field
+name.
 
 `clean()` checks each chained child with a value: the value must be among
 `get_choices_for_parent(<cleaned parent value>)`, else the field gets "Invalid
@@ -131,29 +143,36 @@ for it; `widgets/tests/test_ajax_authorization.py` covers the contract.
 
 ### htmx mode
 
-The interactive character-creation pages do not use `chained.js`. The chargen views
-(`characters/views/core/chargen_mixins.py`) call
-`form.enable_htmx_chains(self.request.path)` on interactive pages, which:
+Call `form.enable_htmx_chains(options_url, options_param="_options", expected_fragment="chain-options")`
+to fill child selects from a view through htmx. The form finds its chains through
+`chain_for()`, which can start at a plain `ChoiceField`. It uses `chain_value()` to
+fill each child from its parent and gives Django `(value, label)` pairs to render.
 
-- finds every chain through `chain_for()` (so a plain `ChoiceField` can be the root);
-- fills each child from the current value of its parent (`_chain_value`: bound data, or
-  the initial value, or the first option of an unselected select), keeping only
-  `(value, label)` in the rendered choices;
-- replaces each widget with `HtmxChainedSelect`, which on a parent adds
-  `hx-get="<page URL>"`, `hx-trigger="change"`, `hx-target="#<child id>"`,
-  `hx-swap="innerHTML"`, `hx-sync="this:replace"`, `hx-include` with the chain's own
-  selects only (never the CSRF token), `hx-vals` naming the child in `_options`, and
-  `data-tg-expect="chargen-options"`;
-- sets `form.htmx_chains = True`, which also turns off `ConditionalFieldsMixin`'s
-  browser script.
+Each parent `HtmxChainedSelect` then sets `hx-get` to the options URL,
+`hx-trigger="change"`, `hx-target="#<child id>"`, `hx-swap="innerHTML"`, and
+`hx-sync="this:replace"`. `hx-include` sends the controls in that chain.
+`hx-vals` sends the logical child name under `options_param`, and `data-tg-expect`
+contains `expected_fragment`. Enabling this mode sets `form.htmx_chains = True`,
+so `ConditionalFieldsMixin` leaves its browser script out. A standard form POST
+still binds child options from the submitted parents.
 
-The step view answers the `_options` request with the child's `<option>` elements (a
-fragment marked `TG-Fragment: chargen-options`), a `TG-Chain` header naming the parent
-values the answer is for, and the fields' new visibility from `field_visibility()` as an
-`HX-Trigger-After-Swap` event `tg-visibility`. Without JavaScript the form still posts,
-and the bound re-render fills the children from the submitted parents.
+Call `form.chain_options(name, submitted)` with the child's logical field name
+and a mapping keyed by HTML field names, such as `request.GET`. The method
+returns `None` for an unknown field or a field without a parent. The result
+dictionary has four keys.
 
-See [character creation](../../docs/architecture/character-creation.md).
+| Key | Value |
+|-----|-------|
+| `choices` | `(str(value), label)` pairs for the requested child's options |
+| `resets` | `(auto_id, empty_label)` pairs for the child selects farther down the chain |
+| `values` | Chain values by logical field name. The requested child and its descendants are blanked. |
+| `ancestors` | Captured ancestor values keyed by their HTML field names, including any form prefix |
+
+The owning view authorizes the request, renders the response, and applies any
+visibility rules. Chargen uses the default `_options` parameter and explicitly
+sets `expected_fragment="chargen-options"`. Its response includes `TG-Fragment:
+chargen-options`, `TG-Chain` built from `ancestors`, and `tg-visibility` from
+`field_visibility(values)` when the form provides it. [Character creation](../../docs/architecture/character-creation.md#interactive-htmx-workflows).
 
 ## Rendering
 

@@ -29,4 +29,4 @@ class LocationCreationForm(ChainedSelectMixin, forms.Form):
         self.fields["loc_type"].choices_map = choices
         self.fields["gameline"].widget.attrs["id"] = "id_loc_gameline"
         self.fields["loc_type"].widget.attrs["id"] = "id_loc_type"
-        self._setup_chains()
+        self.rebuild_chains()

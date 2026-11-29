@@ -18,6 +18,17 @@ from widgets import (
 )
 
 
+class ProtocolForm(ChainedSelectMixin, forms.Form):
+    parent = ChainedChoiceField(choices=[("alpha", "Alpha")], initial="alpha")
+    child = ChainedChoiceField(
+        parent_field="parent",
+        choices_map={"alpha": [(7, "Child", {"enabled": True})]},
+    )
+    rating = ChainedChoiceField(
+        parent_field="child", choices_map={"7": [(1, "One")]}, empty_label="Choose a rating"
+    )
+
+
 class TestChainedChoiceField(TestCase):
     """Tests for ChainedChoiceField."""
 
@@ -303,6 +314,112 @@ class TestChainedSelectMixin(TestCase):
         form = TestForm(data={"parent": "a", "child": "b1"})
         self.assertFalse(form.is_valid())
         self.assertIn("child", form.errors)
+
+    def test_declared_parent_initial_populates_classic_child_choices(self):
+        form = ProtocolForm()
+
+        self.assertIn('<option value="alpha" selected>Alpha</option>', str(form["parent"]))
+        self.assertIn('<option value="7">Child</option>', str(form["child"]))
+
+    def test_rebuild_chains_refreshes_changed_choices_map(self):
+        form = ProtocolForm()
+        form.fields["child"].choices_map = {"alpha": [(8, "Replacement")]}
+
+        form.rebuild_chains()
+
+        tree = form.fields["parent"].widget.choices_tree
+        self.assertEqual(tree["parent:alpha"], [{"value": "8", "label": "Replacement"}])
+        self.assertIn('<option value="8">Replacement</option>', str(form["child"]))
+        self.assertNotIn('<option value="7">Child</option>', str(form["child"]))
+
+    def test_rebuild_retires_generated_ajax_attributes_for_embedded_choices(self):
+        for ajax_url, form_path in ((None, None), ("/custom/", "custom.Form")):
+            with self.subTest(ajax_url=ajax_url):
+                widget = ChainedSelect(ajax_url=ajax_url, form_path=form_path)
+
+                class CallbackForm(ChainedSelectMixin, forms.Form):
+                    parent = ChainedChoiceField(choices=[("alpha", "Alpha")], initial="alpha")
+                    child = ChainedChoiceField(
+                        parent_field="parent",
+                        choices_callback=lambda _: [(7, "Remote")],
+                        widget=widget,
+                    )
+
+                form = CallbackForm()
+                html = str(form["child"])
+                self.assertIn("data-ajax-url=", html)
+                self.assertIn("data-form-path=", html)
+
+                form.fields["child"].choices_map = {"alpha": [(8, "Embedded")]}
+                form.fields["child"].choices_callback = None
+                form.rebuild_chains()
+
+                tree = form.fields["parent"].widget.choices_tree
+                self.assertEqual(tree["parent:alpha"], [{"value": "8", "label": "Embedded"}])
+                html = str(form["child"])
+                self.assertIn('<option value="8">Embedded</option>', html)
+                self.assertNotIn('<option value="7">Remote</option>', html)
+                if ajax_url is None:
+                    self.assertNotIn("data-ajax-url=", html)
+                    self.assertNotIn("data-form-path=", html)
+                else:
+                    self.assertIn(f'data-ajax-url="{ajax_url}"', html)
+                    self.assertIn(f'data-form-path="{form_path}"', html)
+
+    def test_htmx_fills_child_from_first_option_when_replacing_radio_root(self):
+        class RadioRootForm(ChainedSelectMixin, forms.Form):
+            parent = forms.ChoiceField(choices=[("alpha", "Alpha")], widget=forms.RadioSelect)
+            child = ChainedChoiceField(parent_field="parent", choices_map={"alpha": [(7, "Child")]})
+
+        form = RadioRootForm()
+        self.assertIsInstance(form.fields["parent"].widget, forms.RadioSelect)
+
+        form.enable_htmx_chains("/step/")
+
+        self.assertIsInstance(form.fields["parent"].widget, forms.Select)
+        self.assertIn('<option value="7">Child</option>', str(form["child"]))
+
+    def test_chain_options_resolve_a_prefixed_child_and_reset_descendants(self):
+        form = ProtocolForm(prefix="row")
+        submitted = {
+            "parent": "ignore this unprefixed name",
+            "row-parent": "alpha",
+            "row-child": "7",
+            "row-rating": "1",
+        }
+
+        self.assertEqual(
+            form.chain_options("child", submitted),
+            {
+                "choices": [("", "---------"), ("7", "Child")],
+                "resets": [("id_row-rating", "Choose a rating")],
+                "values": {"parent": "alpha", "child": "", "rating": ""},
+                "ancestors": {"row-parent": "alpha"},
+            },
+        )
+
+    def test_chain_options_reject_unknown_and_root_fields(self):
+        form = ProtocolForm()
+        for name in ("missing", "parent"):
+            with self.subTest(name=name):
+                self.assertIsNone(form.chain_options(name, {"parent": "alpha"}))
+
+    def test_rebuild_keeps_configured_htmx_protocol(self):
+        form = ProtocolForm(prefix="row")
+        form.enable_htmx_chains(
+            "/library/choices/", options_param="next_field", expected_fragment="library-options"
+        )
+        form.fields["child"].choices_map = {"alpha": [(8, "Replacement")]}
+
+        form.rebuild_chains()
+
+        root = str(form["parent"])
+        self.assertIn('hx-get="/library/choices/"', root)
+        self.assertIn('hx-target="#id_row-child"', root)
+        self.assertIn('hx-vals="{&quot;next_field&quot;: &quot;child&quot;}"', root)
+        self.assertIn('data-tg-expect="library-options"', root)
+        self.assertNotIn("data-chain-tree", root)
+        self.assertIn('<option value="8">Replacement</option>', str(form["child"]))
 
     def test_initial_data_populates_choices(self):
         """Test form with initial data populates child choices."""

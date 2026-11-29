@@ -129,7 +129,7 @@ class RoteCreationForm(ChainedSelectMixin, forms.Form):
         )
 
         # Re-run chain setup after choices are configured
-        self._setup_chains()
+        self.rebuild_chains()
 
     # Fields a newly created rote must fill, in the order they are reported.
     REQUIRED_FOR_NEW_ROTE = (

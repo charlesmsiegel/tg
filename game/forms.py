@@ -108,12 +108,12 @@ class ChronicleObjectCreationFormBase(ChainedSelectMixin, forms.Form):
     gameline = ChainedChoiceField(choices=[], label="Game Line")
     # type field is added dynamically in subclasses
 
-    def _setup_chains(self):
+    def rebuild_chains(self):
         if not self.is_bound and not self.initial.get("gameline"):
             first_choice = next(iter(self.fields["gameline"].choices), None)
             if first_choice:
                 self.initial["gameline"] = first_choice[0]
-        super()._setup_chains()
+        super().rebuild_chains()
         # All three creation forms appear on one page, so their chain names and
         # field IDs must be distinct even though they share the same field names.
         chain_name = f"chronicle_{self.object_type_code}"
@@ -338,7 +338,7 @@ class ChronicleCharacterCreationForm(ChronicleObjectCreationFormBase):
         self.fields["char_type"].choices_map = choices_map
 
         # Re-run chain setup after choices are configured
-        self._setup_chains()
+        self.rebuild_chains()
 
 
 class ChronicleLocationCreationForm(ChronicleObjectCreationFormBase):
@@ -364,7 +364,7 @@ class ChronicleLocationCreationForm(ChronicleObjectCreationFormBase):
         self.fields["loc_type"].choices_map = choices_map
 
         # Re-run chain setup after choices are configured
-        self._setup_chains()
+        self.rebuild_chains()
 
 
 class ChronicleItemCreationForm(ChronicleObjectCreationFormBase):
@@ -390,7 +390,7 @@ class ChronicleItemCreationForm(ChronicleObjectCreationFormBase):
         self.fields["item_type"].choices_map = choices_map
 
         # Re-run chain setup after choices are configured
-        self._setup_chains()
+        self.rebuild_chains()
 
 
 class AddCharForm(forms.Form):

@@ -90,7 +90,7 @@ page; they are never saved.
 - Constructor: `(data=None, *, chronicle, user)`.
 - Fields: `gameline` and a chained type field (`char_type`, `loc_type` or
   `item_type`), both `widgets.ChainedChoiceField`. Because all three forms share one
-  page, `_setup_chains` gives each its own chain name and field ids
+  page, `rebuild_chains()` gives each its own chain name and field ids
   (`chronicle_<char|loc|obj>`).
 - Choices come from `ObjectType` rows of the form's `object_type_code` (`char`, `loc`,
   `obj`), via `_build_choices(chronicle, user, excluded_types)`:

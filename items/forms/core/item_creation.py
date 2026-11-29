@@ -27,4 +27,4 @@ class ItemCreationForm(ChainedSelectMixin, forms.Form):
             (code, label) for code, label in GameLine.CHOICES if code in choices
         ]
         self.fields["item_type"].choices_map = choices
-        self._setup_chains()
+        self.rebuild_chains()

@@ -81,7 +81,7 @@ class ChainedHumanFreebiesForm(ConditionalFieldsMixin, ChainedSelectMixin, forms
             self._setup_value_choices()
             # The mixin initializes chains before these instance-specific maps
             # exist; rebuild the embedded tree after the maps are populated.
-            self._setup_chains()
+            self.rebuild_chains()
 
     def get_conditional_context(self):
         """Provide context variables for conditional field visibility."""
