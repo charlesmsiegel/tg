@@ -16,7 +16,7 @@ from django.template import TemplateDoesNotExist
 from django.template.backends.django import get_installed_libraries
 from django.template.loader import get_template
 from django.test import SimpleTestCase
-from django.urls import NoReverseMatch, get_resolver, resolve, reverse
+from django.urls import NoReverseMatch, Resolver404, get_resolver, resolve, reverse
 from django.views.generic import RedirectView
 
 import core.cache
@@ -39,7 +39,6 @@ from game import urls as game_urls
 from items.forms.mage.sorcerer_artifact import ArtifactCreateOrSelectForm
 from items.views import core as item_views
 from locations.views import core as location_views
-from locations.views.mage.chantry import LoadExamplesView
 from widgets.fields import create_or_select
 from widgets.mixins import conditional
 from widgets.templatetags import formset_tags
@@ -201,13 +200,6 @@ class D4AjaxEndpointsRemovedTest(RemovalAssertions, SimpleTestCase):
             "LoadAttributesView",
         )
 
-    def test_chantry_ajax_endpoint_kept_until_c5(self):
-        # resolve() a path and never spell the URL name, so find_dead_code.py still reports
-        # the route as dead until chantry PR C5 deletes it together with this test.
-
-        match = resolve("/locations/mage/ajax/load_chantry_examples/")
-        self.assertIs(match.func.view_class, LoadExamplesView)
-
     def test_empty_gameline_ajax_modules_removed(self):
         for namespace in (
             "characters:changeling:ajax",
@@ -250,8 +242,19 @@ class D4AjaxEndpointsRemovedTest(RemovalAssertions, SimpleTestCase):
             "SimpleValuesView",
             "JsonListView",
         )
-        # dropdown_options_response stays until chantry PR C5 removes its last caller.
-        self.assertAttributesRemoved("core.ajax", "simple_values_response")
+
+
+class ChantryAjaxRemovedTest(RemovalAssertions, SimpleTestCase):
+    def test_chantry_ajax_endpoint_removed(self):
+        with self.assertRaises(Resolver404):
+            resolve("/locations/mage/ajax/load_chantry_examples/")
+        self.assertUrlNamespaceRemoved("locations:mage:ajax")
+        self.assertModuleRemoved("locations.urls.mage.ajax")
+        self.assertAttributesRemoved("locations.views.mage.chantry", "LoadExamplesView")
+        self.assertNotIn("locations.views.mage.chantry.LoadExamplesView", VIEW_POLICIES)
+
+    def test_unused_dropdown_response_removed(self):
+        self.assertModuleRemoved("core.ajax")
 
 
 class D5RemovedTests(SimpleTestCase):

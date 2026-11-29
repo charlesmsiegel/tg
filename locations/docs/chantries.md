@@ -78,17 +78,10 @@ never compute costs themselves.
 
 ### Background costs
 
-`Chantry.allowed_backgrounds` lists the backgrounds a chantry may hold. Each dot costs
-`trait_cost(property_name)` points:
-
-| Cost per dot | Backgrounds |
-|--------------|-------------|
-| 2 | `allies`, `arcane`, `backup`, `cult`, `elders`, `library`, `retainers`, `spies`, and Integrated Effects |
-| 3 | `node`, `resources` |
-| 4 | `enhancement`, `requisitions` |
-| 5 | `sanctum` |
-
-Any other name costs 1000, which makes it unaffordable.
+`Chantry.allowed_backgrounds` lists the backgrounds a chantry may hold.
+`Chantry.TRAIT_COSTS` defines the cost per dot. The Backgrounds step renders the
+prices grouped by `Chantry.trait_cost_groups()`. For a name outside the price
+table, `trait_cost(property_name)` returns an unaffordable cost.
 
 `free_dots(property_name)` returns the dots held at no cost. A chantry whose
 `chantry_type` is `library` gets `LIBRARY_TYPE_FREE_DOTS` (3) free Library dots; those
@@ -96,7 +89,7 @@ dots are also a floor that cannot be refunded.
 
 - `bg_cost(rating)` = `trait_cost × max(0, rating - free_dots)`.
 - `total_cost()` = the sum of `bg_cost` over every rating, plus
-  `2 × integrated_effects_score`.
+  `trait_cost("integrated_effects") × integrated_effects_score`.
 - `points` (property) = `total_points - total_cost()`: the points left to spend.
 
 ### Funding
@@ -217,16 +210,32 @@ this, the generic router checks the `OBJECT_DETAIL` policy, so a user without
 `ChantryPointForm` offers only what the service allows: the category (`Integrated
 Effects`, `New Background`, `Existing Background`) and, chained to it, the backgrounds
 from `affordable_backgrounds()`. Saving calls `buy_ie_dot()` or
-`buy_background_dot()`. A POST when fewer than 2 points remain (the cheapest purchase)
-advances to step 2 instead of buying. The service re-checks the rule under the row lock,
-so a purchase it refuses after the form validated (a double click, a chantry deleted
-meanwhile) re-renders the step with the service's message rather than failing.
+`buy_background_dot()`. Submitting with no purchase selected advances to step 2 when
+`has_affordable_purchase()` finds no available purchase. The service re-checks
+the rule under the row lock. If a purchase fails after form validation, the
+wizard shows the service's message on the same step.
 
 ### Step 2: Integrated Effects
 
 `ChantryEffectsForm` selects an existing Effect (limited to `max_sphere <= rank`,
 `rote_cost <= current_ie_points()`, not already chosen) or creates one, and adds it to
-`integrated_effects`. A POST when no effect points remain advances to step 3.
+`integrated_effects`. Submitting with no effect selected advances to step 3 when
+no effect points remain.
+
+### Refunds
+
+The Backgrounds step offers a refund for one dot of a purchased background.
+Either of the first two steps can refund an Integrated Effects dot. The
+Integrated Effects step can also remove a selected effect, freeing the effect
+points it uses and keeping the Effect in the catalogue. Refunding an Integrated
+Effects dot on that step returns to Backgrounds so the player can spend the
+refunded chantry points.
+
+Each refund posts to its own route. See [views and URLs](views-and-urls.md#routes-outside-the-registry).
+`ChantryRemoveForm` validates the selected refund and calls the points service.
+The service refuses a Library refund at the free floor or an Integrated Effects
+dot refund if the selected effects would exceed the lower allowance. The wizard
+displays the reason and keeps the purchase in place.
 
 ### Steps 3 to 6: detailing resources
 
@@ -271,10 +280,6 @@ storyteller of the chantry's chronicle) as well as `EDIT_FULL`. Changing
 `chantry_type` runs `apply_type_grants()` after saving. The template
 `locations/mage/chantry/form.html` must render every field in `DIRECT_FORM_FIELDS`;
 a field the template omits is blanked on save.
-
-`ChantryRemoveForm` in [`forms/mage/chantry.py`](../forms/mage/chantry.py) validates
-and applies one refund (a background dot, an Integrated Effects dot or an effect)
-through the service. No view uses it.
 
 ## See also
 

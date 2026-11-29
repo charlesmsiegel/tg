@@ -34,6 +34,9 @@ game.actions.JournalResponseView
 game.actions.SceneAddCharacterView
 game.actions.SceneCloseView
 game.actions.ScenePostView
+locations.views.mage.chantry.ChantryRemoveBackgroundView
+locations.views.mage.chantry.ChantryRemoveEffectView
+locations.views.mage.chantry.ChantryRemoveIntegratedEffectsDotView
     """.split()
     ),
     "CHARGEN_STEP": frozenset(
@@ -374,7 +377,6 @@ core.api.views.ChronicleListView
 core.api.views.SessionView
 core.views.character_template.CharacterTemplateImportView
 core.views.character_template.CharacterTemplateQuickNPCView
-locations.views.mage.chantry.LoadExamplesView
     """.split()
     ),
     "OBJECT_ACTION": frozenset(

@@ -76,13 +76,6 @@ contract the project uses, without the `django-htmx` package.
 The chargen views (`characters/views/core/chargen_mixins.py`) and the scene views
 (`game/views.py`) use them. See [scenes and realtime](../../docs/architecture/scenes-and-realtime.md).
 
-## JSON dropdown responses
-
-[`core/ajax.py`](../ajax.py): `dropdown_options_response(queryset, value_attr="pk",
-label_attr="name", extra_attrs=None)` returns `JsonResponse({"options": [{"value",
-"label", ...}]})`. `label_attr="__str__"` uses `str(obj)`. Returning data rather than
-HTML keeps the client from inserting server markup. The Mage chantry views use it.
-
 ## Linked stats
 
 [`core/linked_stat.py`](../linked_stat.py) models a permanent rating with a temporary

@@ -1,10 +1,9 @@
 {% load static %}
 {% comment %}
-Chantry generator, Integrated Effects step (ChantryEffectsForm): the effects bought so far,
-then pick an existing effect or create one. chantry-effects.js swaps "effect selection" and
+Chantry generator, Integrated Effects step (ChantryEffectsForm): pick an existing effect
+or create one. chantry-effects.js swaps "effect selection" and
 "effect creation" (keep those ids) when #id_select_or_create changes.
 {% endcomment %}
-{% include "locations/mage/chantry/tl/effect_rows.html" %}
 <section class="tl-locgroup tl-locgroup--power">
     <h2 class="tl-subhead">Add an effect</h2>
     {% include "core/misc/check.html" with field=form.select_or_create label="Create a new effect" %}

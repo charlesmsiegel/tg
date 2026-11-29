@@ -11,6 +11,9 @@ nothing when it has none. The detail page uses tl/integrated_effects.html.
                     <div class="tl-scenerow">
                         <span class="tl-scenerow__name"><a href="{{ effect.get_absolute_url }}">{{ effect.name }}</a></span>
                         <span class="tl-scenerow__when">{{ effect.spheres }}</span>
+                        {% if effect in effect_refunds %}
+                            <button type="submit" class="tl-btn tl-btn--quiet" form="chantry-remove-effect" name="effect" value="{{ effect.pk }}" aria-label="Remove effect {{ effect.name }}">Remove effect</button>
+                        {% endif %}
                     </div>
                 {% endfor %}
             </div>

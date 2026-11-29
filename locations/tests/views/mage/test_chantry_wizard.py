@@ -1,9 +1,12 @@
 """The chantry URL routes an unfinished chantry's editor into the creation wizard."""
 
+from html.parser import HTMLParser
 from unittest.mock import patch
 
+from django.contrib.messages import get_messages
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from django.urls import reverse
 
 from characters.models.core.background_block import Background
 from characters.models.mage.effect import Effect
@@ -15,6 +18,38 @@ from locations.models.mage.chantry import Chantry, ChantryBackgroundRating
 from locations.models.mage.library import Library
 from locations.models.mage.node import Node
 from locations.tests.views.mage.chantry_fixtures import add_chantry_actors
+
+
+class RefundMarkup(HTMLParser):
+    def __init__(self, response):
+        super().__init__()
+        self.forms = []
+        self.buttons = []
+        self.inputs = []
+        self.open_forms = []
+        self.feed(response.content.decode(response.charset))
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "form":
+            form_id = attrs.get("id", "")
+            if form_id.startswith("chantry-remove-"):
+                self.forms.append(
+                    (form_id, attrs.get("action"), attrs.get("method"), not self.open_forms)
+                )
+            self.open_forms.append(form_id)
+        elif tag == "button" and attrs.get("form", "").startswith("chantry-remove-"):
+            self.buttons.append(
+                (attrs["form"], attrs.get("type"), attrs.get("name"), attrs.get("value"))
+            )
+        elif (
+            tag == "input" and self.open_forms and self.open_forms[-1].startswith("chantry-remove-")
+        ):
+            self.inputs.append((self.open_forms[-1], attrs.get("name"), bool(attrs.get("value"))))
+
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self.open_forms.pop()
 
 
 class ChantryRoutingTests(TestCase):
@@ -196,7 +231,7 @@ class ChantryBackgroundStepTests(TestCase):
 
 
 class ChantryPurchaseStepTests(TestCase):
-    """Steps 1-2 spend points through the service and survive a lost race."""
+    """Steps 1-2 handle purchases and refunds through the routed wizard."""
 
     def setUp(self):
         add_chantry_actors(self)
@@ -209,9 +244,9 @@ class ChantryPurchaseStepTests(TestCase):
         )
         self.client.force_login(self.player)
 
-    def at_step(self, creation_status, **fields):
+    def at_step(self, creation_status, *, status="Un", **fields):
         Chantry.objects.filter(pk=self.chantry.pk).update(
-            status="Un", creation_status=creation_status, **fields
+            status=status, creation_status=creation_status, **fields
         )
 
     def background_post(self):
@@ -221,6 +256,280 @@ class ChantryPurchaseStepTests(TestCase):
             "note": "",
             "display_alt_name": "",
         }
+
+    def refund_url(self, purchase):
+        return reverse(f"locations:mage:update:chantry_remove_{purchase}", args=[self.chantry.pk])
+
+    def test_wizard_buttons_submit_only_the_refundable_row_to_its_own_form(self):
+        self.at_step(1, chantry_type="library", integrated_effects_score=2)
+        library = Background.objects.create(name="Library", property_name="library")
+        arcane = Background.objects.create(name="Arcane", property_name="arcane")
+        self.chantry.backgrounds.create(bg=library, rating=3)
+        paid_rows = [
+            self.chantry.backgrounds.create(bg=bg, rating=1) for bg in (self.allies, arcane)
+        ]
+        effect = Effect.objects.create(name="Refundable Light", forces=1)
+        self.chantry.integrated_effects.add(effect)
+        for step, refunds in (
+            (
+                1,
+                {
+                    "background": [("rating", str(row.pk)) for row in paid_rows],
+                    "ie_dot": [("ie", "1")],
+                },
+            ),
+            (2, {"effect": [("effect", str(effect.pk))], "ie_dot": [("ie", "1")]}),
+        ):
+            with self.subTest(step=step):
+                self.at_step(step)
+                page = self.client.get(self.url)
+                self.assertContains(page, "Library")
+                markup = RefundMarkup(page)
+                expected_forms, expected_buttons, expected_inputs = [], [], []
+                for purchase, payloads in refunds.items():
+                    form_id = f"chantry-remove-{purchase.replace('_', '-')}"
+                    expected_forms.append((form_id, self.refund_url(purchase), "post", True))
+                    expected_buttons.extend(
+                        (form_id, "submit", name, value) for name, value in payloads
+                    )
+                    expected_inputs.append((form_id, "csrfmiddlewaretoken", True))
+                self.assertCountEqual(markup.forms, expected_forms)
+                self.assertCountEqual(markup.buttons, expected_buttons)
+                self.assertCountEqual(markup.inputs, expected_inputs)
+
+    def test_maxed_backgrounds_can_advance_with_two_points_left(self):
+        self.at_step(1, total_points=32, integrated_effects_score=10)
+        self.chantry.backgrounds.create(bg=self.allies, rating=5)
+        self.chantry.refresh_from_db()
+        self.assertEqual(self.chantry.points, 2)
+
+        for data in ({}, {"category": "-----"}):
+            with self.subTest(data=data):
+                self.at_step(1)
+                response = self.client.post(self.url, data)
+                self.assertRedirects(response, self.url, fetch_redirect_response=False)
+                self.chantry.refresh_from_db()
+                self.assertEqual((self.chantry.creation_status, self.chantry.points), (2, 2))
+
+    def test_replayed_purchase_at_the_cap_re_renders_instead_of_advancing(self):
+        self.at_step(1, total_points=32, integrated_effects_score=10)
+        rating = self.chantry.backgrounds.create(bg=self.allies, rating=4)
+        purchase = {**self.background_post(), "category": "Existing Background"}
+        response = self.client.post(self.url, purchase)
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        rating.refresh_from_db()
+        self.chantry.refresh_from_db()
+        self.assertEqual(
+            (self.chantry.creation_status, rating.rating, self.chantry.points), (1, 5, 2)
+        )
+
+        replay = self.client.post(self.url, purchase)
+
+        self.assertContains(replay, "Select a valid choice.")
+        rating.refresh_from_db()
+        self.chantry.refresh_from_db()
+        self.assertEqual(
+            (self.chantry.creation_status, rating.rating, self.chantry.points), (1, 5, 2)
+        )
+
+    def test_replayed_effect_purchase_with_no_ie_points_stays_on_the_effect_step(self):
+        self.at_step(2, integrated_effects_score=1)
+        effect = Effect.objects.create(
+            name="Four-sphere Light", forces=1, matter=1, life=1, prime=1
+        )
+        purchase = {"select": effect.pk}
+        response = self.client.post(self.url, purchase)
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        self.chantry.refresh_from_db()
+        self.assertEqual((self.chantry.creation_status, self.chantry.current_ie_points()), (2, 0))
+
+        replay = self.client.post(self.url, purchase)
+
+        self.assertContains(replay, "Select a valid choice.")
+        self.chantry.refresh_from_db()
+        self.assertEqual(list(self.chantry.integrated_effects.all()), [effect])
+        self.assertEqual((self.chantry.creation_status, self.chantry.current_ie_points()), (2, 0))
+
+        custom = self.client.post(
+            self.url, {"select_or_create": "on", "name": "Over-budget Effect", "forces": 1}
+        )
+        self.assertEqual(custom.status_code, 200)
+        self.assertFalse(Effect.objects.filter(name="Over-budget Effect").exists())
+        self.chantry.refresh_from_db()
+        self.assertEqual((self.chantry.creation_status, self.chantry.current_ie_points()), (2, 0))
+
+    def test_replayed_background_continue_does_not_skip_the_effect_step(self):
+        self.at_step(1, status="Rev", total_points=2, integrated_effects_score=1)
+        effect = Effect.objects.create(name="Existing Light", forces=1, matter=1, life=1, prime=1)
+        self.chantry.integrated_effects.add(effect)
+        continue_post = {"category": "-----"}
+        response = self.client.post(self.url, continue_post)
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        self.chantry.refresh_from_db()
+        self.assertEqual((self.chantry.creation_status, self.chantry.current_ie_points()), (2, 0))
+
+        replay = self.client.post(self.url, continue_post)
+
+        self.assertIn(replay.status_code, (200, 302))
+        self.chantry.refresh_from_db()
+        self.assertEqual((self.chantry.creation_status, self.chantry.current_ie_points()), (2, 0))
+        self.assertEqual(list(self.chantry.integrated_effects.all()), [effect])
+
+    def test_paid_background_refund_restores_points_and_removes_the_last_dot(self):
+        response = self.client.post(self.url, self.background_post())
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        rating = self.chantry.backgrounds.get(bg=self.allies)
+        self.chantry.refresh_from_db()
+        self.assertEqual((rating.rating, self.chantry.points), (1, 8))
+
+        response = self.client.post(self.refund_url("background"), {"rating": rating.pk})
+
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        self.assertFalse(self.chantry.backgrounds.filter(pk=rating.pk).exists())
+        self.chantry.refresh_from_db()
+        self.assertEqual((self.chantry.creation_status, self.chantry.points), (1, 10))
+
+    def test_free_library_refund_reports_the_service_refusal(self):
+        self.at_step(1, chantry_type="library")
+        library, _ = Background.objects.get_or_create(
+            property_name="library", defaults={"name": "Library"}
+        )
+        rating = self.chantry.backgrounds.create(bg=library, rating=3)
+
+        response = self.client.post(self.refund_url("background"), {"rating": rating.pk})
+
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        self.assertIn(
+            "The first 3 Library dots are free and cannot be removed.",
+            [str(message) for message in get_messages(response.wsgi_request)],
+        )
+        rating.refresh_from_db()
+        self.assertEqual(rating.rating, 3)
+        self.chantry.refresh_from_db()
+        self.assertEqual(self.chantry.points, 10)
+
+    def test_ie_dot_refund_from_the_effect_step_rewinds_a_returned_chantry(self):
+        self.at_step(2, status="Rev", integrated_effects_score=1)
+        self.chantry.refresh_from_db()
+        self.assertEqual(self.chantry.points, 8)
+
+        response = self.client.post(self.refund_url("ie_dot"), {"ie": "1"})
+
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        self.chantry.refresh_from_db()
+        self.assertEqual(self.chantry.status, "Rev")
+        self.assertEqual(self.chantry.integrated_effects_score, 0)
+        self.assertEqual((self.chantry.creation_status, self.chantry.points), (1, 10))
+
+    def test_created_effect_can_be_refunded_without_deleting_it(self):
+        self.at_step(2, integrated_effects_score=1)
+        self.chantry.refresh_from_db()
+        starting_ie_points = self.chantry.current_ie_points()
+        data = dict.fromkeys(
+            ("correspondence", "time", "spirit", "matter", "life", "entropy", "mind", "prime"), 0
+        )
+        data.update(select_or_create="on", name="Custom Light", forces=1)
+
+        response = self.client.post(self.url, data)
+
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        effect = self.chantry.integrated_effects.get(name="Custom Light")
+        self.assertLess(self.chantry.current_ie_points(), starting_ie_points)
+
+        response = self.client.post(self.refund_url("effect"), {"effect": effect.pk})
+
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        self.assertTrue(Effect.objects.filter(pk=effect.pk).exists())
+        self.assertFalse(self.chantry.integrated_effects.filter(pk=effect.pk).exists())
+        self.chantry.refresh_from_db()
+        self.assertEqual(self.chantry.current_ie_points(), starting_ie_points)
+        self.assertEqual(self.chantry.creation_status, 2)
+
+    def test_refunds_cannot_change_another_chantrys_rating_or_effect(self):
+        other = Chantry.objects.create(
+            name="Other purchase owner",
+            owner=self.player,
+            chronicle=self.chronicle,
+            total_points=10,
+        )
+        rating = other.backgrounds.create(bg=self.allies, rating=1)
+        effect = Effect.objects.create(name="Unrelated Bolt", forces=1)
+        other.integrated_effects.add(effect)
+
+        background = self.client.post(self.refund_url("background"), {"rating": rating.pk})
+        self.assertRedirects(background, self.url, fetch_redirect_response=False)
+        self.at_step(2, integrated_effects_score=1)
+        effect_removal = self.client.post(self.refund_url("effect"), {"effect": effect.pk})
+        self.assertRedirects(effect_removal, self.url, fetch_redirect_response=False)
+
+        rating.refresh_from_db()
+        self.assertEqual((rating.chantry_id, rating.rating), (other.pk, 1))
+        self.assertTrue(other.integrated_effects.filter(pk=effect.pk).exists())
+
+    def test_refunds_require_the_matching_payload_without_other_purchase_fields(self):
+        rating = self.chantry.backgrounds.create(bg=self.allies, rating=1)
+        effect = Effect.objects.create(name="Mixed Bolt", forces=1)
+        self.chantry.integrated_effects.add(effect)
+        mixed = {"rating": rating.pk, "ie": "1", "effect": effect.pk}
+        for purchase, step in (("background", 1), ("ie_dot", 1), ("effect", 2)):
+            with self.subTest(purchase=purchase):
+                self.at_step(step, integrated_effects_score=2)
+                response = self.client.post(self.refund_url(purchase), mixed)
+                self.assertRedirects(response, self.url, fetch_redirect_response=False)
+                rating.refresh_from_db()
+                self.assertEqual(rating.rating, 1)
+                self.chantry.refresh_from_db()
+                self.assertEqual(self.chantry.integrated_effects_score, 2)
+                self.assertTrue(self.chantry.integrated_effects.filter(pk=effect.pk).exists())
+
+    def test_refund_route_requires_post_login_and_full_edit_permission(self):
+        rating = self.chantry.backgrounds.create(bg=self.allies, rating=1)
+        effect = Effect.objects.create(name="Protected Bolt", forces=1)
+        self.chantry.integrated_effects.add(effect)
+        cases = (
+            ("background", "background", 1, {"rating": rating.pk}),
+            ("ie_dot", "ie-dot", 1, {"ie": "1"}),
+            ("effect", "effect", 2, {"effect": effect.pk}),
+        )
+        for purchase, path, step, data in cases:
+            with self.subTest(purchase=purchase):
+                self.at_step(step, integrated_effects_score=1)
+                url = self.refund_url(purchase)
+                self.assertEqual(
+                    url, f"/locations/mage/update/chantry/{self.chantry.pk}/remove-{path}/"
+                )
+                self.client.force_login(self.player)
+                self.assertEqual(self.client.get(url).status_code, 405)
+                self.client.logout()
+                self.assertEqual(self.client.post(url, data).status_code, 401)
+                self.client.force_login(self.other_st)
+                self.assertEqual(self.client.post(url, data).status_code, 404)
+                self.client.force_login(self.vampire_st)
+                self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.assertTrue(self.chantry.backgrounds.filter(pk=rating.pk, rating=1).exists())
+        self.assertTrue(self.chantry.integrated_effects.filter(pk=effect.pk).exists())
+        self.chantry.refresh_from_db()
+        self.assertEqual(self.chantry.integrated_effects_score, 1)
+
+    def test_refund_disallows_closed_status_and_the_wrong_wizard_step(self):
+        rating = self.chantry.backgrounds.create(bg=self.allies, rating=1)
+        effect = Effect.objects.create(name="Stage Bolt", forces=1)
+        self.chantry.integrated_effects.add(effect)
+        cases = (
+            ("background", 1, 2, {"rating": rating.pk}),
+            ("ie_dot", 1, 3, {"ie": "1"}),
+            ("effect", 2, 1, {"effect": effect.pk}),
+        )
+        for purchase, valid_step, wrong_step, data in cases:
+            for status, step in (("Sub", valid_step), ("App", valid_step), ("Un", wrong_step)):
+                with self.subTest(purchase=purchase, status=status, step=step):
+                    self.at_step(step, status=status, integrated_effects_score=1)
+                    response = self.client.post(self.refund_url(purchase), data)
+                    self.assertEqual(response.status_code, 403)
+        self.assertTrue(self.chantry.backgrounds.filter(pk=rating.pk, rating=1).exists())
+        self.assertTrue(self.chantry.integrated_effects.filter(pk=effect.pk).exists())
+        self.chantry.refresh_from_db()
+        self.assertEqual(self.chantry.integrated_effects_score, 1)
 
     def test_background_purchase_refused_by_the_service_re_renders_the_step(self):
         self.at_step(1)

@@ -285,11 +285,6 @@
     "view": "locations.views.mage.reality_zone.RealityZoneListView"
   },
   {
-    "name": "locations:mage:ajax:load_chantry_examples",
-    "path": "locations/mage/ajax/load_chantry_examples/",
-    "view": "locations.views.mage.chantry.LoadExamplesView"
-  },
-  {
     "name": "locations:mage:node",
     "path": "locations/mage/node/",
     "view": "locations.views.mage.node.NodeListView"

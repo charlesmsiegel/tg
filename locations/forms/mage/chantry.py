@@ -36,20 +36,7 @@ _CHANTRY_WIDGETS = {
 
 
 class ChantryPointForm(ChainedSelectMixin, ConditionalFieldsMixin, forms.Form):
-    INTEGRATED_EFFECTS_NUMBERS = {
-        0: 0,
-        1: 4,
-        2: 8,
-        3: 15,
-        4: 20,
-        5: 25,
-        6: 35,
-        7: 45,
-        8: 55,
-        9: 70,
-        10: 90,
-    }
-
+    NO_PURCHASE = "-----"
     IE = "Integrated Effects"
     NEW = "New Background"
     EXISTING = "Existing Background"
@@ -74,7 +61,7 @@ class ChantryPointForm(ChainedSelectMixin, ConditionalFieldsMixin, forms.Form):
 
         # Only options the points service says are allowed and affordable.
         new, existing = chantry_points.affordable_backgrounds(self.object)
-        category_choices = [("-----", "-----")]
+        category_choices = [(self.NO_PURCHASE, self.NO_PURCHASE)]
         if chantry_points.can_buy_ie(self.object):
             category_choices.append((self.IE, self.IE))
         if new:
@@ -147,11 +134,9 @@ class ChantryPointForm(ChainedSelectMixin, ConditionalFieldsMixin, forms.Form):
 class ChantryRemoveForm(forms.Form):
     """Undo one purchase: a background dot, an Integrated Effects dot or an effect.
 
-    POST ``action=remove`` plus exactly one of ``rating=<ChantryBackgroundRating
-    pk>``, ``ie=on`` or ``effect=<Effect pk>``.
+    Submit exactly one of ``rating=<ChantryBackgroundRating pk>``, ``ie=on`` or
+    ``effect=<Effect pk>``. A view can restrict the form to one of these targets.
     """
-
-    ACTION = "remove"
 
     rating = forms.ModelChoiceField(
         queryset=ChantryBackgroundRating.objects.none(),
@@ -163,9 +148,12 @@ class ChantryRemoveForm(forms.Form):
         queryset=Effect.objects.none(), required=False, widget=forms.HiddenInput
     )
 
-    def __init__(self, *args, chantry, **kwargs):
+    def __init__(self, *args, chantry, target=None, **kwargs):
         self.chantry = chantry
+        self.target = target
         super().__init__(*args, **kwargs)
+        if target is not None and target not in self.fields:
+            raise ValueError(f"Unknown Chantry refund target: {target}")
         self.fields["rating"].queryset = chantry.backgrounds.select_related("bg")
         self.fields["effect"].queryset = chantry.integrated_effects.all()
 
@@ -176,6 +164,8 @@ class ChantryRemoveForm(forms.Form):
         chosen = [name for name in ("rating", "ie", "effect") if cleaned_data.get(name)]
         if len(chosen) != 1:
             raise forms.ValidationError("Choose exactly one thing to remove.")
+        if self.target is not None and chosen[0] != self.target:
+            raise forms.ValidationError("Choose a purchase for this refund action.")
         if chosen == ["rating"]:
             error = chantry_points.background_removal_error(cleaned_data["rating"])
         elif chosen == ["ie"]:
@@ -206,6 +196,8 @@ class ChantryEffectsForm(EffectCreateOrSelectForm):
         self.fields["select"].queryset = q
 
     def save(self, commit=True):
+        if self.object.current_ie_points() <= 0:
+            raise forms.ValidationError("No Integrated Effects points remain.")
         effect = super().save(commit=commit)
         self.object.integrated_effects.add(effect)
 
