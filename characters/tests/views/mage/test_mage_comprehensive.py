@@ -353,7 +353,15 @@ class TestMageXPSpendAction(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "characters/mage/mage/detail.html")
-        self.assertTrue(response.context["rote_form"].errors)
+        self.assertEqual(
+            response.context["rote_form"].errors.get("rote_options"),
+            ["Must create or select a rote"],
+        )
+        self.assertContains(response, 'id="id_rote_options_error"')
+        self.assertContains(response, "Must create or select a rote")
+        self.assertContains(
+            response, '<a href="?tab=experience" aria-current="page">Experience</a>'
+        )
 
     def test_old_spend_button_on_the_sheet_is_rejected(self):
         self.client.force_login(self.owner)

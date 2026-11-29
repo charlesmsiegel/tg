@@ -3,6 +3,9 @@
 Fields and mixins use Django's normal form binding and validation. Widgets expose
 their browser behavior through Django Media and configuration on the form controls
 so the same components work across the project's forms.
+
+CreateOrSelectField supplies the checkbox. Configure the selection rule on a
+model form through CreateOrSelectMixin.create_or_select_config.
 """
 
 # Chained Select exports (primary widget functionality)

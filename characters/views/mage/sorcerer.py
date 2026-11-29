@@ -289,7 +289,9 @@ class SorcererFreebiesView(HumanFreebiesView):
                 value = form.cleaned_data.get(key)
                 kwargs[key] = self.resolve_choice(model, value) if value else None
         elif kwargs["category"] == "Create Ritual":
-            ritual_form = NuminaRitualForm(form.data, pk=self.object.pk)
+            data = form.data.copy()
+            data["select_or_create"] = "on"
+            ritual_form = NuminaRitualForm(data, pk=self.object.pk)
             if not ritual_form.is_valid():
                 raise ValidationError("Invalid ritual details")
             data = ritual_form.cleaned_data

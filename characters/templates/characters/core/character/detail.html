@@ -69,7 +69,8 @@ characters/core/human/detail.html and overrides the same block names as before:
 {% endblock cover_actions %}
 {% block nav %}
     {% if object_perms.can_view_full %}
-        {% with tab=request.GET.tab %}
+        {% with requested_tab=request.GET.tab %}
+            {% firstof sheet_tab requested_tab as tab %}
             <nav class="tl-nav tl-nav--tabs" aria-label="{{ object.name }}">
                 <a href="?tab=sheet"{% if tab != 'experience' and tab != 'scenes' %} aria-current="page"{% endif %}>Sheet</a>
                 <a href="?tab=experience"{% if tab == 'experience' %} aria-current="page"{% endif %}>Experience</a>
@@ -83,7 +84,8 @@ characters/core/human/detail.html and overrides the same block names as before:
 {% endblock nav %}
 {% block content %}
     {% if object_perms.can_view_full %}
-        {% with tab=request.GET.tab %}
+        {% with requested_tab=request.GET.tab %}
+            {% firstof sheet_tab requested_tab as tab %}
             {% if tab == "experience" %}
                 <div class="tl-sheet">
                     {% block experience %}

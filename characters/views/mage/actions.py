@@ -44,6 +44,7 @@ class MageXPSpendView(ObjectActionView):
 
     def get_host_context(self, form):
         context = super().get_host_context(form)
+        context["sheet_tab"] = "experience"
         if self.rote_form is not None:
             context["rote_form"] = self.rote_form
         return context
