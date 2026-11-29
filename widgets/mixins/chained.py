@@ -7,6 +7,7 @@ Mixin for forms with chained select fields.
 from django.core.exceptions import ValidationError
 
 from ..fields.chained import ChainedChoiceField, ChainedModelChoiceField
+from ..utils import choice_to_dict
 from ..widgets.chained import ChainedSelect, HtmxChainedSelect
 
 
@@ -151,7 +152,7 @@ class ChainedSelectMixin:
                 if position == 0:
                     # Root field - store its choices
                     choices_tree["_root"] = [
-                        self._choice_to_dict(choice) for choice in field.choices if choice[0] != ""
+                        choice_to_dict(choice) for choice in field.choices if choice[0] != ""
                     ]
                     choices_tree["_root_field"] = field_name
 
@@ -159,9 +160,7 @@ class ChainedSelectMixin:
                 if field.choices_map:
                     for parent_val, child_choices in field.choices_map.items():
                         key = f"{parent_field}:{parent_val}"
-                        choices_tree[key] = [
-                            self._choice_to_dict(choice) for choice in child_choices
-                        ]
+                        choices_tree[key] = [choice_to_dict(choice) for choice in child_choices]
 
         # Attach tree to root widget for embedding
         root_field = self.fields[field_names[0]]
@@ -259,18 +258,6 @@ class ChainedSelectMixin:
             # its children must start with that option's choices.
             value = next(iter(field.choices), ("",))[0]
         return "" if value is None else value
-
-    def _choice_to_dict(self, choice):
-        """
-        Convert a choice tuple to a dict for the choices tree.
-
-        Supports:
-        - 2-tuple: (value, label)
-        - 3-tuple: (value, label, metadata_dict)
-        """
-        if len(choice) >= 3:
-            return {"value": str(choice[0]), "label": str(choice[1]), "metadata": choice[2]}
-        return {"value": str(choice[0]), "label": str(choice[1])}
 
     def clean(self):
         """Validate chained field consistency."""

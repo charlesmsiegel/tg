@@ -14,6 +14,21 @@ def config_script(value, **attrs):
     return mark_safe(json_script(value).replace("<script", "<script" + flatatt(attrs), 1))
 
 
+def split_choice(choice):
+    """Return the raw value and label, with None for absent or empty metadata."""
+    metadata = choice[2] if len(choice) >= 3 else None
+    return choice[0], choice[1], metadata or None
+
+
+def choice_to_dict(choice):
+    """Serialize an option for the embedded tree or JSON endpoint."""
+    value, label, metadata = split_choice(choice)
+    option = {"value": str(value), "label": str(label)}
+    if metadata is not None:
+        option["metadata"] = metadata
+    return option
+
+
 def normalize_choices(choices):
     """
     Normalize choices to a list of {value, label} dicts.
@@ -30,14 +45,8 @@ def normalize_choices(choices):
     """
     choices_list = []
     for item in choices:
-        if isinstance(item, list | tuple) and len(item) >= 3:
-            # 3-tuple with metadata
-            choice_dict = {"value": str(item[0]), "label": str(item[1])}
-            if item[2]:
-                choice_dict["metadata"] = item[2]
-            choices_list.append(choice_dict)
-        elif isinstance(item, list | tuple) and len(item) >= 2:
-            choices_list.append({"value": str(item[0]), "label": str(item[1])})
+        if isinstance(item, list | tuple) and len(item) >= 2:
+            choices_list.append(choice_to_dict(item))
         elif hasattr(item, "pk"):
             # Model instance
             choices_list.append({"value": str(item.pk), "label": str(item)})

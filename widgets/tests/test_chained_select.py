@@ -2,8 +2,12 @@
 Tests for the widgets app chained select functionality.
 """
 
+import json
+from types import SimpleNamespace
+from unittest.mock import patch
+
 from django import forms
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 
 from widgets import (
     ChainedChoiceField,
@@ -157,6 +161,50 @@ class TestChainedSelect(TestCase):
 
 class TestChainedSelectMixin(TestCase):
     """Tests for ChainedSelectMixin form mixin."""
+
+    def test_embedded_and_ajax_options_use_the_same_metadata_rule(self):
+        choices = [
+            (1, "Pair"),
+            [2, "Empty", {}],
+            (3, "Missing", None),
+            (4, "False", False),
+            (5, "Metadata", {"enabled": False, "rating": 0}),
+        ]
+
+        class MetadataForm(ChainedSelectMixin, forms.Form):
+            parent = ChainedChoiceField(choices=[("1", "Parent")])
+            child = ChainedChoiceField(
+                parent_field="parent",
+                choices_map={"1": choices},
+                choices_callback=lambda _: choices,
+            )
+
+            def allowed_chained_parent(self, field, parent_id):
+                return field == "child" and parent_id == 1
+
+        form = MetadataForm()
+        form_path = "widgets.tests.test_chained_select.MetadataForm"
+        request = RequestFactory().get(
+            "/__chained_select__/", {"form": form_path, "field": "child", "parent_value": "1"}
+        )
+        request.user = SimpleNamespace(is_authenticated=True)
+        with (
+            patch.dict("widgets.views.REGISTERED_FORMS", {form_path: {"child"}}),
+            patch("widgets.views.import_string") as import_form,
+        ):
+            import_form.return_value.return_value = form
+            response = chained_select_options(request)
+
+        expected = [
+            {"value": "1", "label": "Pair"},
+            {"value": "2", "label": "Empty"},
+            {"value": "3", "label": "Missing"},
+            {"value": "4", "label": "False"},
+            {"value": "5", "label": "Metadata", "metadata": {"enabled": False, "rating": 0}},
+        ]
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.content)["choices"], expected)
+        self.assertEqual(form.fields["parent"].widget.choices_tree["parent:1"], expected)
 
     def test_simple_chain_setup(self):
         """Test mixin sets up simple parent-child chain."""

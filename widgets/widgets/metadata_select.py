@@ -1,40 +1,8 @@
-"""
-Option Metadata Select Widget for Django
-
-A widget that attaches data attributes to select options and provides
-JavaScript hooks for accessing that metadata. Fires custom events when
-selection changes, making it easy to show/hide dependent form elements.
-
-Usage:
-    # In your form field:
-    background = forms.ChoiceField(
-        widget=OptionMetadataSelect(
-            metadata_fields={
-                'poolable': 'is_poolable',  # Maps to data-poolable
-                'cost': lambda obj: obj.get_cost(),  # Computed value
-            }
-        ),
-        choices=get_background_choices(),
-    )
-
-    # Choices with metadata (3-tuple format):
-    choices = [
-        ('val1', 'Label 1', {'poolable': 'true', 'cost': '5'}),
-        ('val2', 'Label 2', {'poolable': 'false', 'cost': '3'}),
-    ]
-
-    # In JavaScript:
-    selectElement.addEventListener('metadata:change', (e) => {
-        console.log(e.detail.metadata);  // {'poolable': 'true', ...}
-    });
-
-    // Or use the global API:
-    const metadata = OptionMetadata.get(selectElement);
-"""
+"""Select widget with option metadata and a browser metadata:change event."""
 
 from django import forms
 
-# JavaScript for metadata handling - embedded directly so no static files needed
+from ..utils import split_choice
 
 
 class OptionMetadataSelect(forms.Select):
@@ -44,29 +12,10 @@ class OptionMetadataSelect(forms.Select):
     Choices can be provided in two formats:
     - Standard: [(value, label), ...]
     - With metadata: [(value, label, {'key': 'value'}), ...]
-
-    The widget also supports a `metadata_fields` configuration for
-    model-based choices where metadata is extracted from model fields.
     """
 
     class Media:
         js = ("widgets/metadata_select.js",)
-
-    def __init__(self, metadata_fields=None, attrs=None, choices=()):
-        """
-        Initialize the widget.
-
-        Args:
-            metadata_fields: Dict mapping data attribute names to model field
-                            names or callables. Used when choices are model instances.
-                            Example: {'poolable': 'is_poolable', 'cost': lambda x: x.get_cost()}
-            attrs: Standard Django widget attrs
-            choices: Choice tuples, can include metadata as 3rd element
-        """
-        self.metadata_fields = metadata_fields or {}
-        # Store the original choices with metadata
-        self._choices_with_metadata = {}
-        super().__init__(attrs=attrs, choices=choices)
 
     @property
     def choices(self):
@@ -79,12 +28,16 @@ class OptionMetadataSelect(forms.Select):
         self._choices_with_metadata = {}
         normalized = []
         for choice in value:
-            if len(choice) >= 3:
-                # 3-tuple with metadata
-                normalized.append((choice[0], choice[1]))
-                self._choices_with_metadata[str(choice[0])] = choice[2]
-            else:
+            if len(choice) < 3:
                 normalized.append(choice)
+                continue
+            option_value, label, metadata = split_choice(choice)
+            normalized.append((option_value, label))
+            key = str(option_value)
+            if metadata is None:
+                self._choices_with_metadata.pop(key, None)
+            else:
+                self._choices_with_metadata[key] = metadata
         self._choices = normalized
 
     def build_attrs(self, base_attrs, extra_attrs=None):
