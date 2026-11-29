@@ -1202,6 +1202,10 @@ def extended_roll(
     return format_extended_roll(results, target_successes, max_rolls)
 
 
+class WeeklyXPAlreadyApproved(ValueError):
+    """A weekly XP request has already been approved."""
+
+
 class WeeklyXPRequest(ValidatedSaveMixin, models.Model):
     week = models.ForeignKey(Week, on_delete=models.SET_NULL, null=True)
     character = models.ForeignKey("characters.CharacterModel", on_delete=models.SET_NULL, null=True)
@@ -1275,13 +1279,14 @@ class WeeklyXPRequest(ValidatedSaveMixin, models.Model):
             The total XP awarded.
 
         Raises:
-            ValueError: If the request is already approved.
+            ValueError: If the request is unsaved.
+            WeeklyXPAlreadyApproved: If the request is already approved.
         """
         if self.pk is None:
             raise ValueError("Save the XP request before approval.")
         locked = type(self).objects.select_for_update().get(pk=self.pk)
         if locked.approved:
-            raise ValueError("This XP request has already been approved.")
+            raise WeeklyXPAlreadyApproved("This XP request has already been approved.")
 
         # Update XP categories and scene fields if provided
         if xp_data:

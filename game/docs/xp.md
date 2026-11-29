@@ -96,7 +96,17 @@ with a flash message.
 |----------|--------------|-------|
 | `accounts:weekly_xp_approval` | `require_spending_approver(user, character)` | From the storyteller's Experience tab; the ST may change criteria before approving (`WeeklyXPRequestForm.st_save`) |
 | `game:weekly_xp_request:approve` | `require_spending_approver` | From the request's detail page; same form, redirects to the week |
-| `game:weekly_xp_request:batch_approve` | 1 to 100 decimal ids in `request_ids`; every id must be a pending request the caller can view in full (else a plain `404`), and `require_spending_approver` for each | Approves them as filed, in one transaction. The week page's per-row Approve button posts a single id here. |
+| `game:weekly_xp_request:batch_approve` | 1 to 100 decimal IDs in `request_ids`. Every ID must identify a request the caller can view in full (else a plain `404`). Every request must pass `require_spending_approver` before any award. | Approves pending requests as filed. The week page's per-row Approve button posts a single ID here. |
+
+Batch approval skips requests another storyteller already approved and keeps
+processing the remaining selections. A request that fails validation stays
+pending, for example if the scene for a claimed criterion was deleted. The
+summary counts those requests separately from requests already approved. The
+response redirects to a selected week, even when every request from that week
+was skipped. On a SQLite lock conflict, the batch rolls back that attempt and
+retries once. If the retry also meets a lock conflict, the response asks the
+storyteller to try again and returns to the referring page on this site or to
+the week list.
 
 The storyteller's queue is
 `ProfileDashboard.get_unfulfilled_weekly_xp_requests_to_approve`: unapproved requests
