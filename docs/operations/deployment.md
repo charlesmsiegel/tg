@@ -367,6 +367,11 @@ may stop to ask a question (for example about a renamed field or a new non-nulla
 `update.sh` runs it interactively for that reason. `yes yes |` answers `collectstatic`'s
 overwrite prompt.
 
+For an affected pre-0016 database, use the manual update sequence below and run the
+[Chantry background data repair](../../tg_schema/docs/migrations.md#clean-legacy-data-before-host-generated-migrations)
+before step 4. Generated `locations` migrations can enforce the new checks before
+`tg_schema.0016` runs.
+
 The script does not back up, install dependencies or restart anything. A complete update is:
 
 1. Back up the database, `media/` and the generated migration files

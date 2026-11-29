@@ -13,8 +13,12 @@ from collections import Counter
 
 from django.apps import apps
 from django.core.exceptions import FieldDoesNotExist
+from sqlparse.lexer import tokenize
+from sqlparse.tokens import Comment, Name, String, Whitespace
 
 logger = logging.getLogger(__name__)
+IDENTIFIER_QUOTES = {('"', '"'), ("`", "`"), ("[", "]")}
+SQLITE_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
 
 
 def live_model(label):
@@ -124,3 +128,140 @@ def add_missing_columns(schema_editor, label, names):
             schema_editor.add_field(model, field)
             added.add(name)
     return added
+
+
+def _sqlite_tokens(sql):
+    # Keep string values and grouping intact while normalizing SQL spelling.
+    tokens = []
+    for kind, value in tokenize(sql):
+        if kind in Whitespace or kind in Comment or value == ";":
+            continue
+        if kind in String.Single:
+            tokens.append(value)
+            continue
+        if (value[:1], value[-1:]) in IDENTIFIER_QUOTES:
+            identifier = value[1:-1]
+            # Quoted keywords and numbers can be string values in SQLite.
+            value = (
+                identifier
+                if list(tokenize(identifier)) == [(Name, identifier)]
+                else f'"{identifier}"'
+            )
+        tokens.append(value.translate(SQLITE_LOWER))
+    return tuple(tokens)
+
+
+def _sqlite_layout(sql, check_names):
+    """Separate selected named checks from the other table declarations."""
+    tokens = _sqlite_tokens(sql)
+    if "(" not in tokens:
+        return None, {}
+    opening = tokens.index("(")
+    start = opening + 1
+    depth = 1
+    checks = {}
+    declarations = []
+    for position in range(start, len(tokens)):
+        token = tokens[position]
+        if token == "(":
+            depth += 1
+        elif token == ")":
+            depth -= 1
+        if depth == 0 or (depth == 1 and token == ","):
+            declaration = tokens[start:position]
+            if (
+                declaration[:1] == ("constraint",)
+                and declaration[2:3] == ("check",)
+                and declaration[1] in check_names
+            ):
+                checks.setdefault(declaration[1], []).append(declaration)
+            else:
+                declarations.append(declaration)
+            start = position + 1
+        if depth == 0:
+            return (tokens[:opening], Counter(declarations), tokens[position + 1 :]), checks
+    return None, {}
+
+
+def _has_sqlite_dependents(connection, table):
+    table = table.translate(SQLITE_LOWER)
+    references = {table, f"'{table}'", f'"{table}"'}
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT sql FROM sqlite_master WHERE type IN ('view', 'trigger')")
+        definitions = cursor.fetchall()
+    return any(
+        references.intersection(token.translate(SQLITE_LOWER) for token in _sqlite_tokens(sql))
+        for (sql,) in definitions
+        if sql
+    )
+
+
+def sqlite_check_for_rebuild(schema_editor, model, checks, *, legacy_checks=()):
+    """Return a check to install when a SQLite rebuild is needed and safe."""
+    connection = schema_editor.connection
+    table = model._meta.db_table
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT type, sql FROM sqlite_master WHERE tbl_name = %s AND sql IS NOT NULL",
+            [table],
+        )
+        objects = cursor.fetchall()
+    current_sql = next((sql for kind, sql in objects if kind == "table"), None)
+    if current_sql is None:
+        return None
+
+    # Compiling the model can queue DDL. Give that compiler its own queue.
+    reference_editor = connection.schema_editor(collect_sql=True)
+    reference_editor.deferred_sql = []
+    reference_sql, params = reference_editor.table_sql(model)
+    check_names = {check.name for check in checks}
+    legacy_definitions = {
+        check.name: _sqlite_tokens(str(check.constraint_sql(model, reference_editor)))
+        for check in legacy_checks
+    }
+    current_shape, current_checks = _sqlite_layout(
+        current_sql, check_names | legacy_definitions.keys()
+    )
+    reference_shape, reference_checks = _sqlite_layout(reference_sql, check_names)
+    if current_shape is None or reference_shape is None or reference_checks.keys() != check_names:
+        logger.info("Skipping check rebuild for unrecognized SQLite table %s", table)
+        return None
+    if any(
+        declaration != expected
+        for name, expected in legacy_definitions.items()
+        for declaration in current_checks.get(name, ())
+    ):
+        logger.info("Skipping check rebuild for an unrecognized legacy check on %s", table)
+        return None
+
+    outdated = next(
+        (
+            check
+            for check in checks
+            if current_checks.get(check.name) != reference_checks[check.name]
+        ),
+        None,
+    )
+    if outdated is None:
+        if not current_checks.keys() & legacy_definitions.keys():
+            return None
+        outdated = checks[0]
+
+    current_objects = {_sqlite_tokens(sql) for kind, sql in objects if kind != "table"}
+    reference_indexes = {
+        _sqlite_tokens(str(statement)) for statement in reference_editor._model_indexes_sql(model)
+    }
+    local_columns = {field.column for field in model._meta.local_concrete_fields}
+    if (
+        params
+        or current_shape != reference_shape
+        or table_columns(connection, table) != local_columns
+        or current_objects != reference_indexes
+    ):
+        logger.info("Skipping check rebuild for incompatible SQLite table %s", table)
+        return None
+    if _has_sqlite_dependents(connection, table):
+        # An attached view or trigger can prevent the replacement table rename.
+        logger.info("Skipping check rebuild for SQLite table %s with dependent objects", table)
+        return None
+    return outdated

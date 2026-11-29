@@ -44,7 +44,7 @@ recipe is [changing the schema](../docs/guides/changing-the-schema.md); the page
 
 | Path | Responsibility |
 |------|----------------|
-| [`schema.py`](schema.py) | Live model and field lookup, schema introspection, identifier quoting, and guarded column and unique index additions |
+| [`schema.py`](schema.py) | Live model and field lookup, schema introspection, identifier quoting, guarded column and index additions, and SQLite check replacement guards |
 | [`migrations/`](migrations/) | One linear chain with one `RunPython` per migration. See the [migration inventory](docs/migrations.md). |
 | [`apps.py`](apps.py) | `TGSchemaConfig` (`name = "tg_schema"`) |
 | [`tests/`](tests/) | Generic guards for every migration, plus one test module per migration |
@@ -60,6 +60,7 @@ recipe is [changing the schema](../docs/guides/changing-the-schema.md); the page
 | `format_identifier_sql(connection, template, **identifiers)` | A fixed SQL statement with its identifier slots quoted by the connection's backend |
 | `has_unique_index(connection, table, columns)` | Whether backend introspection finds a unique index or constraint covering exactly the requested columns in any order |
 | `ensure_unique_index(schema_editor, table, index, columns)` | Creates the named unique index when no equivalent exists, quoting identifiers with the editor's connection. Returns whether it issued DDL. |
+| `sqlite_check_for_rebuild(schema_editor, model, checks, legacy_checks=())` | Returns a check to install in one SQLite rebuild when checks need replacement and the legacy definitions, table layout, indexes, and dependencies permit it |
 | `add_missing_columns(schema_editor, label, names)` | Runs `schema_editor.add_field(model, field)` for each field in `names` whose column the model's table lacks. Returns the set of names it added; returns an empty set when the model or its table is missing, and skips names that are not fields |
 
 A column added with `add_field` takes the field's default for existing rows, so give new

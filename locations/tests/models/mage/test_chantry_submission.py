@@ -83,7 +83,7 @@ class SubmissionErrorsTests(TestCase):
 
     def test_rating_out_of_range(self):
         chantry = finished_chantry(total_points=12)
-        chantry.backgrounds.update(rating=6)
+        chantry.backgrounds.update(rating=0)
         self.assertIn("Allies must be rated 1 to 5.", chantry.submission_errors())
 
     def test_incomplete_resource(self):

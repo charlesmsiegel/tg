@@ -1,4 +1,6 @@
-from django.db import models
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models, router
 from django.db.models import CheckConstraint, Q, Sum
 
 from characters.models.core.background_block import BackgroundBlock
@@ -9,6 +11,7 @@ from core.models import BaseBackgroundRating
 from core.utils import CharacterOrganizationRegistry
 from locations.models.core.location import LocationModel
 from locations.services.chantry_points import (
+    MAX_BACKGROUND_RATING,
     apply_type_grants,
     has_affordable_effect,
     has_affordable_purchase,
@@ -346,8 +349,8 @@ class Chantry(BackgroundBlock, LocationModel):
             name = rating.bg.name if rating.bg else "A deleted background"
             if rating.bg is None or rating.bg.property_name not in self.allowed_backgrounds:
                 errors.append(f"{name} is not a chantry background.")
-            elif not 1 <= rating.rating <= 5:
-                errors.append(f"{name} must be rated 1 to 5.")
+            elif not 1 <= rating.rating <= MAX_BACKGROUND_RATING:
+                errors.append(f"{name} must be rated 1 to {MAX_BACKGROUND_RATING}.")
             if (
                 rating.bg is not None
                 and rating.bg.property_name in self.WIZARD_RESOURCES
@@ -416,6 +419,9 @@ class ChantryBackgroundRating(BaseBackgroundRating):
         related_name="backgrounds",
     )
     display_alt_name = models.BooleanField(default=False)
+    rating = models.IntegerField(
+        default=0, validators=[MinValueValidator(0), MaxValueValidator(MAX_BACKGROUND_RATING)]
+    )
 
     # The object realised for this rating in the chantry wizard: a Node, Library
     # or Sanctum (a location) or an Allies NPC (a character). ``core.Model`` is
@@ -439,12 +445,96 @@ class ChantryBackgroundRating(BaseBackgroundRating):
     class Meta:
         ordering = ["bg__name"]
         constraints = [
+            # tg_schema 0016 applies these checks to existing databases.
             CheckConstraint(
-                condition=Q(rating__gte=0, rating__lte=10),
-                name="locations_chantrybackgroundrating_rating_range",
-                violation_error_message="Chantry background rating must be between 0 and 10",
+                condition=Q(rating__gte=0, rating__lte=MAX_BACKGROUND_RATING),
+                name="locations_chantrybackgroundrating_rating_0_to_5",
+                violation_error_message=(
+                    f"Chantry background rating must be between 0 and {MAX_BACKGROUND_RATING}"
+                ),
+            ),
+            CheckConstraint(
+                condition=Q(linked_location__isnull=True) | Q(linked_character__isnull=True),
+                name="locations_chantrybackgroundrating_one_link",
+                violation_error_message="A Chantry background can link to only one object",
             ),
         ]
+
+    @staticmethod
+    def _validate_link_count(has_location, has_character):
+        if has_location and has_character:
+            raise ValidationError(
+                {"linked_character": "A Chantry background can link to only one object"}
+            )
+
+    def clean(self):
+        super().clean()
+        self._validate_link_count(
+            self.linked_location_id is not None, self.linked_character_id is not None
+        )
+
+    def save(self, force_insert=False, force_update=False, using=None, update_fields=None):
+        using = using or router.db_for_write(type(self), instance=self)
+        if update_fields is not None:
+            update_fields = frozenset(update_fields)
+        fields_to_write = update_fields
+        if (
+            fields_to_write is None
+            and not force_insert
+            and using == self._state.db
+            and self.get_deferred_fields()
+        ):
+            # Match Django's implicit partial save of a deferred instance.
+            fields_to_write = {
+                field.attname
+                for field in self._meta.concrete_fields
+                if not field.primary_key and field.attname in self.__dict__
+            }
+
+        if fields_to_write is None or "rating" in fields_to_write:
+            rating = self.rating
+            if not hasattr(rating, "resolve_expression"):
+                try:
+                    self._meta.get_field("rating").clean(rating, self)
+                except ValidationError as error:
+                    raise ValidationError({"rating": error}) from error
+        self._validate_saved_links(fields_to_write, using)
+
+        return super().save(
+            force_insert=force_insert,
+            force_update=force_update,
+            using=using,
+            update_fields=update_fields,
+        )
+
+    save.alters_data = True
+
+    def _validate_saved_links(self, fields_to_write, using):
+        written_links = {
+            field: getattr(self, f"{field}_id")
+            for field in ("linked_location", "linked_character")
+            if fields_to_write is None
+            or field in fields_to_write
+            or f"{field}_id" in fields_to_write
+        }
+        if not written_links or any(
+            value is None or hasattr(value, "resolve_expression")
+            for value in written_links.values()
+        ):
+            return
+
+        if len(written_links) == 2:
+            self._validate_link_count(True, True)
+        else:
+            # The other link may differ from its in-memory value on a partial save.
+            other = "linked_character" if "linked_location" in written_links else "linked_location"
+            has_other = (
+                type(self)
+                ._base_manager.using(using)
+                .filter(pk=self.pk, **{f"{other}__isnull": False})
+                .exists()
+            )
+            self._validate_link_count(True, has_other)
 
     @property
     def linked_object(self):

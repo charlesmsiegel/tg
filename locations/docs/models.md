@@ -125,6 +125,11 @@ Source: [`locations/models/mage/`](../models/mage/).
 | `Demesne` | `demesne` | A mental realm with a reality zone | Below |
 | `Sector` | `sector` | A Digital Web sector | Below |
 
+The `ChantryBackgroundRating` rows behind `Chantry.backgrounds` enforce 0–5
+inclusive and allow at most one of `linked_location` and `linked_character`.
+See [Chantry background ratings](chantries.md#chantrybackgroundrating) for the
+link API and legacy repair.
+
 ### `Library`
 
 Fields: `rank` (default 1), `faction` (FK `characters.MageFaction`), `books` (M2M
