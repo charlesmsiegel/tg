@@ -9,8 +9,7 @@ from characters.models.mage.sorcerer import (
     PathRating,
     Sorcerer,
 )
-from widgets import ChainedChoiceField, ChainedSelectMixin
-from widgets.fields.create_or_select import CreateOrSelectField
+from widgets import ChainedChoiceField, ChainedSelectMixin, CreateOrSelectField, CreateOrSelectMixin
 
 NUMINA_TOTAL = 5
 NUMINA_TOTAL_ERROR = "Must choose exactly five levels of Numina"
@@ -161,11 +160,12 @@ PsychicPathRatingFormSet = forms.inlineformset_factory(
 )
 
 
-class NuminaRitualForm(forms.ModelForm):
-    select_or_create = CreateOrSelectField(
-        select_field="select_ritual",
-        group_name="select_or_create",
-    )
+class NuminaRitualForm(CreateOrSelectMixin, forms.ModelForm):
+    create_or_select_config = {
+        "select_field": "select_ritual",
+        "error_message": "Choose an existing ritual or create a new one.",
+    }
+    select_or_create = CreateOrSelectField(group_name="select_or_create")
     select_ritual = forms.ModelChoiceField(queryset=LinearMagicRitual.objects.all())
 
     class Meta:

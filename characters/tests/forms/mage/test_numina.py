@@ -385,6 +385,12 @@ class TestNuminaRitualFormValidation(TestCase):
             level=1,
         )
 
+    def test_form_requires_a_ritual_when_selecting(self):
+        form = NuminaRitualForm(data={}, pk=self.sorcerer.pk)
+
+        self.assertFalse(form.is_valid())
+        self.assertEqual(set(form.errors), {"select_ritual"})
+
     def test_form_valid_with_selected_ritual(self):
         """Test that form handles selecting an existing ritual."""
         form = NuminaRitualForm(
@@ -395,9 +401,8 @@ class TestNuminaRitualFormValidation(TestCase):
             pk=self.sorcerer.pk,
         )
 
-        # Form may or may not be valid depending on ritual queryset filtering
-        # but it should initialize without error
-        self.assertIsNotNone(form)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["select_ritual"], self.ritual)
 
     def test_form_valid_with_custom_ritual_data(self):
         """Test that form handles custom ritual data."""
@@ -412,5 +417,18 @@ class TestNuminaRitualFormValidation(TestCase):
             pk=self.sorcerer.pk,
         )
 
-        # Form should initialize without error
-        self.assertIsNotNone(form)
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_form_validates_the_new_ritual_model(self):
+        form = NuminaRitualForm(
+            data={
+                "select_or_create": True,
+                "description": "A custom ritual description",
+                "path": self.path.pk,
+                "level": 1,
+            },
+            pk=self.sorcerer.pk,
+        )
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("name", form.errors)

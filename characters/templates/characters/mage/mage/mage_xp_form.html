@@ -53,10 +53,7 @@ Mage Experience tab: history, then the spend form. mage-xp.js / mage-xp-rote.js 
             <div class="tl-stack tl-stack--lg d-none" id="rote_wrap">
                 <label class="tl-check">{{ rote_form.select_or_create_rote }} Create a new rote</label>
                 <div id="rote selection" class="tl-formgrid">
-                    <div class="tl-field tl-field--select">
-                        <label class="tl-field__label" for="{{ rote_form.rote_options.id_for_label }}">Rote</label>
-                        {{ rote_form.rote_options }}
-                    </div>
+                    {% include "core/tl/field.html" with field=rote_form.rote_options label="Rote" %}
                 </div>
                 <div id="rote creation" class="tl-stack tl-stack--lg d-none">
                     <div class="tl-formgrid">

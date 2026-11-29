@@ -7,19 +7,12 @@ from characters.models.mage.focus import Practice
 from characters.models.mage.rote import Rote
 from characters.models.mage.sphere import Sphere
 from characters.services.rotes import SPHERE_FIELDS, learn_rote
-from widgets import ChainedChoiceField, ChainedSelectMixin
-from widgets.fields.create_or_select import CreateOrSelectField
+from widgets import ChainedChoiceField, ChainedSelectMixin, CreateOrSelectField
 
 
 class RoteCreationForm(ChainedSelectMixin, forms.Form):
-    select_or_create_rote = CreateOrSelectField(
-        select_field="rote_options",
-        group_name="select_or_create_rote",
-    )
-    select_or_create_effect = CreateOrSelectField(
-        select_field="effect_options",
-        group_name="select_or_create_effect",
-    )
+    select_or_create_rote = CreateOrSelectField(group_name="select_or_create_rote")
+    select_or_create_effect = CreateOrSelectField(group_name="select_or_create_effect")
 
     rote_options = forms.ModelChoiceField(queryset=Rote.objects.all(), required=False)
     effect_options = forms.ModelChoiceField(queryset=Effect.objects.all(), required=False)
@@ -152,9 +145,9 @@ class RoteCreationForm(ChainedSelectMixin, forms.Form):
         cleaned_data = super().clean()
         if self.errors:
             return cleaned_data
-        if not cleaned_data["select_or_create_rote"] and not cleaned_data["rote_options"]:
-            raise forms.ValidationError("Must create or select a rote")
         if not cleaned_data["select_or_create_rote"]:
+            if not cleaned_data["rote_options"]:
+                self.add_error("rote_options", "Must create or select a rote")
             return cleaned_data
         if not cleaned_data["select_or_create_effect"] and not cleaned_data["effect_options"]:
             raise forms.ValidationError("Must create or select an effect")

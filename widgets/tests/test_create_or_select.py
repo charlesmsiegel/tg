@@ -3,6 +3,8 @@ Tests for the widgets app create-or-select functionality.
 """
 
 from django import forms
+from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from widgets import (
@@ -104,16 +106,67 @@ class TestCreateOrSelectField(TestCase):
         self.assertFalse(field.clean(""))
         self.assertFalse(field.clean(None))
 
-    def test_field_select_field_config(self):
-        """Test field stores select_field configuration."""
-        field = CreateOrSelectField(select_field="my_select")
-        self.assertEqual(field.select_field, "my_select")
+    def test_field_honors_required(self):
+        self.assertIs(CreateOrSelectField().clean(False), False)
+        with self.assertRaises(ValidationError) as error:
+            CreateOrSelectField(required=True).clean(False)
+        self.assertEqual(error.exception.code, "required")
 
-    def test_field_custom_error_message(self):
-        """Test field stores custom error message."""
-        msg = "Please choose or create something."
-        field = CreateOrSelectField(create_error_message=msg)
-        self.assertEqual(field.create_error_message, msg)
+
+class GroupCreateOrSelectForm(CreateOrSelectMixin, forms.ModelForm):
+    create_new = forms.BooleanField(required=False, widget=CreateOrSelectWidget)
+    existing = forms.ModelChoiceField(queryset=Group.objects.all(), required=False)
+    create_or_select_config = {
+        "toggle_field": "create_new",
+        "select_field": "existing",
+        "error_message": "Choose an existing group.",
+    }
+
+    class Meta:
+        model = Group
+        fields = ["create_new", "existing", "name"]
+
+
+class CreateOrSelectModelFormTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.group = Group.objects.create(name="Existing group")
+
+    def test_unchecked_declared_boolean_selects_without_model_creation_validation(self):
+        form = GroupCreateOrSelectForm(data={"existing": self.group.pk, "name": self.group.name})
+
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertFalse(form.is_creating())
+        self.assertEqual(form.save(), self.group)
+        self.assertEqual(Group.objects.count(), 1)
+
+    def test_missing_selection_only_errors_on_the_configured_field(self):
+        form = GroupCreateOrSelectForm(data={"name": self.group.name})
+
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form.errors, {"existing": ["Choose an existing group."]})
+
+    def test_invalid_selection_preserves_the_model_choice_field_error(self):
+        form = GroupCreateOrSelectForm(data={"existing": "invalid", "name": self.group.name})
+
+        self.assertFalse(form.is_valid())
+        self.assertEqual(set(form.errors), {"existing"})
+        self.assertEqual(
+            [error.code for error in form.errors.as_data()["existing"]], ["invalid_choice"]
+        )
+
+    def test_checked_declared_boolean_runs_model_validation_before_creating(self):
+        duplicate = GroupCreateOrSelectForm(data={"create_new": "on", "name": self.group.name})
+        self.assertFalse(duplicate.is_valid())
+        self.assertTrue(duplicate.is_creating())
+        self.assertEqual([error.code for error in duplicate.errors.as_data()["name"]], ["unique"])
+        self.assertNotIn("existing", duplicate.errors)
+
+        form = GroupCreateOrSelectForm(data={"create_new": "on", "name": "New group"})
+        self.assertTrue(form.is_valid(), form.errors)
+        created = form.save()
+        self.assertEqual(created.name, "New group")
+        self.assertTrue(Group.objects.filter(pk=created.pk).exists())
 
 
 class TestCreateOrSelectMixin(TestCase):

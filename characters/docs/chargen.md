@@ -113,6 +113,12 @@ Background's `multiplier`.
 The workflow binds each step to `<module>.<Prefix><Step>View` unless `definitions.py`
 overrides it (only the `human` workflow does, to the `...ChargenView` classes).
 
+Rote selection reports a missing choice on the Rote field. Mage XP keeps invalid
+submissions on the Experience tab so the field error is visible. Effect selection
+applies when creating a new rote. Ritual selection requires an available ritual on the
+`select_ritual` field, and ritual creation validates the new model. The Sorcerer
+freebie category `Create Ritual` supplies create mode to that same form.
+
 ## Templates per step
 
 Each `Step` carries its body template. Defaults: `characters/core/chargen/form.html`;

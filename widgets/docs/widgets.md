@@ -124,12 +124,19 @@ event (see [chained selects](chained-selects.md#htmx-mode)).
 
 ## Create or select
 
-[`fields/create_or_select.py`](../fields/create_or_select.py),
-[`mixins/create_or_select.py`](../mixins/create_or_select.py),
-[`widgets/create_or_select.py`](../widgets/create_or_select.py). For a ModelForm that
-either picks an existing object or creates a new one (an effect, an artifact, a chantry).
-Use `select_or_create` for the toggle. Forms with more than one toggle can use
-distinct names such as `select_or_create_rote` and `select_or_create_effect`.
+`CreateOrSelectField` is a `BooleanField` that defaults to optional. Checked means
+create and unchecked means select. Use `label` for the checkbox label and
+`group_name` to give its two containers a shared name. `CreateOrSelectWidget` uses
+the field's HTML name as the default group. It adds `data-create-or-select-toggle`
+and `data-create-or-select-group` and loads `widgets/create_or_select.js` through
+Django media. [Field source](../fields/create_or_select.py) ·
+[Widget source](../widgets/create_or_select.py)
+
+For a `ModelForm` that selects one existing object or creates a new one, declare
+the rule once in `CreateOrSelectMixin.create_or_select_config`. Name the toggle
+and selection fields there, along with the error to show when no selection is made
+in select mode. Use `select_or_create` as the toggle name.
+[Mixin source](../mixins/create_or_select.py)
 
 ```python
 # items/forms/mage/sorcerer_artifact.py (abridged)
@@ -148,18 +155,19 @@ class ArtifactCreateOrSelectForm(CreateOrSelectMixin, forms.ModelForm):
         fields = ["select_or_create", "select", "name", "rank", "description"]
 ```
 
-- `CreateOrSelectField` is a non-required `BooleanField` (true means "create") whose
-  widget is `CreateOrSelectWidget(group_name=...)`.
-- `CreateOrSelectWidget` is a checkbox that adds `data-create-or-select-toggle` and
-  `data-create-or-select-group` (the `group_name`, or the field's HTML name) and declares
-  `widgets/create_or_select.js`.
-- `CreateOrSelectMixin` reads `create_or_select_config` (`toggle_field`, default
-  `select_or_create`; `select_field`, default `select`; `error_message`):
-  - `clean()` adds `error_message` to the select field when neither mode is chosen;
-  - `_post_clean()` skips model validation in select mode and sets `self.instance` to the
-    selected object;
-  - `save()` returns the selected object in select mode, otherwise saves a new instance;
-  - `is_creating()` and `get_selected_object()` report the mode.
+- In select mode, the selection field checks the submitted choice against its
+  queryset. The mixin adds the configured field error if no selection was made.
+  It uses a selected object as `self.instance` and returns it from `save()`.
+- The mixin runs normal `ModelForm` model validation and saving only in create mode.
+- `is_creating()` reports the mode. `get_selected_object()` returns the existing
+  object in select mode when a selection was made.
+
+The ritual form uses the mixin to require `select_ritual` in select mode. A nested
+workflow can define its own rule in `clean()`. The Rote creation form uses separate
+`select_or_create_rote` and `select_or_create_effect` toggles and validates each
+selection when its branch requires one.
+[Ritual form](../../characters/forms/mage/numina.py) ·
+[Rote form](../../characters/forms/mage/rote.py)
 
 In the template, mark the two containers with the same group name:
 

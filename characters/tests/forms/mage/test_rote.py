@@ -350,16 +350,16 @@ class TestRoteCreationFormSave(TestCase):
             instance=self.mage,
         )
 
-        if form.is_valid():
-            form.save(self.mage)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertIsNone(form.cleaned_data["effect_options"])
+        form.save(self.mage)
 
-            self.mage.refresh_from_db()
-            self.assertIn(self.existing_rote, self.mage.rotes.all())
-            # Rote points should be reduced by effect cost
-            self.assertEqual(
-                self.mage.rote_points,
-                initial_rote_points - self.existing_effect.cost(),
-            )
+        self.mage.refresh_from_db()
+        self.assertIn(self.existing_rote, self.mage.rotes.all())
+        self.assertEqual(
+            self.mage.rote_points,
+            initial_rote_points - self.existing_effect.cost(),
+        )
 
     def test_save_with_new_rote_existing_effect(self):
         """Test saving form when creating new rote with existing effect."""
@@ -459,7 +459,7 @@ class TestRoteCreationFormValidation(TestCase):
 
         # Every field is optional, but the form requires a complete choice.
         self.assertFalse(form.is_valid())
-        self.assertEqual(form.non_field_errors(), ["Must create or select a rote"])
+        self.assertEqual(form.errors.get("rote_options"), ["Must create or select a rote"])
 
     def test_new_effect_cost_validation(self):
         """Test that new effect cost is validated against rote points."""

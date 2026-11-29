@@ -25,26 +25,14 @@ class CreateOrSelectWidget(forms.CheckboxInput):
     class Media:
         js = ("widgets/create_or_select.js",)
 
-    def __init__(self, group_name=None, create_label="Create new", attrs=None):
-        """
-        Initialize the widget.
-
-        Args:
-            group_name: Optional custom group name. If not provided, uses the field name.
-            create_label: Label text for the checkbox (displayed next to toggle)
-            attrs: Additional HTML attributes for the checkbox
-        """
+    def __init__(self, group_name=None, attrs=None):
+        """Set the optional browser group shared with the form's containers."""
         self.group_name = group_name
-        self.create_label = create_label
         super().__init__(attrs=attrs)
 
     def get_group_name(self, name):
         """Get the group name for this toggle, deriving from field name if not set."""
         return self.group_name or name
-
-    def build_attrs(self, base_attrs, extra_attrs=None):
-        attrs = super().build_attrs(base_attrs, extra_attrs)
-        return attrs
 
     def render(self, name, value, attrs=None, renderer=None):
         # Add data attributes for the toggle
