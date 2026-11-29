@@ -54,6 +54,14 @@ declared policy in `RegistryViewMixin.dispatch()`; other routes are checked by
 As for items, non-staff users always receive the public list, so per-type list
 templates render only for staff.
 
+The Chantry wizard entry uses `OBJECT_CREATE`. Its chronicle field offers only
+chronicles the user can read, plus the standalone option. Submitting a chronicle
+outside that scope yields HTTP 403. `prepare_created_object()` applies the shared
+owner and starting-status rules before saving. The direct form asks
+`PermissionManager.manageable_chronicles(user, Chantry.gameline)` for its choices.
+A scoped storyteller must select a manageable chronicle. Staff and superusers
+can also create standalone chantries.
+
 ## Polymorphic detail routing
 
 `/locations/<pk>/` (URL name `locations:location`) is `GenericLocationDetailView`
@@ -101,7 +109,7 @@ staff. The form submits with GET to `core:object_type_redirect` with
 | `_LocationUpdateView` | [`views/core/location.py`](../views/core/location.py) | `EditPermissionMixin`; scoped editors get the full form, other editors `LimitedLocationEditForm` (`description`, `public_info`, `image`) |
 | `_ChantryDetailView` | [`views/mage/chantry.py`](../views/mage/chantry.py) | Adds `factions`: the faction chain as linked names joined by "/" |
 | `_ChantryListView` | same | Adds `can_create_directly` |
-| `_ChantryCreateView`, `_ChantryUpdateView` | same | Direct storyteller forms; see [chantries](chantries.md#three-ways-to-create-a-chantry) |
+| `_ChantryCreateView`, `_ChantryUpdateView` | same | Direct forms for staff and scoped storytellers. See [chantry creation](chantries.md#three-ways-to-create-a-chantry) and [editing](chantries.md#editing-an-existing-chantry). |
 | `_NodeCreateView`, `_DemesneCreateView`, `_LibraryCreateView`, `_SanctumCreateView`, `_ParadoxRealmCreateView` | [`views/mage/`](../views/mage/) | `FormView`s: `prepare_created_object()`, `form.save()`, redirect to the new object |
 | `_NodeUpdateView` | [`views/mage/node.py`](../views/mage/node.py) | Redisplays validation errors from saving a Node budget, including conflicting rating edits |
 | `_ParadoxRealmUpdateView` | [`views/mage/paradox_realm.py`](../views/mage/paradox_realm.py) | `FormView` bound to the realm |

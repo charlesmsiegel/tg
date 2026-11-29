@@ -177,12 +177,23 @@ SQLite behavior. Invalid mutations raise `ValidationError`.
 
 | Route | Who | What happens |
 |-------|-----|--------------|
-| `/locations/mage/create/chantry/` (`locations:mage:create:chantry`, `ChantryBasicsView`) | Any logged-in user | The player names the chantry, sets its details and `total_points` with `ChantryCreateForm`. The view sets `owner` to the user, `status = "Un"`, `creation_status = 1`, calls `apply_type_grants()` and redirects to the chantry, which opens the wizard. This is the chantry's `get_creation_url()` and the menu target. |
-| `/locations/mage/create/chantry/direct/` (`locations:mage:create:chantry_direct`, `ChantryCreateView`) | Staff, and Mage storytellers or head storytellers of at least one chronicle | An all-fields form (`chronicle` plus `DIRECT_FORM_FIELDS` in [`views/mage/chantry.py`](../views/mage/chantry.py)), with `ChantryFundingMixin` so `total_points` passes `funding_error()`. `dispatch()` refuses users with no eligible chronicle; `post()` also requires `PermissionManager.user_can_manage_creation()` for the chosen chronicle. The chronicle choices are `direct_create_chronicles(user)`. `apply_type_grants()` runs after saving. |
+| `/locations/mage/create/chantry/` (`locations:mage:create:chantry`, `ChantryBasicsView`) | Any logged-in user | `ChantryCreateForm` starts the wizard and sets `total_points`. This is the chantry's `get_creation_url()` and the menu target. |
+| `/locations/mage/create/chantry/direct/` (`locations:mage:create:chantry_direct`, `ChantryCreateView`) | Staff, superusers, and scoped Mage storytellers and head storytellers | The all-fields form adds `chronicle` to `DIRECT_FORM_FIELDS` in [`views/mage/chantry.py`](../views/mage/chantry.py). `ChantryFundingMixin` checks `total_points` through `funding_error()`. |
 | The Chantry background step of the Mage-family character wizards (`characters.views.mage.background_views.CharacterChantryBackgroundView`) | The character's player | `ChantrySelectOrCreateForm` either creates a chantry funded with the background's rating (owner = the character's player, chronicle = the character's chronicle, `status = "Un"`, `creation_status = 1`) or adds that rating, through `chantry_points.add_points()`, to one of the player's own unfinished chantries in the same chronicle (`joinable_chantries()`). The character is added to `members`. See [forms](forms.md#chantryselectorcreateform). |
 
-The chantry list page shows a link to the direct form when
-`direct_create_chronicles(user)` is not empty (`can_create_directly` in the context).
+The wizard offers chronicles from `readable_chronicles(user)` and lets the player
+leave the field blank for a standalone chantry. A submitted chronicle outside
+that scope yields HTTP 403. Before the first save, `prepare_created_object()`
+checks the chronicle and applies the creation rules for ownership and status.
+A player owns their unapproved draft. Staff and authorized storytellers can
+create a shared chantry without a personal owner. The wizard sets
+`creation_status = 1`, applies type grants, and redirects to the chantry.
+
+The direct form uses `PermissionManager.manageable_chronicles(user, Chantry.gameline)`.
+A scoped storyteller must select a chronicle they can manage for Mage. Staff
+and superusers can create standalone chantries even when there are no chronicles.
+The direct form applies type grants after saving. The list and wizard pages use
+`can_create_directly` to show the link to authorized creators.
 
 ## The creation wizard
 
