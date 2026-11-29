@@ -20,11 +20,11 @@ from characters.chargen.transitions import advance
 from characters.models.core import Character
 from core.access_policy import authorize_route
 from core.htmx import hx_redirect, is_fragment_request, mark_fragment, trigger, vary_on_htmx
-from widgets.fields.chained import ChainedChoiceField
+from widgets.utils import CHAIN_OPTIONS_PARAM
 from widgets.widgets.dots import DotRatingInput
 
 VALIDATE_PARAM = "_validate"
-OPTIONS_PARAM = "_options"
+OPTIONS_FRAGMENT = "chargen-options"
 ABILITY_GROUPS = ("talents", "skills", "knowledges")
 
 
@@ -107,7 +107,7 @@ class ChargenStepMixin:
     def partial_mode(request):
         if request.method == "POST" and request.POST.get(VALIDATE_PARAM):
             return "validate"
-        if request.method == "GET" and request.GET.get(OPTIONS_PARAM):
+        if request.method == "GET" and request.GET.get(CHAIN_OPTIONS_PARAM):
             return "options"
         return None
 
@@ -173,42 +173,26 @@ class ChargenStepMixin:
         """``<option>`` elements for one chained child, from the step's own form."""
         self._partial_object()
         form = self.get_form()
-        name = self.request.GET[OPTIONS_PARAM]
-        field = form.fields.get(name)
-        if not (
-            isinstance(field, ChainedChoiceField)
-            and field.parent_field in form.fields
-            and hasattr(form, "chain_for")
-        ):
+        name = self.request.GET[CHAIN_OPTIONS_PARAM]
+        chain_options = getattr(form, "chain_options", None)
+        options = chain_options(name, self.request.GET) if chain_options is not None else None
+        if options is None:
             return HttpResponseBadRequest("Unknown chained field")
-        chain = form.chain_for(name)
-        values = {chained: self.request.GET.get(chained, "") for chained in chain}
-        position = chain.index(name)
-        # A new parent value invalidates this field and everything below it.
-        for reset in chain[position:]:
-            values[reset] = ""
-        choices = field.get_choices_for_parent(values[field.parent_field])
         response = self._partial_response(
             self.options_template,
-            {
-                "choices": [(str(choice[0]), choice[1]) for choice in choices],
-                "resets": [
-                    (form[below].auto_id, form.fields[below].empty_label)
-                    for below in chain[position + 1 :]
-                ],
-            },
-            "chargen-options",
+            {"choices": options["choices"], "resets": options["resets"]},
+            OPTIONS_FRAGMENT,
         )
         # The ancestors this answer was computed for: the client drops it if the
         # chain changed meanwhile (a newer upstream request may already be in
         # flight). Visibility rides HX-Trigger-After-Swap so a dropped answer
         # cannot change which fields show.
-        response["TG-Chain"] = json.dumps({name: values[name] for name in chain[:position]})
+        response["TG-Chain"] = json.dumps(options["ancestors"])
         if hasattr(form, "field_visibility"):
             trigger(
                 response,
                 "tg-visibility",
-                form.field_visibility(values),
+                form.field_visibility(options["values"]),
                 header="HX-Trigger-After-Swap",
             )
         return response
@@ -223,7 +207,11 @@ class ChargenStepMixin:
         use_dot_widgets(form, self.dot_bounds(), alpine=interactive)
         if interactive:
             if hasattr(form, "enable_htmx_chains"):
-                form.enable_htmx_chains(self.request.path)
+                form.enable_htmx_chains(
+                    self.request.path,
+                    options_param=CHAIN_OPTIONS_PARAM,
+                    expected_fragment=OPTIONS_FRAGMENT,
+                )
         return form
 
     def dot_bounds(self):

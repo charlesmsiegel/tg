@@ -89,7 +89,7 @@ class ChantryPointForm(ChainedSelectMixin, ConditionalFieldsMixin, forms.Form):
         self.fields["example"].choices_map = example_choices_map
 
         # Re-run chain setup after choices configured
-        self._setup_chains()
+        self.rebuild_chains()
 
     def clean(self):
         cleaned_data = super().clean()

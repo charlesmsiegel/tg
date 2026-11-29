@@ -4,10 +4,17 @@ Chained Select Form Mixin
 Mixin for forms with chained select fields.
 """
 
+from itertools import pairwise
+
 from django.core.exceptions import ValidationError
 
 from ..fields.chained import ChainedChoiceField, ChainedModelChoiceField
-from ..utils import choice_to_dict
+from ..utils import (
+    CHAIN_OPTIONS_FRAGMENT,
+    CHAIN_OPTIONS_PARAM,
+    choice_to_dict,
+    control_value,
+)
 from ..widgets.chained import ChainedSelect, HtmxChainedSelect
 
 
@@ -32,18 +39,20 @@ class ChainedSelectMixin:
 
     # Override to use a custom AJAX URL instead of the auto-registered one
     chained_ajax_url = None
+    htmx_chains = False
+    _htmx_settings = None
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._setup_chains()
+        self.rebuild_chains()
 
     def _get_form_path(self):
         """Get the full import path for this form class."""
         cls = self.__class__
         return f"{cls.__module__}.{cls.__name__}"
 
-    def _setup_chains(self):
-        """Detect and configure all chained field relationships."""
+    def rebuild_chains(self):
+        """Refresh the widgets after changing fields, choices or choice maps."""
 
         # Find all chained fields and their relationships
         chained_fields = {}
@@ -63,6 +72,8 @@ class ChainedSelectMixin:
         # Configure each chain
         for chain_name, field_names in chains.items():
             self._configure_chain(chain_name, field_names)
+        if self._htmx_settings is not None:
+            self.enable_htmx_chains(**self._htmx_settings)
 
     def _build_chains(self, chained_fields):
         """
@@ -111,14 +122,6 @@ class ChainedSelectMixin:
         ajax_url = self.chained_ajax_url or "/__chained_select__/"
         form_path = self._get_form_path()
 
-        # Check if any field needs AJAX (has choices_callback but no choices_map)
-        needs_ajax = any(
-            isinstance(self.fields[name], ChainedChoiceField)
-            and self.fields[name].choices_callback
-            and not self.fields[name].choices_map
-            for name in field_names
-        )
-
         for position, field_name in enumerate(field_names):
             field = self.fields[field_name]
             parent_field = field_names[position - 1] if position > 0 else None
@@ -129,23 +132,37 @@ class ChainedSelectMixin:
 
             # Configure widget
             widget = field.widget
-            if not isinstance(widget, ChainedSelect):
-                # Wrap in ChainedSelect
-                widget = ChainedSelect(
-                    choices=field.choices,
-                    attrs=widget.attrs if hasattr(widget, "attrs") else {},
-                )
+            uses_ajax = (
+                isinstance(field, ChainedChoiceField)
+                and field.choices_callback
+                and not field.choices_map
+            )
+            # Remember explicit widget settings while applying an automatic endpoint.
+            original_ajax = getattr(
+                widget,
+                "_chain_ajax_defaults",
+                (getattr(widget, "ajax_url", None), getattr(widget, "form_path", None)),
+            )
+            widget_url, widget_form_path = (ajax_url, form_path) if uses_ajax else original_ajax
+            settings = {
+                "chain_name": chain_name,
+                "chain_position": position,
+                "parent_field": parent_field,
+                "choices_tree": choices_tree if position == 0 else None,
+                "empty_label": field.empty_label,
+                "ajax_url": widget_url,
+                "form_path": widget_form_path,
+            }
+            if isinstance(widget, ChainedSelect):
+                for setting, value in settings.items():
+                    setattr(widget, setting, value)
+            else:
+                widget = ChainedSelect(choices=field.choices, attrs=widget.attrs, **settings)
                 field.widget = widget
-
-            widget.chain_name = chain_name
-            widget.chain_position = position
-            widget.parent_field = parent_field
-            widget.empty_label = getattr(field, "empty_label", "---------")
-
-            # Set AJAX URL and form path if this field needs AJAX
-            if needs_ajax and isinstance(field, ChainedChoiceField) and field.choices_callback:
-                widget.ajax_url = ajax_url
-                widget.form_path = form_path
+            if uses_ajax:
+                widget._chain_ajax_defaults = original_ajax
+            elif hasattr(widget, "_chain_ajax_defaults"):
+                del widget._chain_ajax_defaults
 
             # Build choices tree for this field
             if isinstance(field, ChainedChoiceField):
@@ -162,37 +179,17 @@ class ChainedSelectMixin:
                         key = f"{parent_field}:{parent_val}"
                         choices_tree[key] = [choice_to_dict(choice) for choice in child_choices]
 
-        # Attach tree to root widget for embedding
-        root_field = self.fields[field_names[0]]
-        root_field.widget.choices_tree = choices_tree
-
         # Populate choices for bound forms / initial data
         self._populate_initial_choices(field_names)
 
     def _populate_initial_choices(self, field_names):
         """Populate child fields based on initial/bound data."""
-        for position, field_name in enumerate(field_names):
-            if position == 0:
-                continue
-
+        for parent, field_name in pairwise(field_names):
             field = self.fields[field_name]
-            parent_field_name = field_names[position - 1]
-
-            # Get parent value
-            parent_value = None
-            if self.is_bound:
-                parent_value = self.data.get(self.add_prefix(parent_field_name))
-            elif self.initial:
-                parent_value = self.initial.get(parent_field_name)
-
-            # Handle model instances - get the pk
-            if hasattr(parent_value, "pk"):
-                parent_value = parent_value.pk
-
-            if parent_value and isinstance(field, ChainedChoiceField):
-                choices = field.get_choices_for_parent(parent_value)
-                field.choices = choices
-                field.widget.choices = choices
+            if isinstance(field, ChainedChoiceField):
+                # Django Select renders pairs. Metadata stays in the map and tree.
+                options = field.get_choices_for_parent(self.chain_value(parent))
+                field.choices = [choice[:2] for choice in options]
 
     def chain_for(self, name):
         """Field names of the chain containing ``name``, root first.
@@ -213,13 +210,24 @@ class ChainedSelectMixin:
             chain.append(children[chain[-1]])
         return chain
 
-    def enable_htmx_chains(self, options_url):
+    def enable_htmx_chains(
+        self,
+        options_url,
+        *,
+        options_param=CHAIN_OPTIONS_PARAM,
+        expected_fragment=CHAIN_OPTIONS_FRAGMENT,
+    ):
         """Fetch child options from ``options_url`` instead of an embedded tree.
 
         Children are (re)filled from the current parent values, so a bound form
         re-renders with the options for what was submitted.
         """
         self.htmx_chains = True
+        self._htmx_settings = {
+            "options_url": options_url,
+            "options_param": options_param,
+            "expected_fragment": expected_fragment,
+        }
         roots = {
             tuple(self.chain_for(name))
             for name, field in self.fields.items()
@@ -229,35 +237,43 @@ class ChainedSelectMixin:
             include = ", ".join(f"#{self[name].auto_id}" for name in names)
             for position, name in enumerate(names):
                 field = self.fields[name]
-                if position:
-                    parent_value = self._chain_value(names[position - 1])
-                    # Option metadata (3-tuples) stays in choices_map for the
-                    # server's visibility rules; Select renders (value, label).
-                    field.choices = [
-                        choice[:2] for choice in field.get_choices_for_parent(parent_value)
-                    ]
                 child = names[position + 1] if position + 1 < len(names) else None
-                widget = HtmxChainedSelect(
-                    options_url=options_url,
+                field.widget = HtmxChainedSelect(
                     child=child,
                     child_id=self[child].auto_id if child else None,
                     include=include,
                     attrs=field.widget.attrs,
+                    choices=field.choices,
+                    **self._htmx_settings,
                 )
-                widget.choices = field.choices
-                field.widget = widget
+            self._populate_initial_choices(names)
 
-    def _chain_value(self, name):
-        if self.is_bound:
-            return self.data.get(self.add_prefix(name), "")
-        field = self.fields[name]
-        value = self.get_initial_for_field(field, name)
-        value = getattr(value, "pk", value)
-        if value in (None, "") and getattr(field, "choices", None):
-            # An unselected <select> shows (and submits) its first option, so
-            # its children must start with that option's choices.
-            value = next(iter(field.choices), ("",))[0]
-        return "" if value is None else value
+    def chain_value(self, name, submitted=None):
+        """Read a control by logical name, using the submitted mapping if supplied."""
+        return control_value(self, name, submitted)
+
+    def chain_options(self, name, submitted):
+        """Return a child's options, resets and captured values, or None for a non-child."""
+        field = self.fields.get(name)
+        if not isinstance(field, ChainedChoiceField) or field.parent_field not in self.fields:
+            return None
+        chain = self.chain_for(name)
+        if name not in chain[1:]:
+            return None
+        position = chain.index(name)
+        values = {ancestor: self.chain_value(ancestor, submitted) for ancestor in chain[:position]}
+        ancestors = {self.add_prefix(ancestor): value for ancestor, value in values.items()}
+        values.update(dict.fromkeys(chain[position:], ""))
+        choices = field.get_choices_for_parent(values[field.parent_field])
+        return {
+            "choices": [(str(choice[0]), choice[1]) for choice in choices],
+            "resets": [
+                (self[below].auto_id, self.fields[below].empty_label)
+                for below in chain[position + 1 :]
+            ],
+            "values": values,
+            "ancestors": ancestors,
+        }
 
     def clean(self):
         """Validate chained field consistency."""

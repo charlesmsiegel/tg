@@ -10,7 +10,7 @@ import json
 from django import forms
 from django.utils.safestring import mark_safe
 
-from ..utils import config_script
+from ..utils import CHAIN_OPTIONS_FRAGMENT, CHAIN_OPTIONS_PARAM, config_script
 
 
 class ChainedSelect(forms.Select):
@@ -87,11 +87,23 @@ class HtmxChainedSelect(forms.Select):
     re-render fills the child from the submitted parent.
     """
 
-    def __init__(self, *, options_url=None, child=None, child_id=None, include=None, **kwargs):
+    def __init__(
+        self,
+        *,
+        options_url=None,
+        child=None,
+        child_id=None,
+        include=None,
+        options_param=CHAIN_OPTIONS_PARAM,
+        expected_fragment=CHAIN_OPTIONS_FRAGMENT,
+        **kwargs,
+    ):
         self.options_url = options_url
         self.child = child
         self.child_id = child_id
         self.include = include
+        self.options_param = options_param
+        self.expected_fragment = expected_fragment
         super().__init__(**kwargs)
 
     def build_attrs(self, base_attrs, extra_attrs=None):
@@ -106,8 +118,8 @@ class HtmxChainedSelect(forms.Select):
                     "hx-sync": "this:replace",
                     # Only the chain's own selects: never the CSRF token.
                     "hx-include": self.include,
-                    "hx-vals": json.dumps({"_options": self.child}),
-                    "data-tg-expect": "chargen-options",
+                    "hx-vals": json.dumps({self.options_param: self.child}),
+                    "data-tg-expect": self.expected_fragment,
                 }
             )
         return attrs

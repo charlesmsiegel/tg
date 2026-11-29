@@ -383,6 +383,29 @@ carry `TG-Chain` (the ancestor values they were computed for) and, when the form
 `field_visibility()`, an `HX-Trigger-After-Swap` event `tg-visibility`. All interactive
 responses vary on the htmx request headers (`core.htmx.vary_on_htmx`).
 
+For chained selects, the step passes the same `CHAIN_OPTIONS_PARAM` (`_options`)
+used by its request dispatcher and the `OPTIONS_FRAGMENT` (`chargen-options`)
+used in its response.
+
+```python
+form.enable_htmx_chains(
+    self.request.path,
+    options_param=CHAIN_OPTIONS_PARAM,
+    expected_fragment=OPTIONS_FRAGMENT,
+)
+```
+
+Other views can choose a parameter and read it from their own requests.
+After the step applies its existing authorization and partial-request checks,
+`render_options()` asks `form.chain_options(name, request.GET)` for the result.
+The widget layer supplies option pairs, descendant reset targets, logical field
+values, and the captured ancestors keyed by HTML input name. The step still
+renders the options fragment and writes the `TG-Chain` header from those
+ancestors, including any form prefixes. It computes visibility with
+`field_visibility()` using the logical values after the resets. The browser
+can reject an answer if one of those ancestor inputs has changed in the
+meantime. [Chained select htmx mode](../../widgets/docs/chained-selects.md#htmx-mode).
+
 After a fragment POST, a redirect back into the wizard is followed inside the XHR and the
 next step's fragment is swapped in. A redirect anywhere else (the final step submitting)
 becomes an `HX-Redirect`, so htmx navigates the whole page.

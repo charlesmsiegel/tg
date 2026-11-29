@@ -109,7 +109,7 @@ class CompanionFreebiesForm(ChainedSelectMixin, HumanFreebiesForm):
         self.fields["value"].choices_map = value_choices_map
 
         # Re-run chain setup after choices configured
-        self._setup_chains()
+        self.rebuild_chains()
 
 
 class SorcererFreebiesForm(ChainedSelectMixin, HumanFreebiesForm):
@@ -229,4 +229,4 @@ class SorcererFreebiesForm(ChainedSelectMixin, HumanFreebiesForm):
         self.fields["ability"].choices_map = ability_choices_map
 
         # Re-run chain setup after choices configured
-        self._setup_chains()
+        self.rebuild_chains()

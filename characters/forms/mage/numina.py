@@ -80,7 +80,7 @@ class NuminaPathForm(NuminaChoicesMixin, ChainedSelectMixin, forms.ModelForm):
         self.fields["ability"].choices_map = ability_choices_map
 
         # Re-run chain setup
-        self._setup_chains()
+        self.rebuild_chains()
 
 
 class BaseNuminaPathRatingFormSet(StartingNuminaFormSetMixin, forms.BaseInlineFormSet):
@@ -139,7 +139,7 @@ class PsychicPathForm(NuminaChoicesMixin, ChainedSelectMixin, forms.ModelForm):
         self.fields["ability"].choices_map = ability_choices_map
 
         # Re-run chain setup
-        self._setup_chains()
+        self.rebuild_chains()
 
 
 class BasePsychicPathRatingFormSet(StartingNuminaFormSetMixin, forms.BaseInlineFormSet):

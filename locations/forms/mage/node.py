@@ -92,7 +92,7 @@ class NodeMeritFlawForm(ChainedSelectMixin, forms.ModelForm):
                 self.initial["rating"] = str(number.pk)
 
         # Re-run chain setup
-        self._setup_chains()
+        self.rebuild_chains()
 
     def clean_mf(self):
         """Convert string PK back to MeritFlaw object."""

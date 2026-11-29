@@ -76,7 +76,7 @@ class SorcererBasicsForm(ChainedSelectMixin, forms.ModelForm):
         self.fields["affinity_path"].choices_map = path_choices_map
 
         # Re-run chain setup after choices are configured
-        self._setup_chains()
+        self.rebuild_chains()
 
     def clean_fellowship(self):
         """Convert fellowship ID string to SorcererFellowship instance."""

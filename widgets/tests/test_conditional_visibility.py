@@ -5,6 +5,7 @@ characters.tests.browser checks both evaluators agree on the same inputs.
 """
 
 from django import forms
+from django.contrib.auth.models import Group
 from django.test import SimpleTestCase
 
 from widgets import ChainedChoiceField, ChainedSelectMixin, ConditionalFieldsMixin
@@ -99,11 +100,38 @@ class FieldVisibilityTests(SimpleTestCase):
         )
         self.assertEqual(Form(data={"category": "MeritFlaw"}).visibility["value"], True)
 
+    def test_current_values_agree_with_chain_value_for_prefixed_bound_controls(self):
+        form = Form(
+            data={"row-category": "Background", "row-example": "bg_1", "row-flag": "false"},
+            prefix="row",
+        )
+        expected = {"category": "Background", "example": "bg_1", "flag": True, "pooled": False}
+        values = form.current_values()
+        for name, value in expected.items():
+            with self.subTest(name=name):
+                self.assertEqual(form.chain_value(name), value)
+                self.assertEqual(values[name], value)
+        self.assertEqual(form.chain_value("category", {"row-category": "MeritFlaw"}), "MeritFlaw")
+        self.assertEqual(form.chain_value("category", {}), "")
+
+    def test_current_values_use_initial_model_primary_key(self):
+        class ModelForm(Form):
+            group = forms.ModelChoiceField(queryset=Group.objects.none())
+
+        form = ModelForm(initial={"group": Group(pk=17), "flag": True})
+
+        self.assertEqual(form.chain_value("group"), 17)
+        self.assertEqual(form.current_values()["group"], 17)
+        self.assertIs(form.chain_value("flag"), True)
+        self.assertIs(form.current_values()["flag"], True)
+
     def test_htmx_mode_drops_the_browser_interpreter(self):
         form = Form()
+        self.assertIs(form.htmx_chains, False)
         self.assertIn("widgets/conditional.js", str(form.media))
         self.assertNotEqual(form.conditional_js(), "")
         form.enable_htmx_chains("/characters/1/")
+        self.assertIs(form.htmx_chains, True)
         self.assertNotIn("widgets/conditional.js", str(form.media))
         self.assertEqual(form.conditional_js(), "")
 
