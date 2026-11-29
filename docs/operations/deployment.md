@@ -363,8 +363,9 @@ command then exits with an error. Options (`--gameline`, `--only`,
       `Host` and `Origin`, upgrades `/ws/`, serves `/static/` and `/media/`, and caps upload size.
 - [ ] You understand HSTS preload before leaving `SECURE_HSTS_PRELOAD` and
       `SECURE_HSTS_INCLUDE_SUBDOMAINS` at `True` ([Security](security.md#https-and-hsts)).
-- [ ] `logs/` exists and is writable: the file handlers open their files when settings load, and
-      Django will not start without them.
+- [ ] The service account can write the files under `logs/`. The logging configuration
+      creates the directory if it is missing and the service account can write to the
+      repository root.
 - [ ] `python manage.py check --deploy` under the production environment reports no errors.
       It loads the template engines, so it also catches template configuration errors that
       would otherwise appear only on the first page render.

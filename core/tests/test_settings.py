@@ -1,12 +1,18 @@
 """Tests for Django settings configuration."""
 
 import importlib
+import json
 import os
+import subprocess
 import sys
+from copy import deepcopy
 from importlib.util import resolve_name
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from textwrap import dedent
 from unittest.mock import patch
 
+from django.apps import AppConfig
 from django.conf import settings
 from django.core.checks import run_checks
 from django.core.exceptions import ImproperlyConfigured
@@ -15,6 +21,7 @@ from django.template.loaders.cached import Loader as CachedLoader
 from django.test import SimpleTestCase, TestCase, override_settings
 
 import tg
+from core.local_apps import project_app_configs
 
 PRODUCTION_ENV = {
     "DJANGO_ENVIRONMENT": "production",
@@ -59,6 +66,13 @@ def load_settings(env, dotenv=None, *, module_name="tg.settings"):
             sys.modules.pop(name, None)
         sys.modules.update(saved)
         tg.settings = saved_package
+
+
+def project_logger_names(module):
+    apps = project_app_configs(
+        (AppConfig.create(entry) for entry in module.INSTALLED_APPS), module.BASE_DIR
+    )
+    return ("tg", *(app.name for app in apps))
 
 
 class GamelineRegistryTests(SimpleTestCase):
@@ -374,18 +388,129 @@ class ProductionSettingsTest(SimpleTestCase):
         module = load_settings({**PRODUCTION_ENV, "ADMIN_EMAILS": None})
         self.assertEqual(module.ADMINS, [])
 
-    def test_request_errors_are_mailed_to_admins_regression(self):
-        """500s reach ADMINS: the project LOGGING had dropped Django's mail_admins handler."""
+
+class LoggingSettingsTests(SimpleTestCase):
+    def test_every_local_installed_app_has_a_logger_in_both_environments(self):
+        for environment, env in (("development", {}), ("production", PRODUCTION_ENV)):
+            with self.subTest(environment=environment):
+                module = load_settings(env, module_name=f"tg.settings.{environment}")
+                self.assertLessEqual(
+                    set(project_logger_names(module)), module.LOGGING["loggers"].keys()
+                )
+
+    def test_production_errors_have_an_admin_mail_route(self):
         module = load_settings(PRODUCTION_ENV)
         handler = module.LOGGING["handlers"]["mail_admins"]
         self.assertEqual(handler["class"], "django.utils.log.AdminEmailHandler")
         self.assertEqual(handler["level"], "ERROR")
         self.assertIn("require_debug_false", handler["filters"])
-        for name in ("django", "django.request"):
+        for name in ("django", "django.request", *project_logger_names(module)):
             with self.subTest(logger=name):
-                self.assertIn("mail_admins", module.LOGGING["loggers"][name]["handlers"])
+                self.assertIn(
+                    "mail_admins", module.LOGGING["loggers"].get(name, {}).get("handlers", ())
+                )
 
-    def test_production_logging_does_not_leak_into_development(self):
-        load_settings(PRODUCTION_ENV)
-        module = load_settings({"DJANGO_ENVIRONMENT": "development"})
-        self.assertNotIn("mail_admins", module.LOGGING["handlers"])
+    def test_production_project_errors_send_one_admin_email_each(self):
+        module = load_settings({**PRODUCTION_ENV, "ADMIN_EMAILS": "admin@example.test"})
+        script = dedent(
+            """
+            import json
+            import logging
+            import sys
+
+            import django
+            from django.conf import settings
+            from django.core import mail
+            from django.test import override_settings
+
+            config, logger_names, admins = json.load(sys.stdin)
+            settings.configure(
+                SECRET_KEY="settings-test-key",
+                DEBUG=False,
+                EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+                ADMINS=admins,
+                LOGGING=config,
+            )
+            django.setup()
+            for name in logger_names:
+                logger = logging.getLogger(name + ".logging_test")
+                logger.warning("Warning for %s", name)
+                logger.error("Test error for %s", name)
+                with override_settings(DEBUG=True):
+                    logger.error("Debug-only error for %s", name)
+            outbox = getattr(mail, "outbox", [])
+            print(json.dumps([(email.subject, email.to) for email in outbox]))
+            """
+        )
+        config = deepcopy(module.LOGGING)
+        logger_names = (*project_logger_names(module), "django", "django.request")
+        with TemporaryDirectory() as directory:
+            for handler in config["handlers"].values():
+                if "filename" in handler:
+                    handler["filename"] = str(Path(directory) / Path(handler["filename"]).name)
+            result = subprocess.run(
+                [sys.executable, "-B", "-c", script],
+                cwd=module.BASE_DIR,
+                input=json.dumps((config, logger_names, module.ADMINS)),
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertCountEqual(
+            json.loads(result.stdout),
+            [
+                [f"[Django] ERROR: Test error for {name}", ["admin@example.test"]]
+                for name in logger_names
+            ],
+        )
+
+    def test_logging_configs_do_not_share_mutable_state(self):
+        base = load_settings({}, module_name="tg.settings.base")
+        with TemporaryDirectory() as directory:
+            log_dir = Path(directory) / "logs"
+            development = base.build_logging(base.INSTALLED_APPS, log_dir=log_dir)
+            original = deepcopy(development)
+
+            production = base.build_logging(base.INSTALLED_APPS, production=True, log_dir=log_dir)
+            self.assertIn("mail_admins", production["handlers"])
+            self.assertNotIn("mail_admins", development["handlers"])
+            self.assertEqual(development, original)
+
+            development["loggers"]["game"]["handlers"].clear()
+            self.assertEqual(
+                development["loggers"]["accounts"],
+                original["loggers"]["accounts"],
+            )
+            self.assertEqual(base.build_logging(base.INSTALLED_APPS, log_dir=log_dir), original)
+
+    def test_logging_builder_creates_the_log_directory(self):
+        base = load_settings({}, module_name="tg.settings.base")
+        with TemporaryDirectory() as directory:
+            log_dir = Path(directory) / "logs"
+            self.assertFalse(log_dir.exists())
+
+            config = base.build_logging(base.INSTALLED_APPS, log_dir=log_dir)
+
+            self.assertTrue(log_dir.is_dir())
+            self.assertEqual(Path(config["handlers"]["file"]["filename"]).parent, log_dir)
+
+    def test_logging_builder_includes_explicit_local_app_configs(self):
+        base = load_settings({}, module_name="tg.settings.base")
+        entry = "game.apps.GameConfig"
+        app = AppConfig.create(entry)
+        with TemporaryDirectory() as directory:
+            config = base.build_logging(
+                [entry, "django.contrib.auth"], production=True, log_dir=Path(directory)
+            )
+
+        self.assertIn("mail_admins", config["loggers"][app.name]["handlers"])
+        self.assertNotIn("django.contrib.auth", config["loggers"])
+
+    def test_development_file_handler_rotates(self):
+        module = load_settings({}, module_name="tg.settings.development")
+        handler = module.LOGGING["handlers"]["file"]
+        self.assertEqual(handler["class"], "logging.handlers.RotatingFileHandler")
+        self.assertGreater(handler["maxBytes"], 0)
+        self.assertGreater(handler["backupCount"], 0)

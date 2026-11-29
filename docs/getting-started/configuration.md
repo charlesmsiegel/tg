@@ -95,7 +95,7 @@ Read in `production.py`; ignored in development.
 | `SESSION_COOKIE_AGE` | `1209600` (two weeks) | Session lifetime in seconds (integer). |
 | `SESSION_EXPIRE_AT_BROWSER_CLOSE` | `False` | End the session when the browser closes. |
 | `DB_CONN_MAX_AGE` | `600` | `CONN_MAX_AGE` for the default database, in seconds (integer). |
-| `ADMIN_EMAILS` | empty | Comma-separated addresses, each plain (`a@example.com`) or named (`Jane Doe <jane@example.com>`). Builds `ADMINS` (a plain address is named `Admin`), who receive an email for every unhandled request error; `MANAGERS` is the same list. |
+| `ADMIN_EMAILS` | empty | Comma-separated addresses, each plain (`a@example.com`) or named (`Jane Doe <jane@example.com>`). Builds `ADMINS` (a plain address is named `Admin`), who receive error email from Django's request handling and the project loggers. `MANAGERS` is the same list. |
 
 ### Development only
 

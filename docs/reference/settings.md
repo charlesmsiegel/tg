@@ -61,7 +61,6 @@ settings.GAMELINES.get(code, {}).get("name", code)
 | `SECRET_KEY` | env, else a fixed `django-insecure-...` key | env, required (`ImproperlyConfigured` if missing or empty) | `SECRET_KEY` | Signing key. |
 | `DEBUG` | `True` | `False` | none | Debug mode. Not configurable by environment variable. |
 | `ALLOWED_HOSTS` | env split on `,` and trimmed, default `localhost,127.0.0.1` | env split on `,` and trimmed, required (`ImproperlyConfigured` if empty) | `DJANGO_ALLOWED_HOSTS` | Accepted `Host` headers; also the websocket origin allow-list. `[::1]` is deliberately absent in development. |
-| `DEBUG_PROPAGATE_EXCEPTIONS` | `False` | Django default (`False`) | none | |
 | `INSTALLED_APPS` | base + `debug_toolbar` (if importable) | base | none | Base order: `daphne`, the `django.contrib` apps (`admin`, `auth`, `contenttypes`, `sessions`, `messages`, `staticfiles`), `channels`, `accounts`, `characters`, `game`, `tg_schema`, `items`, `locations`, `polymorphic`, `core`, `widgets`, `django.contrib.humanize`. `daphne` must precede `staticfiles` so its `runserver` wins. |
 | `MIDDLEWARE` | `DebugToolbarMiddleware` + base | base | none | Base order: `SecurityMiddleware`, `SessionMiddleware`, `CommonMiddleware`, `CsrfViewMiddleware`, `AuthenticationMiddleware`, `core.middleware.authorization.AuthorizationMiddleware`, `MessageMiddleware`, `XFrameOptionsMiddleware`, `core.middleware.auth_error_handler.AuthErrorHandlerMiddleware`. See [Authorization](../architecture/authorization.md). |
 | `ROOT_URLCONF` | `tg.urls` | same | none | See [URLs](urls.md). |
@@ -149,7 +148,7 @@ active. `BASE_DIR` is the repository root.
 | `CACHES["default"]["KEY_PREFIX"]` | none | `tg` | none |
 | `SESSION_ENGINE` | Django default (database) | `django.contrib.sessions.backends.cache` | none |
 | `SESSION_CACHE_ALIAS` | Django default | `default` | none |
-| `SESSION_COOKIE_NAME` | Django default (`sessionid`) | `sessionid` | none |
+| `SESSION_COOKIE_NAME` | Django default (`sessionid`) | same | none |
 | `SESSION_COOKIE_AGE` | Django default (two weeks) | env, default `1209600` | `SESSION_COOKIE_AGE` |
 | `SESSION_EXPIRE_AT_BROWSER_CLOSE` | Django default (`False`) | env boolean, default `False` | `SESSION_EXPIRE_AT_BROWSER_CLOSE` |
 | `SESSION_COOKIE_SECURE` | Django default (`False`) | `True` | none |
@@ -185,9 +184,9 @@ Development sets none of these, so Django's defaults apply there.
 | `SECURE_REFERRER_POLICY` | `same-origin` | none |
 | `X_FRAME_OPTIONS` | `DENY` | none |
 | `CSRF_COOKIE_SECURE` | `True` | none |
-| `CSRF_COOKIE_HTTPONLY` | `False`, so page JavaScript can read the token | none |
+| `CSRF_COOKIE_HTTPONLY` | Django default (`False`), so page JavaScript can read the token | none |
 | `CSRF_COOKIE_SAMESITE` | `Strict` | none |
-| `CSRF_COOKIE_NAME` | `csrftoken` | none |
+| `CSRF_COOKIE_NAME` | Django default (`csrftoken`) | none |
 | `CSRF_TRUSTED_ORIGINS` | env split on `,` and trimmed; empty list when unset | `CSRF_TRUSTED_ORIGINS` |
 
 `SECURE_BROWSER_XSS_FILTER` is deliberately not set;
@@ -213,7 +212,8 @@ posture in [Security operations](../operations/security.md).
 
 ## Logging
 
-`LOGGING` is defined in `base.py` and edited in place by both environment modules.
+Development and production each build a fresh `LOGGING` dictionary for Django,
+`tg`, and the local app packages in `INSTALLED_APPS`.
 
 Formatters: `simple` (`[LEVEL] logger - message`), `verbose` (adds time, module,
 function and line), `detailed` (adds process, thread and path). Filters:
@@ -223,11 +223,11 @@ Handlers:
 
 | Handler | Development | Production |
 |---------|-------------|------------|
-| `console` | `StreamHandler`, `INFO`, `simple` | same |
-| `console_debug` | `StreamHandler`, `INFO`, `verbose`, only when `DEBUG` | defined, never emits (`DEBUG` is false) |
-| `file` | `FileHandler`, `DEBUG`, `logs/debug.log`, `verbose` | `RotatingFileHandler`, `INFO`, `logs/app.log`, 10 MB × 10 |
-| `error_file` | `FileHandler`, `ERROR`, `logs/error.log`, `detailed` | `RotatingFileHandler`, `ERROR`, `logs/error.log`, 10 MB × 10 |
-| `warning_file` | `FileHandler`, `WARNING`, `logs/warning.log`, `verbose` | `RotatingFileHandler`, `WARNING`, `logs/warning.log`, 5 MB × 5 |
+| `console` | `StreamHandler`, `INFO`, `verbose` | `StreamHandler`, `INFO`, `simple` |
+| `console_sql` | `StreamHandler`, `DEBUG`, `simple`, with `DJANGO_LOG_SQL` enabled and `DEBUG` true | — |
+| `file` | `RotatingFileHandler`, `DEBUG`, `logs/debug.log`, 10 MiB with 5 backups | `RotatingFileHandler`, `INFO`, `logs/app.log`, 10 MiB with 10 backups |
+| `error_file` | `RotatingFileHandler`, `ERROR`, `logs/error.log`, 10 MiB with 5 backups | `RotatingFileHandler`, `ERROR`, `logs/error.log`, 10 MiB with 10 backups |
+| `warning_file` | — | `RotatingFileHandler`, `WARNING`, `logs/warning.log`, 5 MiB with 5 backups |
 | `null` | `NullHandler` | same |
 | `mail_admins` | not defined | `AdminEmailHandler`, `ERROR`, only when not `DEBUG`: emails `ADMINS` |
 
@@ -239,12 +239,11 @@ Loggers (`propagate` is `False` for all):
 | `django.request` | `error_file`, `console`, plus `mail_admins` in production | `ERROR` | `ERROR` |
 | `django.security` | `error_file`, `console` | `WARNING` | `WARNING` |
 | `django.template` | `console` | `INFO` | `INFO` |
-| `django.db.backends` | `null`; development with `DJANGO_LOG_SQL=True`: `console_sql` (`StreamHandler`, `DEBUG`) | `INFO` (`DEBUG` with `DJANGO_LOG_SQL=True`) | `INFO` |
-| `tg`, `accounts`, `characters`, `game`, `items`, `locations`, `core` | `console`, `file`, `error_file`, plus `console_debug` in development and `warning_file` in production | `DEBUG` | `INFO` |
-| `tg_schema` | `console`, `file`, `error_file` | `INFO` | `INFO` |
+| `django.db.backends` | `null` by default, `console_sql` with `DJANGO_LOG_SQL` enabled in development | `INFO` (`DEBUG` with SQL logging enabled) | `INFO` |
+| `tg` and installed local apps | `console`, `file`, `error_file`, plus `warning_file` and `mail_admins` in production | `DEBUG` | `INFO` |
 
-Every file handler opens its file when settings load, so the `logs/` directory must
-exist and be writable. Operating the logs is covered in
+The builder creates `logs/` before Django opens the handlers. The running user needs
+permission to create the directory if missing and write its files. See
 [Logging and monitoring](../operations/logging-and-monitoring.md).
 
 ## Debug toolbar (development only)

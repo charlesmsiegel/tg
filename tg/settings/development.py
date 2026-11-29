@@ -8,7 +8,7 @@ DO NOT use these settings in production.
 import os
 
 from .base import *  # noqa: F403, F401
-from .base import env_bool, env_list
+from .base import build_logging, env_bool, env_list
 
 # SECURITY WARNING: keep the secret key used in production secret!
 # For development, we can use a default key if not provided
@@ -28,14 +28,11 @@ EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 # Additional development settings
 # ================================
 
-# Show detailed error pages
-DEBUG_PROPAGATE_EXCEPTIONS = False
-
 # Enable Django Debug Toolbar if installed
 try:
     import debug_toolbar  # noqa: F401
 
-    INSTALLED_APPS += ["debug_toolbar"]  # noqa: F405
+    INSTALLED_APPS = [*INSTALLED_APPS, "debug_toolbar"]  # noqa: F405
     MIDDLEWARE = ["debug_toolbar.middleware.DebugToolbarMiddleware"] + MIDDLEWARE  # noqa: F405
     INTERNAL_IPS = ["127.0.0.1", "::1"]
 
@@ -54,38 +51,7 @@ try:
 except ImportError:
     pass
 
-# Development logging configuration
-# ===================================
-# More verbose logging for development with DEBUG level for all apps
-
-# Enable DEBUG level for Django core (useful for development)
-LOGGING["loggers"]["django"]["level"] = "INFO"  # noqa: F405
-
-# SQL queries: django.db.backends logs every statement at DEBUG while DEBUG is on. That is
-# very noisy, so the console prints them only when DJANGO_LOG_SQL=True.
-if env_bool("DJANGO_LOG_SQL", False):
-    LOGGING["handlers"]["console_sql"] = {  # noqa: F405
-        "level": "DEBUG",
-        "class": "logging.StreamHandler",
-        "formatter": "simple",
-        "filters": ["require_debug_true"],
-    }
-    LOGGING["loggers"]["django.db.backends"]["handlers"] = ["console_sql"]  # noqa: F405
-    LOGGING["loggers"]["django.db.backends"]["level"] = "DEBUG"  # noqa: F405
-
-# Set all app loggers to DEBUG in development
-LOGGING["loggers"]["tg"]["level"] = "DEBUG"  # noqa: F405
-LOGGING["loggers"]["accounts"]["level"] = "DEBUG"  # noqa: F405
-LOGGING["loggers"]["characters"]["level"] = "DEBUG"  # noqa: F405
-LOGGING["loggers"]["game"]["level"] = "DEBUG"  # noqa: F405
-LOGGING["loggers"]["items"]["level"] = "DEBUG"  # noqa: F405
-LOGGING["loggers"]["locations"]["level"] = "DEBUG"  # noqa: F405
-LOGGING["loggers"]["core"]["level"] = "DEBUG"  # noqa: F405
-
-# Add console_debug handler for verbose output in development
-for logger_name in ["tg", "accounts", "characters", "game", "items", "locations", "core"]:
-    if "console_debug" not in LOGGING["loggers"][logger_name]["handlers"]:  # noqa: F405
-        LOGGING["loggers"][logger_name]["handlers"].append("console_debug")  # noqa: F405
+LOGGING = build_logging(INSTALLED_APPS, log_sql=env_bool("DJANGO_LOG_SQL", False))  # noqa: F405
 
 # Cache Configuration for Development
 # ====================================

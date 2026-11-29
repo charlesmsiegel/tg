@@ -54,12 +54,8 @@ so every unsafe request needs a token. Pages carry the token themselves: forms r
 `hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'` in
 [`characters/templates/characters/core/chargen/interactive.html`](../../characters/templates/characters/core/chargen/interactive.html).
 
-`CSRF_COOKIE_HTTPONLY` is `False`; the comment in `production.py` says scripts must be able to
-read the cookie. No script in the repository reads it, since the token is always in the page,
-so the setting has no functional effect today. It is also not a weakness: the token a script
-could read from the cookie is the same one it can already read from the page, which is why
-Django's documentation notes that marking the CSRF cookie `HttpOnly` gives little practical
-protection. Keep the cookie readable if you add JavaScript that sends the token from the cookie.
+The CSRF cookie uses Django's default name, `csrftoken`, and Django's default
+`CSRF_COOKIE_HTTPONLY = False`. The project's JavaScript gets the token from the page.
 
 `CSRF_COOKIE_SAMESITE = "Strict"` means a visitor who arrives from another site gets a fresh
 CSRF cookie on that first request; forms on the page they land on still work because the
