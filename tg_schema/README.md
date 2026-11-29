@@ -2,8 +2,9 @@
 
 `tg_schema` holds the project's committed schema and data migrations. The other
 [local apps](../docs/architecture/schema-migrations.md#local-apps-have-no-committed-migrations)
-commit no migration files, so a database created from an older release has no record of
-later model changes.
+generate migration files per installation. The guarded chain carries changes
+across databases whose local histories differ.
+[Per-host migration history](../docs/architecture/schema-migrations.md#per-host-migration-history).
 The migrations in this app bring such a database up to date: each one checks the live
 database and the current models and changes only what is missing. The app has no models.
 
@@ -16,7 +17,8 @@ recipe is [changing the schema](../docs/guides/changing-the-schema.md); the page
 ## Main concepts
 
 - **Guarded migration**: every migration is one `RunPython` operation that inspects the
-  database first. Fresh and test databases get their tables from the current models.
+  database first. During tests in a clean checkout, Django creates local app tables
+  from current models.
   See the [migration inventory](docs/migrations.md) for per-migration behavior,
   including how [`0009`](docs/migrations.md#0009_human_age_limits) recognizes
   current Human checks on SQLite and preserves unfamiliar schema. Forward
@@ -80,9 +82,9 @@ Verify historical migration SQL on each backend where it will run.
   [migrations](docs/migrations.md)). Models that rely on a migration say so in a comment:
   `game.models.UserSceneReadStatus` (0008) and
   `locations.models.mage.chantry.ChantryBackgroundRating` (0002).
-- The test runner (`tg.test_runner.LocalMigrationTestRunner`, see
-  [test runner](../tg/docs/test-runner.md)) builds test tables for the local apps from the
-  models and then runs the guarded migrations.
+- Test database setup, explicit pytest settings and screenshot fixture settings share
+  a policy for local apps without migration files. Each path keeps the guarded migration
+  chain enabled. [Test runner](../tg/docs/test-runner.md).
 - `python manage.py reset_db` (and `setup_db.sh`, which calls it) deletes the generated
   migrations of the local apps but keeps the files in `tg_schema/migrations/`.
 

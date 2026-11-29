@@ -10,7 +10,7 @@ The step-by-step recipe is in [Changing the schema](../guides/changing-the-schem
 
 | Database | Tables come from |
 |----------|------------------|
-| Test database | The current models. `tg.test_runner.LocalMigrationTestRunner` disables migrations for local apps that have none, Django creates their tables directly, then the `tg_schema` migrations run. |
+| Test database | Current models for local apps with empty migration packages. Generated local migrations remain enabled, and Django runs the committed `tg_schema` chain. |
 | Fresh installation | [`setup_db.sh`](../../setup_db.sh) runs `reset_db --yes`, `makemigrations` and `migrate`, so each local app gets an initial migration generated from the current models on that machine. |
 | Existing installation | [`update.sh`](../../update.sh) runs `git pull`, `makemigrations`, `migrate` and `collectstatic`. Locally generated migrations and the committed `tg_schema` migrations together bring the database up to date. |
 
@@ -28,34 +28,26 @@ chain. The import guard derives the app list from Django's installed-app registr
 !tg_schema/migrations/[0-9]*.py
 ```
 
-so any migration file generated under a local app stays on the machine that generated it.
-Every installation therefore has its own, machine-specific migration files for the local apps,
-and a committed change cannot rely on any of them existing or having a particular name. That is
-why schema and data changes for existing databases are written as `tg_schema` migrations, which
-are committed and identical everywhere.
+### Per-host migration history
+
+Each host runs `makemigrations` against its existing local migration history and the
+current models. Hosts that upgrade at different times can get different migration files,
+so shared schema changes cannot depend on particular local migration names or operations. The committed `tg_schema`
+chain checks the live schema and applies guarded changes across those histories.
+`update.sh` continues to generate and apply local migrations using ordinary settings.
 
 Do not commit files from a local app's `migrations/` directory.
 
 ### The test runner
 
-`TEST_RUNNER` is `tg.test_runner.LocalMigrationTestRunner`
-([`tg/test_runner.py`](../../tg/test_runner.py)). Before creating the test databases it looks at
-every installed app under `BASE_DIR`; for each one whose `migrations/` directory contains no
-`.py` file other than `__init__.py`, it sets `settings.MIGRATION_MODULES[label] = None`. Django
-then creates those apps' tables straight from the models, the way it does for apps without
-migrations.
-
-Consequences:
-
-- In a clean checkout, test tables always match the current models, including every
-  `Meta.constraints` and `Meta.indexes` entry.
-- If your working copy contains generated migration files for an app (for example after running
-  `setup_db.sh` or `makemigrations`), the runner leaves that app alone and the test database is
-  built by running those files. Stale generated files can then make tests fail in ways a clean
-  checkout does not.
-- `tg_schema` migrations run during test database setup after the local tables exist.
-  See the [migration inventory](../../tg_schema/docs/migrations.md) for the guards and
-  effects of each migration.
+`tg.test_runner.LocalMigrationTestRunner` uses
+`local_apps_without_migrations(base_dir, app_configs)` during test database setup.
+Django builds local app tables from models when their migration packages are empty.
+Generated migrations stay enabled and produce a warning, so tests on such a host apply
+its local history. The same selection applies in `tg.settings.test` for pytest and in the
+standalone screenshot settings. `tg_schema` stays enabled in all three paths.
+[Test runner and shared policy](../../tg/docs/test-runner.md) ·
+[Migration inventory](../../tg_schema/docs/migrations.md).
 
 ### `reset_db` and `setup_db.sh`
 

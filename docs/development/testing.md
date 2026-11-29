@@ -31,27 +31,23 @@ settings package calls `load_dotenv()`, so a `.env` file affects tests too, incl
 
 ## How the test database is built
 
-The local apps (`accounts`, `characters`, `core`, `game`, `items`, `locations`) keep only
-`migrations/__init__.py` in git; their migration files are generated per install and
-ignored (see [Schema migrations](../architecture/schema-migrations.md)). A plain
-`DiscoverRunner` would run `migrate`, find no migrations for those apps and create no
-tables for them.
+Local app migration files are generated per installation. In a clean checkout, Django
+sees the local apps' `migrations` packages but has no operations with which to create
+their tables. The [per-host migration history](../architecture/schema-migrations.md#per-host-migration-history)
+explains why these files stay local.
 
-`LocalMigrationTestRunner.setup_databases` ([`tg/test_runner.py`](../../tg/test_runner.py))
-fixes that before the test database is created. For every installed app whose code lies
-under `BASE_DIR` and whose `migrations/` directory holds no `.py` file other than
-`__init__.py`, it sets `MIGRATION_MODULES[app_label] = None`. Django then treats the app
-as unmigrated and creates its tables directly from the current models (the "syncdb"
-path). `tg_schema` has real migrations and runs them as usual; they find every column
-already present and change nothing. `widgets` has no models.
+During database setup, `LocalMigrationTestRunner` uses
+`local_apps_without_migrations(base_dir, app_configs)` to set
+`MIGRATION_MODULES[app_label] = None` for project apps whose migrations directory has
+no Python migrations beyond `__init__.py`. Django creates those tables directly from
+the current models, including their constraints and indexes. The committed
+`tg_schema` chain stays enabled.
 
-Consequences:
-
-- Tests always see the current models; you never need `makemigrations` to run them.
-- If you have generated migrations locally (`makemigrations`, `update.sh`,
-  `setup_db.sh`), the runner leaves those apps alone and applies your local migration
-  files instead. Keep them current (`python manage.py makemigrations`) or tests run
-  against a stale schema.
+When an app has generated migration files, the policy keeps them enabled and logs a
+warning. Django applies the local history, which can differ from the current models
+if the files are stale. A clean checkout needs only `python manage.py test`. The
+explicit pytest settings and the screenshot fixture database use the same policy.
+[Test runner and shared policy](../../tg/docs/test-runner.md).
 
 The test database is a file, `db_test.sqlite3` in the repository root
 (`DATABASES["default"]["TEST"]["NAME"]`), not an in-memory database. Django creates it at
@@ -202,15 +198,13 @@ message.
 
 ## pytest
 
-`pytest` and `pytest-django` are installed by `requirements.txt`, but the repository has
-no pytest configuration: `pytest.ini` is listed in `.gitignore` and `pyproject.toml` has
-no `[tool.pytest]` section. pytest-django also does not use `TEST_RUNNER`, so the local
-apps' tables are not created the way `LocalMigrationTestRunner` creates them. If you run
-pytest, pass the settings module and disable migrations so every table is built from the
-models:
+`pytest` and `pytest-django` are in `requirements.txt`. pytest-django sets up its own
+database outside `TEST_RUNNER`. Select `tg.settings.test` explicitly to apply the
+shared test migration policy and keep the `tg_schema` chain enabled. Leave
+`DJANGO_ENVIRONMENT` unset or set it to `development` in the shell or `.env`.
 
 ```bash
-pytest --ds=tg.settings --nomigrations core/tests/test_query_budgets.py
+pytest --ds=tg.settings.test core/tests/test_query_budgets.py
 ```
 
 `manage.py test` remains the reference: when the two disagree, trust `manage.py test`.

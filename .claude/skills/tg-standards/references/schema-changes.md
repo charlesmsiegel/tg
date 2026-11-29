@@ -12,7 +12,7 @@ and walked through in
 
 | Database | Where its tables come from |
 |----------|----------------------------|
-| Test database | `tg.test_runner.LocalMigrationTestRunner` sets `MIGRATION_MODULES[label] = None` for every project app whose `migrations/` holds only `__init__.py`, so Django creates those tables from the current models. The guarded `tg_schema` migrations run afterward. |
+| Test database | The shared policy builds local-app tables from models when their migration packages are empty. Generated migrations stay enabled with a warning. The committed `tg_schema` chain stays enabled. See [Test runner](../../../../tg/docs/test-runner.md). |
 | Fresh install | `setup_db.sh` runs `reset_db --yes`, `makemigrations`, `migrate`: the local apps get migrations generated from the current models on that machine. |
 | Existing database | `update.sh` runs `git pull`, `makemigrations`, `migrate`. The committed `tg_schema` migrations bring databases whose local-app tables predate a change up to date, each change once. |
 
