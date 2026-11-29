@@ -5,7 +5,7 @@ the draft's facts and the step list; the pages hold the step heading, the points
 the backgrounds and effects bought so far, then the step's form (point spend, effects,
 or the Node / Library / Allies / Sanctum background forms).
 {% endcomment %}
-{% load tl sanitize_text %}
+{% load tl sanitize_text l10n %}
 {% block creation_title %}Create Chantry{% endblock creation_title %}
 {% block cover_title %}
     <span class="tl-cover__eyebrow">New chantry · Draft</span>
@@ -22,6 +22,10 @@ or the Node / Library / Allies / Sanctum background forms).
 {% endblock cover_body %}
 {% block cover_actions %}{% endblock cover_actions %}
 {% block heading %}
+    <input type="hidden" name="wizard_step" value="{{ object.creation_status|unlocalize }}">
+    {% if current_background %}
+        <input type="hidden" name="wizard_rating" value="{{ current_background.pk|unlocalize }}">
+    {% endif %}
     <header class="tl-chargen__head">
         <p class="tl-chargen__count">Step {{ object.creation_status|add:1|stringformat:"02d" }} of 07</p>
         <h2 class="tl-h1">

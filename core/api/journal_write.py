@@ -1,7 +1,5 @@
 """Dedicated bounded journal actions, reusing native owner/APPROVE policies."""
 
-import sqlite3
-
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import OperationalError
@@ -12,6 +10,7 @@ from rest_framework.response import Response
 
 from characters.models.core import CharacterModel
 from core.api.scene_journal import MAX_NATIVE_ID, GameReadView, entry_projection, hidden_get
+from core.db import sqlite_lock_conflict
 from core.permissions import PermissionManager
 from game.actions import JournalEntryCreateView, JournalResponseView
 from game.journal_api import JournalWriteError, append_prose, first_response
@@ -21,23 +20,6 @@ from game.security import can_read_private_record
 
 def complete_entry(entry):
     return entry_projection(entry) | {"st_message": entry.st_message}
-
-
-def sqlite_lock_conflict(exc):
-    cause = exc.__cause__
-    if not isinstance(cause, sqlite3.OperationalError):
-        return False
-    code = getattr(cause, "sqlite_errorcode", None)
-    if code is not None:
-        # Stable SQLite C base codes: BUSY=5, LOCKED=6 (including extensions).
-        return code & 0xFF in {5, 6}
-    # Python 3.10 exposes neither sqlite_errorcode nor SQLite error constants.
-    # Exact engine messages, scoped to a real sqlite3 cause, preserve its support.
-    return str(cause).split(":", 1)[0] in {
-        "database is locked",
-        "database table is locked",
-        "database schema is locked",
-    }
 
 
 class JournalWriteMixin:

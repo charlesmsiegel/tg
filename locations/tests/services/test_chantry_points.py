@@ -1,10 +1,14 @@
 """Tests for the chantry points service (M20 chantry costs and caps)."""
 
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from threading import Event
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
-from django.db import connection
-from django.test import TestCase
+from django.db import connection, transaction
+from django.test import TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 
 from characters.models.core.background_block import Background
@@ -64,6 +68,46 @@ class TestCostsAndCaps(ChantryPointsTestCase):
             self.assertFalse(svc.can_buy_ie(chantry))
             svc.remove_ie_dot(chantry)
             self.assertEqual(chantry.points, 4)
+
+    def test_wizard_advance_is_one_conditional_write_on_the_owning_table(self):
+        chantry = self.make_chantry(creation_status=3, status="Rev")
+        other_copy = Chantry.objects.get(pk=chantry.pk)
+
+        with CaptureQueriesContext(connection) as queries:
+            self.assertTrue(svc.advance_wizard_step(chantry, 3))
+
+        self.assertEqual(len(queries), 1)
+        table = connection.ops.quote_name("locations_locationmodel")
+        self.assertIn(f"UPDATE {table}", queries[0]["sql"])
+        self.assertEqual(chantry.creation_status, 4)
+        self.assertFalse(svc.advance_wizard_step(other_copy, 3))
+        self.assertEqual(other_copy.creation_status, 3)
+        chantry.refresh_from_db()
+        self.assertEqual(chantry.creation_status, 4)
+
+    def test_wizard_advance_rejects_closed_status_from_the_database(self):
+        chantry = self.make_chantry(creation_status=3, status="Un")
+        Chantry.objects.filter(pk=chantry.pk).update(status="Sub")
+
+        self.assertFalse(svc.advance_wizard_step(chantry, 3))
+        self.assertEqual(chantry.creation_status, 3)
+        chantry.refresh_from_db()
+        self.assertEqual(chantry.creation_status, 3)
+
+    def test_sqlite_purchase_claims_the_writer_before_reading(self):
+        if connection.vendor != "sqlite":
+            self.skipTest("SQLite uses a write to claim the database writer")
+        chantry = self.make_chantry(total_points=2)
+
+        with CaptureQueriesContext(connection) as queries:
+            svc.buy_background_dot(chantry, self.allies)
+
+        first_statement = next(
+            query["sql"]
+            for query in queries
+            if query["sql"].startswith(("UPDATE", "SELECT", "INSERT"))
+        )
+        self.assertIn('UPDATE "locations_chantry"', first_statement)
 
     def test_advance_background_step_only_when_currently_unaffordable(self):
         chantry = self.make_chantry(total_points=2, creation_status=1)
@@ -549,3 +593,64 @@ class TestFunding(ChantryPointsTestCase):
             with self.subTest(status=status):
                 chantry = self.make_chantry(total_points=10, status=status)
                 self.assertEqual(svc.add_points(chantry, 5), 15)
+
+
+class SQLiteChantryPurchaseConcurrencyTests(TransactionTestCase):
+    def setUp(self):
+        if connection.vendor != "sqlite" or connection.is_in_memory_db():
+            self.skipTest("Requires independent connections to a file-backed SQLite database")
+        self.chantry = Chantry.objects.create(name="Contended Chantry", total_points=2)
+        self.allies = Background.objects.create(name="Allies", property_name="allies")
+
+    def test_second_purchase_rechecks_the_committed_balance(self):
+        first_bought = Event()
+        second_writing = Event()
+
+        def first_purchase():
+            try:
+                with transaction.atomic():
+                    svc.buy_background_dot(self.chantry, self.allies)
+                    first_bought.set()
+                    if not second_writing.wait(10):
+                        raise AssertionError("The second purchase never attempted a write")
+            finally:
+                connection.close()
+
+        def mark_second_write(execute, sql, params, many, context):
+            if sql.startswith(("UPDATE", "INSERT", "BEGIN IMMEDIATE", "BEGIN EXCLUSIVE")):
+                second_writing.set()
+            return execute(sql, params, many, context)
+
+        def second_purchase():
+            try:
+                if not first_bought.wait(10):
+                    raise AssertionError("The first purchase never acquired the writer")
+                with connection.execute_wrapper(mark_second_write):
+                    return svc.buy_background_dot(self.chantry, self.allies)
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            first = workers.submit(first_purchase)
+            second = workers.submit(second_purchase)
+            with self.assertRaisesMessage(ValidationError, "Allies costs 2 points; 0 remain."):
+                second.result(timeout=15)
+            first.result(timeout=15)
+
+        self.assertEqual(self.chantry.backgrounds.get(bg=self.allies).rating, 1)
+        self.assertEqual(self.chantry.points, 0)
+
+    def test_deferred_reader_receives_a_retryable_error_on_writer_conflict(self):
+        if connection.transaction_mode not in (None, "DEFERRED"):
+            self.skipTest("Requires an outer deferred read transaction")
+        with (
+            closing(sqlite3.connect(str(connection.settings_dict["NAME"]))) as other,
+            transaction.atomic(),
+        ):
+            self.chantry.refresh_from_db()
+            other.execute("BEGIN IMMEDIATE")
+            with self.assertRaisesMessage(ValidationError, "Concurrent chantry change") as conflict:
+                svc.buy_background_dot(self.chantry, self.allies)
+
+        self.assertEqual(conflict.exception.code, "write_conflict")
+        self.assertFalse(self.chantry.backgrounds.exists())

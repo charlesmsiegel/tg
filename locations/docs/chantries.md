@@ -146,10 +146,11 @@ An effect can be integrated when its `rote_cost` is positive and at most
 
 Source: [`locations/services/chantry_points.py`](../services/chantry_points.py).
 
-Predicates read the chantry as passed. Mutations run inside `transaction.atomic()`,
-lock the chantry row with `select_for_update()`, re-check their preconditions against
-the locked row and raise `ValidationError` when a rule is broken or the chantry has
-been deleted. `MAX_BACKGROUND_RATING` is 5 and `MAX_IE_SCORE` is 10.
+Predicates read the chantry as passed. Mutations that read before writing acquire
+the database lock and re-check their preconditions inside a transaction. See
+[concurrent wizard changes](#concurrent-wizard-changes) for the PostgreSQL and
+SQLite behavior. Invalid mutations raise `ValidationError`.
+`MAX_BACKGROUND_RATING` is 5 and `MAX_IE_SCORE` is 10.
 
 | Function | Kind | Behaviour |
 |----------|------|-----------|
@@ -159,6 +160,7 @@ been deleted. `MAX_BACKGROUND_RATING` is 5 and `MAX_IE_SCORE` is 10.
 | `ie_purchase_error(chantry, *, points=None)` / `can_buy_ie(chantry)` | Predicate | The same for an Integrated Effects dot |
 | `affordable_backgrounds(chantry)` | Predicate | `(new, existing)`: allowed backgrounds not yet held, and held ratings, that can take one more dot now |
 | `has_affordable_purchase(chantry)` | Predicate | Any background or Integrated Effects dot is affordable |
+| `advance_wizard_step(chantry, expected_step)` | Mutation | Advances one step when the stored step matches and the chantry is open. Returns whether the update applied and updates the instance on success. |
 | `affordable_effects(chantry)` / `has_affordable_effect(chantry)` | Predicate | Effects that fit the remaining effect points and the rank |
 | `buy_background_dot(chantry, bg, *, note="", display_alt_name=False)` | Mutation | Creates the rating at 1 or raises the held one; returns the rating |
 | `buy_ie_dot(chantry)` | Mutation | Raises `integrated_effects_score`; returns the new score and updates the passed instance |
@@ -205,6 +207,28 @@ this, the generic router checks the `OBJECT_DETAIL` policy, so a user without
 `VIEW_FULL` sees only the public projection. All steps use the template
 `locations/mage/chantry/locgen.html` and post back to `/locations/<pk>/`.
 
+### Concurrent wizard changes
+
+The main wizard form carries `wizard_step`, the stored step when the page was
+rendered. When detailing an unfinished background, it also carries
+`wizard_rating`, that rating's ID. While the wizard is open, a mismatched
+value redirects the browser to the current page.
+The rating ID keeps a repeated submission from filling the next unfinished
+background on the same step. A purchase repeated on the same step uses the
+current eligibility checks. Legacy POSTs without these fields still use the
+current step and rating, so a replay from a legacy caller can look like a new
+submission.
+
+Before changing the chantry, the wizard reloads it and checks its open status
+and the user's edit permission. Step advances update the stored step only when
+it still matches the expected step. PostgreSQL uses `select_for_update()` on
+the Chantry row. On SQLite, the service starts with a single-table update to
+acquire the writer before checking affordability and the current state. A
+request whose earlier reads prevent it from acquiring the SQLite writer gets
+a validation error asking the user to refresh and retry. A separate reader
+can still block the enclosing request commit in SQLite rollback-journal mode.
+If that commit times out, Django rolls back the request.
+
 ### Step 1: backgrounds
 
 `ChantryPointForm` offers only what the service allows: the category (`Integrated
@@ -212,8 +236,8 @@ Effects`, `New Background`, `Existing Background`) and, chained to it, the backg
 from `affordable_backgrounds()`. Saving calls `buy_ie_dot()` or
 `buy_background_dot()`. Submitting with no purchase selected advances to step 2 when
 `has_affordable_purchase()` finds no available purchase. The service re-checks
-the rule under the row lock. If a purchase fails after form validation, the
-wizard shows the service's message on the same step.
+the rule inside the write transaction. If a purchase fails after form
+validation, the wizard shows the service's message on the same step.
 
 ### Step 2: Integrated Effects
 
