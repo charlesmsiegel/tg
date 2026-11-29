@@ -35,6 +35,23 @@ class Chantry(BackgroundBlock, LocationModel):
         "library",
     ]
 
+    TRAIT_COSTS = {
+        "allies": 2,
+        "arcane": 2,
+        "backup": 2,
+        "cult": 2,
+        "elders": 2,
+        "integrated_effects": 2,
+        "library": 2,
+        "retainers": 2,
+        "spies": 2,
+        "node": 3,
+        "resources": 3,
+        "enhancement": 4,
+        "requisitions": 4,
+        "sanctum": 5,
+    }
+
     INTEGRATED_EFFECTS_NUMBERS = {
         0: 0,
         1: 4,
@@ -215,7 +232,7 @@ class Chantry(BackgroundBlock, LocationModel):
         tot = 0
         for bgr in self.backgrounds.select_related("bg"):
             tot += self.bg_cost(bgr)
-        tot += self.integrated_effects_score * 2
+        tot += self.integrated_effects_score * self.trait_cost("integrated_effects")
         return tot
 
     def integrated_effects_number(self):
@@ -257,25 +274,14 @@ class Chantry(BackgroundBlock, LocationModel):
         return True
 
     def trait_cost(self, trait):
-        if trait in [
-            "allies",
-            "arcane",
-            "backup",
-            "cult",
-            "elders",
-            "integrated_effects",
-            "library",
-            "retainers",
-            "spies",
-        ]:
-            return 2
-        if trait in ["node", "resources"]:
-            return 3
-        if trait in ["enhancement", "requisitions"]:
-            return 4
-        if trait in ["sanctum"]:
-            return 5
-        return 1000
+        return self.TRAIT_COSTS.get(trait, 1000)
+
+    @classmethod
+    def trait_cost_groups(cls):
+        groups = {}
+        for trait, cost in cls.TRAIT_COSTS.items():
+            groups.setdefault(cost, []).append(trait.replace("_", " ").title())
+        return tuple((cost, tuple(labels)) for cost, labels in sorted(groups.items()))
 
     def points_spent(self):
         return self.total_cost()

@@ -2,7 +2,7 @@
 
 This page explains how the `locations` app builds its views and URL patterns from the
 registry, which access policy guards each action, which views carry custom behaviour,
-the routes outside the registry (wizards, aliases, AJAX), and the full list of
+the routes outside the registry (wizards, refunds, and aliases), and the full list of
 location URLs. It is for developers adding or changing a location page and for agents
 that link to or call one. The wizard flows themselves are described in
 [chantries](chantries.md) and [freeholds](freeholds.md).
@@ -49,7 +49,7 @@ declared policy in `RegistryViewMixin.dispatch()`; other routes are checked by
 | `CHARGEN_STEP` | The chantry wizard steps and freehold wizard steps | `EDIT_FULL` required and the object's `status` must be `Un` or `Rev`; otherwise 404 |
 | `ROUTER` | `GenericLocationDetailView`, `ChantryCreationView`, `FreeholdCreationView` | No check at the router; the target view is authorized |
 | `PUBLIC_INDEX` | `LocationIndexView` | Anyone; the view decides what to show |
-| `LOGIN` | `LoadExamplesView` | Login required; the view then requires `EDIT_FULL` on the chantry and answers 404 otherwise, as for a missing one |
+| `ACTION` | Chantry wizard refunds | POST only. Requires `EDIT_FULL` on an open chantry at the step that allows the refund. |
 
 As for items, non-staff users always receive the public list, so per-type list
 templates render only for staff.
@@ -138,7 +138,9 @@ permission result is cached across users, requests or link changes.
 | `/locations/mage/create/chantry/` | `locations:mage:create:chantry` | `ChantryBasicsView` | Chantry wizard entry |
 | `/locations/changeling/create/freehold/` | `locations:changeling:create:freehold` | `FreeholdBasicsView` | Freehold wizard entry |
 | `/locations/changeling/update/freehold/<pk>/` | `locations:changeling:update:freehold` | `FreeholdCreationView` | Freehold wizard router |
-| `/locations/mage/ajax/load_chantry_examples/` | `locations:mage:ajax:load_chantry_examples` | `LoadExamplesView` | JSON options (`?category=New Background` or `Existing Background`, `&object=<chantry pk>`) of backgrounds the chantry can afford; only the chantry's editors, others get 404 |
+| `/locations/mage/update/chantry/<pk>/remove-background/` | `locations:mage:update:chantry_remove_background` | `ChantryRemoveBackgroundView` | Refund one background dot by posting its `rating` ID on step 1 |
+| `/locations/mage/update/chantry/<pk>/remove-ie-dot/` | `locations:mage:update:chantry_remove_ie_dot` | `ChantryRemoveIntegratedEffectsDotView` | Refund one Integrated Effects dot by posting `ie=1` on step 1 or 2 |
+| `/locations/mage/update/chantry/<pk>/remove-effect/` | `locations:mage:update:chantry_remove_effect` | `ChantryRemoveEffectView` | Remove a selected effect by posting its `effect` ID on step 2 |
 | `/locations/mage/<type>/` | `locations:mage:<type>` | The type's list view | Aliases of every Mage list without `list/` in the path |
 | `/locations/hunter/safehouse/`, `/locations/hunter/hunting-ground/` | `locations:hunter:safehouse-list`, `locations:hunter:hunting-ground-list` | The Hunter list views | List aliases |
 

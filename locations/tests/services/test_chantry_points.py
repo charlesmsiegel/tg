@@ -1,5 +1,7 @@
 """Tests for the chantry points service (M20 chantry costs and caps)."""
 
+from unittest.mock import patch
+
 from django.core.exceptions import ValidationError
 from django.db import connection
 from django.test import TestCase
@@ -52,6 +54,36 @@ class TestCostsAndCaps(ChantryPointsTestCase):
         before = chantry.points
         svc.buy_ie_dot(chantry)
         self.assertEqual(before - chantry.points, 2)
+
+    def test_ie_price_drives_affordability_balance_and_refund(self):
+        chantry = self.make_chantry(total_points=4)
+        with patch.object(Chantry, "TRAIT_COSTS", {"integrated_effects": 3}, create=True):
+            self.assertTrue(svc.can_buy_ie(chantry))
+            svc.buy_ie_dot(chantry)
+            self.assertEqual(chantry.points, 1)
+            self.assertFalse(svc.can_buy_ie(chantry))
+            svc.remove_ie_dot(chantry)
+            self.assertEqual(chantry.points, 4)
+
+    def test_advance_background_step_only_when_currently_unaffordable(self):
+        chantry = self.make_chantry(total_points=2, creation_status=1)
+        self.assertFalse(svc.advance_background_step(chantry))
+        chantry.refresh_from_db()
+        self.assertEqual(chantry.creation_status, 1)
+
+        Chantry.objects.filter(pk=chantry.pk).update(total_points=1)
+        self.assertTrue(svc.advance_background_step(chantry))
+        self.assertFalse(svc.advance_background_step(chantry))
+        chantry.refresh_from_db()
+        self.assertEqual((chantry.creation_status, chantry.total_points), (2, 1))
+
+    def test_background_advance_uses_the_current_status(self):
+        chantry = self.make_chantry(total_points=1, creation_status=1, status="Un")
+        Chantry.objects.filter(pk=chantry.pk).update(status="Sub")
+
+        self.assertFalse(svc.advance_background_step(chantry))
+        chantry.refresh_from_db()
+        self.assertEqual(chantry.creation_status, 1)
 
     def test_only_allowed_backgrounds(self):
         chantry = self.make_chantry()
@@ -191,6 +223,23 @@ class TestRemoval(ChantryPointsTestCase):
         self.assertFalse(chantry.nodes.filter(pk=node.pk).exists())
         self.assertTrue(Node.objects.filter(pk=node.pk).exists())
 
+    def test_removal_detaches_a_node_after_its_background_reference_was_deleted(self):
+        chantry = self.make_chantry()
+        node = Node.objects.create(name="Well", rank=1)
+        chantry.add_node(node)
+        rating = self.rate(chantry, self.node, 1)
+        rating.linked_object = node
+        rating.complete = True
+        rating.save()
+        self.node.delete()
+        rating.refresh_from_db()
+        self.assertIsNone(rating.bg_id)
+
+        self.assertIsNone(svc.remove_background_dot(rating))
+
+        self.assertFalse(chantry.nodes.filter(pk=node.pk).exists())
+        self.assertTrue(Node.objects.filter(pk=node.pk).exists())
+
     def test_removal_detaches_linked_library(self):
         chantry = self.make_chantry()
         library = Library.objects.create(name="Stacks", rank=1)
@@ -268,12 +317,35 @@ class TestRemoval(ChantryPointsTestCase):
             svc.remove_background_dot(rating)
 
     def test_removal_error_none_for_a_background_less_rating(self):
-        """A rating whose bg was SET_NULL has no floor and can always be removed."""
+        """A positive rating whose background was deleted has no free-dot floor."""
         chantry = self.make_chantry()
         rating = self.rate(chantry, self.allies, 1)
         rating.bg = None
         rating.save()
         self.assertIsNone(svc.background_removal_error(rating))
+
+    def test_refusing_a_zero_dot_rating_preserves_it(self):
+        chantry = self.make_chantry()
+        for background in (None, self.allies):
+            with self.subTest(background=background):
+                rating = self.rate(chantry, background, 0)
+                self.assertIn("zero dots", svc.background_removal_error(rating) or "")
+                with self.assertRaisesMessage(ValidationError, "zero dots"):
+                    svc.remove_background_dot(rating)
+                rating.refresh_from_db()
+                self.assertEqual(rating.rating, 0)
+
+    def test_refunding_an_ie_dot_at_step_two_returns_to_backgrounds(self):
+        for old_step, new_step in ((1, 1), (2, 1), (3, 3)):
+            with self.subTest(old_step=old_step):
+                chantry = self.make_chantry(
+                    total_points=2, integrated_effects_score=1, creation_status=old_step
+                )
+
+                self.assertEqual(svc.remove_ie_dot(chantry), 0)
+                chantry.refresh_from_db()
+                self.assertEqual(chantry.creation_status, new_step)
+                self.assertEqual(chantry.points, 2)
 
     def test_removal_of_a_background_less_rating_succeeds(self):
         chantry = self.make_chantry()

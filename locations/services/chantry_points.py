@@ -1,4 +1,4 @@
-"""M20 chantry point rules: the single source of chantry costs and caps.
+"""M20 chantry point rules using the model's price and allowance tables.
 
 Predicates (``can_*``, ``*_error``, ``has_affordable_purchase``) read the
 chantry as passed. Mutations lock the chantry row with ``select_for_update``
@@ -181,6 +181,20 @@ def has_affordable_purchase(chantry):
     return bool(new or existing) or can_buy_ie(chantry)
 
 
+def advance_background_step(chantry):
+    """Advance an open chantry with no affordable purchases to Integrated Effects."""
+    with transaction.atomic():
+        locked = _lock(chantry)
+        if locked.status not in OPEN_STATUSES or locked.creation_status != 1:
+            return False
+        if has_affordable_purchase(locked):
+            return False
+        locked.creation_status = 2
+        locked.save(update_fields=["creation_status"])
+        chantry.creation_status = locked.creation_status
+        return True
+
+
 def buy_background_dot(chantry, bg, *, note="", display_alt_name=False):
     """Buy one dot of ``bg``: create its rating at 1 or raise the held one."""
     with transaction.atomic():
@@ -217,9 +231,10 @@ def buy_ie_dot(chantry):
 def background_removal_error(rating):
     """Why ``rating`` cannot lose a dot, or None when it can.
 
-    A rating whose ``bg`` was itself deleted (``SET_NULL``) has no property
-    name to look up a floor for, so it has no floor and can always be removed.
+    A positive rating whose ``bg`` was deleted (``SET_NULL``) has no free-dot floor.
     """
+    if rating.rating <= 0:
+        return "This background is already at zero dots."
     if rating.bg is None:
         return None
     floor = rating.chantry.free_dots(rating.bg.property_name)
@@ -231,9 +246,8 @@ def background_removal_error(rating):
 def _detach_linked_object(chantry, rating):
     linked_location_id = rating.linked_location_id
     if linked_location_id is not None:
-        # Only a Node lives in ``chantry.nodes``; a linked Library or Sanctum
-        # never does, so skip the M2M query for those.
-        if rating.bg is not None and rating.bg.property_name == "node":
+        # A legacy rating can lose its Background while still linking a Node.
+        if rating.bg is None or rating.bg.property_name == "node":
             chantry.nodes.remove(linked_location_id)
         if chantry.chantry_library_id == linked_location_id:
             chantry.chantry_library.contained_within.remove(chantry)
@@ -290,15 +304,21 @@ def ie_removal_error(chantry):
 
 
 def remove_ie_dot(chantry):
-    """Refund one Integrated Effects dot. Returns the new score."""
+    """Refund an Integrated Effects dot and reopen Backgrounds from step 2."""
     with transaction.atomic():
         locked = _lock(chantry)
         error = ie_removal_error(locked)
         if error:
             raise ValidationError(error)
         locked.integrated_effects_score -= 1
-        locked.save(update_fields=["integrated_effects_score"])
+        fields = ["integrated_effects_score"]
+        if locked.creation_status == 2:
+            # The refunded build points can be spent on the Backgrounds step.
+            locked.creation_status = 1
+            fields.append("creation_status")
+        locked.save(update_fields=fields)
         chantry.integrated_effects_score = locked.integrated_effects_score
+        chantry.creation_status = locked.creation_status
         return locked.integrated_effects_score
 
 

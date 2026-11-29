@@ -14,22 +14,12 @@ the initial d-none) for the chosen category.
             </tr>
         </thead>
         <tbody>
-            <tr>
-                <td>Allies, Arcane, Backup, Cult, Elders, Integrated Effects, Library, Retainers, Spies</td>
-                <td class="tl-num">2</td>
-            </tr>
-            <tr>
-                <td>Node, Resources</td>
-                <td class="tl-num">3</td>
-            </tr>
-            <tr>
-                <td>Enhancement, Requisitions</td>
-                <td class="tl-num">4</td>
-            </tr>
-            <tr>
-                <td>Sanctum</td>
-                <td class="tl-num">5</td>
-            </tr>
+            {% for cost, labels in trait_cost_groups %}
+                <tr>
+                    <td>{{ labels|join:", " }}</td>
+                    <td class="tl-num">{{ cost }}</td>
+                </tr>
+            {% endfor %}
         </tbody>
     </table>
 </section>

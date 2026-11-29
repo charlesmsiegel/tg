@@ -50,12 +50,27 @@ or the Node / Library / Allies / Sanctum background forms).
                     {% include "locations/tl/stat.html" with label="Available points" value=object.points of=object.total_points %}
                     {% include "locations/tl/stat.html" with label="Integrated effects points" value=object.current_ie_points of=object.integrated_effects_number %}
                 </div>
+                {% if can_refund_ie_dot %}
+                    <div>
+                        <button type="submit" class="tl-btn tl-btn--quiet" form="chantry-remove-ie-dot" name="ie" value="1">Remove an Integrated Effects dot</button>
+                    </div>
+                {% endif %}
             </section>
             <section class="tl-locgroup">
                 <h2 class="tl-subhead">Backgrounds</h2>
                 <div class="tl-stack">
-                    {% include "characters/tl/backgrounds.html" with backgrounds=object.backgrounds bare=True %}
-                    {% if not object.backgrounds.exists %}<p class="tl-muted">No backgrounds yet.</p>{% endif %}
+                    {% for background in object.backgrounds.all %}
+                        {% if background in background_refunds %}
+                            <div class="tl-scenerow">
+                                {% include "characters/tl/background_row.html" %}
+                                <button type="submit" class="tl-btn tl-btn--quiet" form="chantry-remove-background" name="rating" value="{{ background.pk }}" aria-label="Remove one {{ background.bg.name|default:'background' }} dot">Remove dot</button>
+                            </div>
+                        {% else %}
+                            {% include "characters/tl/background_row.html" %}
+                        {% endif %}
+                    {% empty %}
+                        <p class="tl-muted">No backgrounds yet.</p>
+                    {% endfor %}
                 </div>
             </section>
             {% if object.creation_status == 1 and object_perms.can_chargen %}
@@ -63,12 +78,11 @@ or the Node / Library / Allies / Sanctum background forms).
             {% endif %}
         {% endblock points %}
         {% block effects %}
-            {% if object.creation_status == 2 %}
-                {% if object_perms.can_chargen %}
-                    {% include "locations/mage/chantry/effects_form.html" %}
-                {% endif %}
-            {% elif object.creation_status > 2 %}
+            {% if object.creation_status > 2 or effect_refunds or object.creation_status == 2 and object_perms.can_chargen %}
                 {% include "locations/mage/chantry/tl/effect_rows.html" %}
+            {% endif %}
+            {% if object.creation_status == 2 and object_perms.can_chargen %}
+                {% include "locations/mage/chantry/effects_form.html" %}
             {% endif %}
         {% endblock effects %}
         {% if object_perms.can_chargen and object.creation_status > 2 and not form %}
@@ -101,3 +115,21 @@ or the Node / Library / Allies / Sanctum background forms).
         {% endif %}
     {% endif %}
 {% endblock buttons %}
+{% block after_content %}
+    {% if background_refunds %}
+        <form id="chantry-remove-background" action="{% url 'locations:mage:update:chantry_remove_background' object.pk %}" method="post">
+            {% csrf_token %}
+        </form>
+    {% endif %}
+    {% if can_refund_ie_dot %}
+        <form id="chantry-remove-ie-dot" action="{% url 'locations:mage:update:chantry_remove_ie_dot' object.pk %}" method="post">
+            {% csrf_token %}
+        </form>
+    {% endif %}
+    {% if effect_refunds %}
+        <form id="chantry-remove-effect" action="{% url 'locations:mage:update:chantry_remove_effect' object.pk %}" method="post">
+            {% csrf_token %}
+        </form>
+    {% endif %}
+    {{ block.super }}
+{% endblock after_content %}

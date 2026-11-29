@@ -934,6 +934,22 @@ class TestChantryRemoveForm(TestCase):
         form = ChantryRemoveForm({"rating": rating.pk, "ie": "on"}, chantry=self.chantry)
         self.assertFalse(form.is_valid())
 
+    def test_targeted_form_only_accepts_its_own_refund_kind(self):
+        rating = ChantryBackgroundRating.objects.create(
+            bg=self.allies, chantry=self.chantry, rating=1
+        )
+        self.chantry.integrated_effects_score = 2
+        self.chantry.save()
+        effect = Effect.objects.create(name="Chosen", forces=1)
+        self.chantry.integrated_effects.add(effect)
+        values = {"rating": rating.pk, "ie": "on", "effect": effect.pk}
+
+        for target in values:
+            for field, value in values.items():
+                with self.subTest(target=target, field=field):
+                    form = ChantryRemoveForm({field: value}, chantry=self.chantry, target=target)
+                    self.assertEqual(form.is_valid(), field == target, form.errors)
+
     def test_other_chantrys_rating_is_invalid(self):
         other = Chantry.objects.create(name="Other", total_points=20)
         foreign = ChantryBackgroundRating.objects.create(bg=self.allies, chantry=other, rating=2)

@@ -3,37 +3,37 @@ from typing import Any
 from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.db.models import Q
 from django.forms import ModelForm
-from django.http import Http404, HttpResponseRedirect
+from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
-from django.views import View
 from django.views.generic import CreateView, DetailView, FormView, ListView, UpdateView
 
 from characters.forms.core.linked_npc import LinkedNPCForm
-from characters.models.core.background_block import Background
-from core.ajax import dropdown_options_response
+from core.actions import ObjectActionView
 from core.mixins import (
     EditPermissionMixin,
     MessageMixin,
     ViewPermissionMixin,
     launch_chronicle,
 )
-from core.permissions import PermissionManager
+from core.permissions import Permission, PermissionManager
 from core.views.generic import DictView
 from game.models import Chronicle
 from locations.forms.mage.chantry import (
     ChantryCreateForm,
     ChantryEffectsForm,
     ChantryPointForm,
+    ChantryRemoveForm,
     funded,
 )
 from locations.forms.mage.library import LibraryForm
 from locations.forms.mage.node import NodeForm
 from locations.forms.mage.sanctum import SanctumForm
-from locations.models.mage.chantry import Chantry, ChantryBackgroundRating
+from locations.models.mage.chantry import Chantry
 from locations.registry import registry
-from locations.services.chantry_points import apply_type_grants
+from locations.services import chantry_points
 
 # Every field of the direct (ST) forms; chantry/form.html renders exactly these.
 DIRECT_FORM_FIELDS = [
@@ -148,7 +148,7 @@ class _ChantryCreateView(LoginRequiredMixin, MessageMixin, CreateView):
 
     def form_valid(self, form):
         response = super().form_valid(form)
-        apply_type_grants(self.object)
+        chantry_points.apply_type_grants(self.object)
         return response
 
 
@@ -179,77 +179,11 @@ class _ChantryUpdateView(EditPermissionMixin, MessageMixin, UpdateView):
             form.add_error("total_points", exc)
             return self.form_invalid(form)
         if "chantry_type" in form.changed_data:
-            apply_type_grants(self.object)
+            chantry_points.apply_type_grants(self.object)
         return response
 
 
 ChantryUpdateView = registry.view("locations.Chantry", "update")
-
-
-class LoadExamplesView(View):
-    """Background options for a chantry's point-spend step; only its editors may ask.
-
-    A chantry the user cannot edit gets the same 404 as a missing one, so the options
-    (and the chantry's existing ratings) never leak to other players.
-    """
-
-    def get(self, request, *args, **kwargs):
-        object_id = request.GET.get("object", "")
-        if not object_id.isascii() or not object_id.isdecimal():
-            raise Http404
-        m = get_object_or_404(Chantry, pk=int(object_id))
-        if not PermissionManager.user_can_edit(request.user, m, request=request):
-            raise Http404
-
-        category_choice = request.GET.get("category")
-        if category_choice == "New Background":
-            examples = Background.objects.filter(property_name__in=m.allowed_backgrounds).order_by(
-                "name"
-            )
-            if m.points < 5:
-                examples = examples.exclude(property_name__in=["sanctum"])
-            if m.points < 4:
-                examples = examples.exclude(property_name__in=["enhancement", "requisitions"])
-            if m.points < 3:
-                examples = examples.exclude(property_name__in=["node", "resources"])
-            if m.points < 2:
-                examples = examples.exclude(
-                    property_name__in=[
-                        "allies",
-                        "arcane",
-                        "backup",
-                        "cult",
-                        "elders",
-                        "library",
-                        "retainers",
-                        "spies",
-                    ]
-                )
-        elif category_choice == "Existing Background":
-            examples = ChantryBackgroundRating.objects.filter(chantry=m, rating__lt=5)
-            if m.points < 5:
-                examples = examples.exclude(bg__property_name__in=["sanctum"])
-            if m.points < 4:
-                examples = examples.exclude(bg__property_name__in=["enhancement", "requisitions"])
-            if m.points < 3:
-                examples = examples.exclude(bg__property_name__in=["node", "resources"])
-            if m.points < 2:
-                examples = examples.exclude(
-                    bg__property_name__in=[
-                        "allies",
-                        "arcane",
-                        "backup",
-                        "cult",
-                        "elders",
-                        "library",
-                        "retainers",
-                        "spies",
-                    ]
-                )
-        else:
-            examples = []
-
-        return dropdown_options_response(examples, label_attr="__str__")
 
 
 class ChantryBasicsView(LoginRequiredMixin, CreateView):
@@ -271,7 +205,7 @@ class ChantryBasicsView(LoginRequiredMixin, CreateView):
         chantry.creation_status = 1
         chantry.save()
         form.save_m2m()
-        apply_type_grants(chantry)
+        chantry_points.apply_type_grants(chantry)
         self.object = chantry
         return HttpResponseRedirect(chantry.get_absolute_url())
 
@@ -283,9 +217,9 @@ class ChantryObjectMixin:
         return get_object_or_404(Chantry, pk=self.kwargs["pk"])
 
 
-class ChantryPointsView(EditPermissionMixin, ChantryObjectMixin, FormView):
-    form_class = ChantryPointForm
+class _ChantryPurchaseView(EditPermissionMixin, ChantryObjectMixin, FormView):
     template_name = "locations/mage/chantry/locgen.html"
+    step = None
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -297,6 +231,7 @@ class ChantryPointsView(EditPermissionMixin, ChantryObjectMixin, FormView):
         context = super().get_context_data(**kwargs)
         context["object"] = self.object
         context["is_approved_user"] = True  # If we got here, user has permission
+        context["can_refund_ie_dot"] = self.object.integrated_effects_score > 0
         return context
 
     def get_success_url(self):
@@ -313,49 +248,110 @@ class ChantryPointsView(EditPermissionMixin, ChantryObjectMixin, FormView):
             return self.form_invalid(form)
         return super().form_valid(form)
 
+    @transaction.atomic
     def post(self, request, *args, **kwargs):
-        obj = self.get_object()
-        if obj.points < 2:
-            obj.creation_status += 1
-            obj.save()
+        # The wizard chose the step before we locked the row. A concurrent
+        # refund or purchase may already have moved it to another step.
+        obj = get_object_or_404(Chantry.objects.select_for_update(), pk=self.kwargs["pk"])
+        if obj.status not in chantry_points.OPEN_STATUSES or obj.creation_status != self.step:
+            return HttpResponseRedirect(obj.get_absolute_url())
+        self._cached_object = obj
+        PermissionManager.invalidate_request_cache(request)
+        if not self.has_permission():
+            raise PermissionDenied("Insufficient permissions")
+        if self.advance_step(obj):
             return HttpResponseRedirect(obj.get_absolute_url())
         return super().post(request, *args, **kwargs)
 
 
-class ChantryIntegratedEffectsView(EditPermissionMixin, ChantryObjectMixin, FormView):
-    form_class = ChantryEffectsForm
-    template_name = "locations/mage/chantry/locgen.html"
-
-    def get_form_kwargs(self):
-        kwargs = super().get_form_kwargs()
-        self.object = self.get_object()
-        kwargs["chantry"] = self.object
-        return kwargs
+class ChantryPointsView(_ChantryPurchaseView):
+    form_class = ChantryPointForm
+    step = 1
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["object"] = self.object
-        context["is_approved_user"] = True  # If we got here, user has permission
+        context["trait_cost_groups"] = Chantry.trait_cost_groups()
+        context["background_refunds"] = [
+            rating
+            for rating in self.object.backgrounds.select_related("bg")
+            if not chantry_points.background_removal_error(rating)
+        ]
         return context
 
-    def get_success_url(self):
-        return self.object.get_absolute_url()
+    def advance_step(self, obj):
+        if self.request.POST.get("category", ChantryPointForm.NO_PURCHASE) not in (
+            "",
+            ChantryPointForm.NO_PURCHASE,
+        ):
+            return False
+        return chantry_points.advance_background_step(obj)
 
-    def form_valid(self, form):
-        try:
-            form.save()
-        except ValidationError as error:
-            form.add_error(None, error)
-            return self.form_invalid(form)
-        return super().form_valid(form)
 
-    def post(self, request, *args, **kwargs):
-        obj = self.get_object()
-        if obj.current_ie_points() == 0:
-            obj.creation_status += 1
-            obj.save()
-            return HttpResponseRedirect(obj.get_absolute_url())
-        return super().post(request, *args, **kwargs)
+class ChantryIntegratedEffectsView(_ChantryPurchaseView):
+    form_class = ChantryEffectsForm
+    step = 2
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["effect_refunds"] = self.object.integrated_effects.all()
+        return context
+
+    def advance_step(self, obj):
+        data = self.request.POST
+        # A replayed Backgrounds submission can reach this step through the router.
+        if "category" in data or data.get("select") or data.get("select_or_create"):
+            return False
+        # Custom effects can still be created when the catalog has no options.
+        if obj.current_ie_points() != 0:
+            return False
+        obj.creation_status = 3
+        obj.save(update_fields=["creation_status"])
+        return True
+
+
+class _ChantryRefundView(ObjectActionView):
+    model = Chantry
+    permission = Permission.EDIT_FULL
+    form_class = ChantryRemoveForm
+    lock = True
+    target = None
+    steps = ()
+
+    def has_permission(self, subject):
+        return (
+            subject.status in chantry_points.OPEN_STATUSES
+            and subject.creation_status in self.steps
+            and super().has_permission(subject)
+        )
+
+    def get_form_kwargs(self):
+        return {**super().get_form_kwargs(), "chantry": self.object, "target": self.target}
+
+    def lock_object(self, obj):
+        return get_object_or_404(self.get_queryset().select_for_update(), pk=obj.pk)
+
+    def perform(self, form):
+        PermissionManager.invalidate_request_cache(self.request)
+        self.authorize()
+        return form.save()
+
+
+class ChantryRemoveBackgroundView(_ChantryRefundView):
+    target = "rating"
+    steps = (1,)
+    success_message = "Background dot refunded."
+
+
+class ChantryRemoveIntegratedEffectsDotView(_ChantryRefundView):
+    target = "ie"
+    steps = (1, 2)
+    success_message = "Integrated Effects dot refunded."
+
+
+class ChantryRemoveEffectView(_ChantryRefundView):
+    target = "effect"
+    steps = (2,)
+    success_message = "Integrated effect removed."
 
 
 class ChantryBackgroundView(EditPermissionMixin, ChantryObjectMixin, FormView):
@@ -480,4 +476,4 @@ class ChantryCreationView(DictView):
     default_redirect = ChantryDetailView
 
     def is_valid_key(self, obj, key):
-        return key in self.view_mapping and obj.status in {"Un", "Rev"}
+        return key in self.view_mapping and obj.status in chantry_points.OPEN_STATUSES
