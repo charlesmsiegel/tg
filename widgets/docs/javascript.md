@@ -42,19 +42,25 @@ these components or scripts that talk to them. The server side is in
 | `data-ajax-url`, `data-form-path` | Fetch options from the endpoint instead of the tree |
 | `data-empty-label` | Label of the empty option |
 
-Trees come from `<script type="application/json" data-chain-tree="<chain name>">`,
-keyed `"<parent field>:<parent value>"`. A field's name is taken from the select's
-`name` (or `id`) after the last `-`, so formset prefixes do not matter.
+Each chain instance groups selects with the same `data-chain-name` and Django
+field prefix inside the same formset row or HTML form. The manager reads the live
+`name` (or `id`) so added and renumbered rows keep their own chains. The part after
+the last `-` is the logical field name. A root's adjacent
+`<script type="application/json" data-chain-tree="<chain name>">` contains that
+instance's option tree, keyed `"<parent field>:<parent value>"`.
 
 When a select changes, the next select in the chain is filled (from the tree, or by
 `fetch` from the endpoint with `field`, `parent_value` and `form` parameters, showing
 "Loading..." and disabling the select meanwhile) and every select further down is reset
 to its empty option. Options get `data-*` attributes from each choice's `metadata`. The
-filled select fires `change` so the chain continues and conditional rules re-run. A
-failed request shows "Error loading".
+filled select fires `change` so the chain continues and conditional rules re-run.
+Each child accepts only its current request while the initiating parent and value
+are still current. Clearing a child or resetting it from an ancestor invalidates
+its pending request. A failed current request shows "Error loading".
 
 API: `ChainedSelect.init()`, `ChainedSelect.setValue(chainName, fieldName, value)`,
-`ChainedSelect.getValues(chainName)`.
+`ChainedSelect.getValues(chainName)`. The methods that take only a chain name use
+the last live instance with that name in document order.
 
 On interactive chargen pages chained selects use htmx attributes instead (see
 [chained selects](chained-selects.md#htmx-mode)) and `chained.js` is not loaded.

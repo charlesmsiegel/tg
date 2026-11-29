@@ -1043,6 +1043,220 @@ class StaticAssetsBrowserTests(SimpleTestCase):
         """,
         )
 
+    def test_chained_formset_rows_keep_individual_choice_trees(self):
+        class MeritFlawRow(ChainedSelectMixin, forms.Form):
+            mf = ChainedChoiceField(choices=[("", "Choose"), ("merit", "Merit")])
+            rating = ChainedChoiceField(parent_field="mf")
+
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.fields["rating"].choices_map = {"merit": [(self.prefix, "Rating")]}
+                self.rebuild_chains()
+
+        formset = forms.formset_factory(MeritFlawRow, extra=2)(prefix="merit_flaw")
+        page = Template(
+            """
+            {% load formset_tags widget_media %}
+            <form>
+              {% formset formset %}
+                {{ subform.mf }}{{ subform.rating }}
+              {% endformset %}
+            </form>
+            {% page_media %}
+            """
+        ).render(Context({"formset": formset}))
+        self.run_browser(
+            page,
+            """
+            const parentId = row => 'id_merit_flaw-' + row + '-mf';
+            const option = row => get('id_merit_flaw-' + row + '-rating').options[1]?.value;
+            const choose = row => change(parentId(row), 'merit');
+            const add = document.querySelector('[data-formset-add="merit_flaw"]');
+
+            choose(0);
+            check(option(0) === 'merit_flaw-0', 'first row uses its own choice tree');
+            check(!option(1), 'unselected second row stays empty');
+            choose(1);
+            check(option(1) === 'merit_flaw-1', 'second row uses its own choice tree');
+            add.click();
+            choose(2);
+            check(option(2) === 'merit_flaw-2', 'added row uses its own choice tree');
+            check(option(0) === 'merit_flaw-0' && option(1) === 'merit_flaw-1',
+                  'adding and changing a row leaves earlier rows alone');
+
+            get(parentId(0)).closest('[data-formset-form]')
+                .querySelector('[data-formset-remove]').click();
+            change(parentId(0), '');
+            choose(0);
+            check(option(0) === 'merit_flaw-1', 'compacted row keeps its original choice tree');
+            check(option(1) === 'merit_flaw-2', 'its compacted sibling stays unchanged');
+            add.click();
+            choose(2);
+            check(option(2) === 'merit_flaw-2' && option(0) === 'merit_flaw-1',
+                  'reusing a row index does not overwrite another row');
+            change(parentId(1), '');
+            check(!option(1) && option(2) === 'merit_flaw-2',
+                  'compacted row can reset without affecting the row that reused its old index');
+            """,
+        )
+
+    def test_chained_ajax_ignores_late_responses_after_newer_values_and_reset(self):
+        root = ChainedSelect(
+            chain_name="remote",
+            form_path="allowed.Form",
+            choices=[("", "Choose"), ("old", "Old"), ("new", "New")],
+        )
+        child = ChainedSelect(
+            chain_name="remote",
+            chain_position=1,
+            parent_field="parent",
+            ajax_url=reverse("__chained_select_ajax__"),
+        )
+        self.run_browser(
+            root.render("parent", "", {"id": "parent"})
+            + child.render("child", "", {"id": "child"}),
+            """
+            const pending = new Map();
+            window.fetch = url => new Promise(resolve => {
+                pending.set(new URL(url).searchParams.get('parent_value'), resolve);
+            });
+            const complete = async value => {
+                pending.get(value)({ok: true, json: async () => ({choices: [
+                    {value, label: value}
+                ]})});
+                await new Promise(resolve => setTimeout(resolve, 20));
+            };
+            const option = () => get('child').options[1]?.value;
+            change('parent', 'old');
+            change('parent', 'new');
+            await complete('new');
+            check(option() === 'new', 'newer response populated child');
+            await complete('old');
+            check(option() === 'new', 'late response cannot replace newer options');
+
+            change('parent', 'old');
+            change('parent', '');
+            check(!option() && !get('child').disabled, 'empty parent resets child immediately');
+            await complete('old');
+            check(!option() && !get('child').disabled, 'late response cannot undo reset');
+            """,
+            root.media + child.media,
+        )
+
+    def test_chained_ajax_ignores_stale_grandchild_error_after_ancestor_reset(self):
+        root = ChainedSelect(
+            chain_name="remote",
+            form_path="allowed.Form",
+            choices=[("", "Choose"), ("old", "Old"), ("new", "New")],
+            choices_tree={
+                "parent:old": [{"value": "old-child", "label": "Old child"}],
+                "parent:new": [{"value": "new-child", "label": "New child"}],
+            },
+        )
+        child = ChainedSelect(chain_name="remote", chain_position=1, parent_field="parent")
+        grandchild = ChainedSelect(
+            chain_name="remote",
+            chain_position=2,
+            parent_field="child",
+            ajax_url=reverse("__chained_select_ajax__"),
+            empty_label="Choose a grandchild",
+        )
+        self.run_browser(
+            root.render("parent", "", {"id": "parent"})
+            + child.render("child", "", {"id": "child"})
+            + grandchild.render("grandchild", "", {"id": "grandchild"}),
+            """
+            const pending = new Map();
+            window.fetch = url => new Promise(resolve => {
+                pending.set(new URL(url).searchParams.get('parent_value'), resolve);
+            });
+            const errors = [];
+            console.error = (_, error) => errors.push(error.message);
+            const fail = async (value, message) => {
+                pending.get(value)({ok: false, status: 500, json: async () => ({error: message})});
+                await new Promise(resolve => setTimeout(resolve, 20));
+            };
+            const grandchild = get('grandchild');
+            change('parent', 'old');
+            change('child', 'old-child');
+            check(grandchild.disabled, 'initial grandchild request is pending');
+
+            change('parent', 'new');
+            check(!grandchild.disabled && grandchild.options[0].text === 'Choose a grandchild',
+                  'changing the ancestor resets the pending grandchild');
+            change('child', 'new-child');
+            await fail('old-child', 'stale error');
+            check(grandchild.disabled && grandchild.options[0].text === 'Loading...',
+                  'stale error cannot re-enable or change the pending grandchild');
+            check(errors.length === 0, 'stale error is ignored');
+
+            await fail('new-child', 'Could not load options');
+            check(!grandchild.disabled && grandchild.options.length === 1
+                  && grandchild.options[0].text === 'Error loading', 'current error restores control');
+            check(errors.join() === 'Could not load options', 'current JSON error feedback is read');
+            """,
+            root.media + child.media + grandchild.media,
+        )
+
+    def test_chained_ajax_resets_requests_invalidated_by_dom_changes(self):
+        root = ChainedSelect(
+            chain_name="remote",
+            form_path="allowed.Form",
+            choices=[("", "Choose"), ("old", "Old"), ("new", "New")],
+        )
+        middle = ChainedSelect(chain_name="remote", chain_position=1, parent_field="parent")
+        child = ChainedSelect(
+            chain_name="remote",
+            chain_position=2,
+            parent_field="parent",
+            ajax_url=reverse("__chained_select_ajax__"),
+            empty_label="Choose a child",
+        )
+        page = (
+            '<form id="mount"><div id="row" data-formset-form>'
+            + root.render("rows-0-parent", "", {"id": "parent"})
+            + child.render("rows-0-child", "", {"id": "child"})
+            + '</div></form><template id="extra">'
+            + middle.render("rows-0-middle", "", {"id": "middle"})
+            + "</template>"
+        )
+        self.run_browser(
+            page,
+            """
+            const pending = [];
+            window.fetch = () => new Promise(resolve => pending.push(resolve));
+            const finish = async () => {
+                pending.shift()({ok: true, json: async () => ({choices: [
+                    {value: 'obsolete', label: 'Obsolete'}
+                ]})});
+                await new Promise(resolve => setTimeout(resolve, 20));
+            };
+            const row = get('row');
+            const child = get('child');
+            const reset = () => !child.disabled && child.value === ''
+                && child.options.length === 1 && child.options[0].text === 'Choose a child';
+            const swap = () => row.dispatchEvent(new Event('htmx:afterSwap', {bubbles: true}));
+            const failures = [];
+
+            change('parent', 'old');
+            check(child.disabled && pending.length === 1, 'request starts before detachment');
+            row.remove();
+            await finish();
+            get('mount').appendChild(row);
+            swap();
+            if (!reset()) failures.push('reinserted row must show the enabled empty option');
+
+            change('parent', 'new');
+            check(child.disabled && pending.length === 1, 'request starts before insertion');
+            row.insertBefore(get('extra').content.firstElementChild.cloneNode(true), child);
+            swap();
+            await finish();
+            if (!reset()) failures.push('inserted intermediate makes the old child response stale');
+            check(!failures.length, failures.join(' / '));
+            """,
+            root.media + middle.media + child.media,
+        )
+
     def test_chained_ajax_request_protocol_and_response_metadata(self):
         ajax_url = reverse("__chained_select_ajax__")
         root = ChainedSelect(

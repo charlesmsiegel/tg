@@ -1,154 +1,157 @@
 (function() {
     'use strict';
 
-    // Prevent double-initialization
     if (window.ChainedSelect) return;
+
+    // Legacy formsets can put their empty Django form in a hidden div.
+    const selectSelector = 'select[data-chained-select][data-chain-name]:not([name*="-__prefix__-"])';
 
     class ChainedSelectManager {
         constructor() {
-            this.chains = {};
-            this.choiceTrees = {};
             this.initialized = new WeakSet();
+            this.requests = new WeakMap();
+            this.choiceTrees = new WeakMap();
         }
 
         init() {
-            this.loadEmbeddedTrees();
-            document.querySelectorAll('[data-chained-select]').forEach(select => {
-                if (!this.initialized.has(select)) {
-                    this.registerSelect(select);
-                    this.initialized.add(select);
-                }
-            });
-        }
-
-        loadEmbeddedTrees() {
-            document.querySelectorAll('script[data-chain-tree]').forEach(script => {
-                const chainName = script.dataset.chainTree;
-                try {
-                    this.choiceTrees[chainName] = JSON.parse(script.textContent);
-                } catch (e) {
-                    console.error(`ChainedSelect: Failed to parse tree for ${chainName}:`, e);
-                }
-            });
-        }
-
-        registerSelect(select) {
-            const chainName = select.dataset.chainName;
-            const position = parseInt(select.dataset.chainPosition, 10);
-            const parentFieldName = select.dataset.parentField;
-            const ajaxUrl = select.dataset.ajaxUrl;
-            const formPath = select.dataset.formPath;
-            const emptyLabel = select.dataset.emptyLabel || '---------';
-
-            if (!chainName) return;
-
-            if (!this.chains[chainName]) {
-                this.chains[chainName] = { selects: {}, order: [], formPath: formPath };
+            this.choiceTrees = new WeakMap();
+            for (const select of document.querySelectorAll(selectSelector)) {
+                if (!select.dataset.chainName || this.initialized.has(select)) continue;
+                this.initialized.add(select);
+                select.addEventListener('change', () => this.handleChange(select));
             }
+        }
 
-            const chain = this.chains[chainName];
-            const fieldName = this.getFieldName(select);
+        scopeFor(select) {
+            return select.closest('[data-formset-form], form') || document;
+        }
 
-            if (formPath) chain.formPath = formPath;
+        chainControls(select) {
+            const scope = this.scopeFor(select);
+            const chainName = select.dataset.chainName;
+            const prefix = this.prefixFor(select);
+            // FormsetManager compacts HTML names without replacing surviving rows.
+            return Array.from(scope.querySelectorAll(selectSelector))
+                .filter(control => control.dataset.chainName === chainName
+                    && this.scopeFor(control) === scope && this.prefixFor(control) === prefix)
+                .sort((a, b) => a.dataset.chainPosition - b.dataset.chainPosition);
+        }
 
-            chain.selects[fieldName] = {
-                element: select,
-                position: position,
-                parentFieldName: parentFieldName,
-                ajaxUrl: ajaxUrl,
-                formPath: formPath,
-                emptyLabel: emptyLabel
-            };
-
-            chain.order = Object.keys(chain.selects).sort((a, b) =>
-                chain.selects[a].position - chain.selects[b].position
-            );
-
-            select.addEventListener('change', () => this.handleChange(chainName, fieldName));
+        prefixFor(select) {
+            const name = select.name || select.id;
+            return name.slice(0, name.lastIndexOf('-') + 1);
         }
 
         getFieldName(select) {
             const name = select.name || select.id;
-            const parts = name.split('-');
-            return parts[parts.length - 1];
+            return name.slice(name.lastIndexOf('-') + 1);
         }
 
-        handleChange(chainName, fieldName) {
-            const chain = this.chains[chainName];
-            const changedInfo = chain.selects[fieldName];
-            const changedPosition = changedInfo.position;
-            const newValue = changedInfo.element.value;
+        treeFor(root) {
+            // ChainedSelect.render places the tree immediately after its root.
+            const script = root.nextElementSibling;
+            const chainName = root.dataset.chainName;
+            if (!script?.matches('script[data-chain-tree]') || script.dataset.chainTree !== chainName) {
+                return null;
+            }
+            if (!this.choiceTrees.has(script)) {
+                let tree = null;
+                try {
+                    tree = JSON.parse(script.textContent);
+                } catch (error) {
+                    console.error(`ChainedSelect: Failed to parse tree for ${chainName}:`, error);
+                }
+                this.choiceTrees.set(script, tree);
+            }
+            return this.choiceTrees.get(script);
+        }
 
-            const children = chain.order.filter(name =>
-                chain.selects[name].position > changedPosition
+        childrenAfter(parent, controls) {
+            return controls.filter(control =>
+                Number(control.dataset.chainPosition) > Number(parent.dataset.chainPosition)
             );
+        }
 
+        handleChange(parent) {
+            if (!parent.isConnected) return;
+            const controls = this.chainControls(parent);
+            const children = this.childrenAfter(parent, controls);
             if (children.length === 0) return;
 
-            this.updateChildSelect(chainName, children[0], fieldName, newValue);
-            children.slice(1).forEach(childName => this.resetSelect(chainName, childName));
+            this.updateChildSelect(parent, children[0], controls);
+            children.slice(1).forEach(child => this.resetSelect(child));
         }
 
-        async updateChildSelect(chainName, childFieldName, parentFieldName, parentValue) {
-            const chain = this.chains[chainName];
-            const childInfo = chain.selects[childFieldName];
-            const select = childInfo.element;
-            const tree = this.choiceTrees[chainName];
-
-            if (tree && !childInfo.ajaxUrl) {
-                const key = `${parentFieldName}:${parentValue}`;
-                const choices = tree[key] || [];
-                this.setOptions(select, childInfo.emptyLabel, choices);
+        async updateChildSelect(parent, select, controls) {
+            const parentValue = parent.value;
+            const ajaxUrl = select.dataset.ajaxUrl;
+            const emptyLabel = select.dataset.emptyLabel || '---------';
+            if (!ajaxUrl) {
+                const tree = this.treeFor(controls[0]);
+                if (!tree) {
+                    this.resetSelect(select);
+                    return;
+                }
+                const key = `${this.getFieldName(parent)}:${parentValue}`;
+                if (this.requests.delete(select)) select.disabled = false;
+                this.setOptions(select, emptyLabel, tree[key] || []);
                 select.dispatchEvent(new Event('change', { bubbles: true }));
                 return;
             }
 
-            if (!childInfo.ajaxUrl) {
-                this.resetSelect(chainName, childFieldName);
+            if (!parentValue) {
+                this.resetSelect(select);
                 return;
             }
 
+            const request = {};
+            this.requests.set(select, request);
             select.disabled = true;
             this.setOptions(select, 'Loading...', []);
 
-            if (!parentValue) {
-                this.resetSelect(chainName, childFieldName);
-                return;
-            }
+            const canApplyResponse = () => {
+                if (this.requests.get(select) !== request) return false;
+                if (select.isConnected && parent.isConnected && parent.value === parentValue
+                    && this.childrenAfter(parent, this.chainControls(parent))[0] === select) return true;
+                this.resetSelect(select);
+                return false;
+            };
 
             try {
-                const url = new URL(childInfo.ajaxUrl, window.location.origin);
-                url.searchParams.set('field', childFieldName);
+                const url = new URL(ajaxUrl, window.location.origin);
+                url.searchParams.set('field', this.getFieldName(select));
                 url.searchParams.set('parent_value', parentValue);
 
-                const formPath = childInfo.formPath || chain.formPath;
+                const formPath = select.dataset.formPath
+                    || controls.find(control => control.dataset.formPath)?.dataset.formPath;
                 if (formPath) url.searchParams.set('form', formPath);
 
                 const response = await fetch(url, {
                     headers: { 'X-Requested-With': 'XMLHttpRequest' }
                 });
 
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-                const data = await response.json();
-                if (data.error) throw new Error(data.error);
-
-                this.setOptions(select, childInfo.emptyLabel, data.choices || []);
+                const data = await response.json().catch(error => {
+                    if (response.ok) throw error;
+                    return {};
+                });
+                if (!canApplyResponse()) return;
+                if (!response.ok || data.error) throw new Error(data.error || `HTTP ${response.status}`);
+                this.setOptions(select, emptyLabel, data.choices || []);
                 select.disabled = false;
                 select.dispatchEvent(new Event('change', { bubbles: true }));
-
             } catch (error) {
+                if (!canApplyResponse()) return;
                 console.error('ChainedSelect error:', error);
                 this.setOptions(select, 'Error loading', []);
                 select.disabled = false;
+            } finally {
+                if (this.requests.get(select) === request) this.requests.delete(select);
             }
         }
 
-        resetSelect(chainName, fieldName) {
-            const chain = this.chains[chainName];
-            const info = chain.selects[fieldName];
-            const select = info.element;
-            this.setOptions(select, info.emptyLabel, []);
+        resetSelect(select) {
+            this.requests.delete(select);
+            this.setOptions(select, select.dataset.emptyLabel || '---------', []);
             select.disabled = false;
             select.value = '';
         }
@@ -179,22 +182,25 @@
             }
         }
 
+        chainByName(chainName) {
+            const matches = document.querySelectorAll(
+                `${selectSelector}[data-chain-name="${CSS.escape(chainName)}"]`
+            );
+            const last = matches[matches.length - 1];
+            return last ? this.chainControls(last) : [];
+        }
+
         setValue(chainName, fieldName, value) {
-            const chain = this.chains[chainName];
-            if (!chain || !chain.selects[fieldName]) return;
-            const select = chain.selects[fieldName].element;
+            const select = this.chainByName(chainName).find(item => this.getFieldName(item) === fieldName);
+            if (!select) return;
             select.value = value;
-            this.handleChange(chainName, fieldName);
+            this.handleChange(select);
         }
 
         getValues(chainName) {
-            const chain = this.chains[chainName];
-            if (!chain) return {};
-            const values = {};
-            chain.order.forEach(fieldName => {
-                values[fieldName] = chain.selects[fieldName].element.value;
-            });
-            return values;
+            return Object.fromEntries(
+                this.chainByName(chainName).map(select => [this.getFieldName(select), select.value])
+            );
         }
     }
 
