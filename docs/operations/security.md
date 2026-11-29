@@ -193,7 +193,7 @@ parsed, not stored in `media/`.
 | `SECRET_KEY` | Environment or `.env`. Rotating it logs everyone out and invalidates password-reset links. |
 | `EMAIL_HOST_PASSWORD` | Environment or `.env`. |
 | Redis password | Inside `REDIS_URL`. |
-| Database password | `DB_PASSWORD`, only if you enable a PostgreSQL or MySQL block. |
+| Database password | `DB_PASSWORD` when the production backend requires a password. |
 
 `.env`, `tg/secrets.py`, `local_settings.py`, `db.sqlite3` and `*.log` are gitignored. Keep
 `.env` readable only by the account that runs the server. Logs can contain user names and

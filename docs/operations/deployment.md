@@ -14,13 +14,13 @@ equivalents.
 |-----------|----------------------|------|
 | Django application under an ASGI server | [`tg/asgi.py`](../../tg/asgi.py), `daphne` in [`requirements.txt`](../../requirements.txt) | HTTP pages and the scene-chat WebSocket |
 | Redis | Settings only ([`tg/settings/production.py`](../../tg/settings/production.py)) | Cache, sessions and the Channels layer |
-| Database | SQLite by default ([`tg/settings/base.py`](../../tg/settings/base.py)) | All application data |
+| Database | SQLite by default or a production backend selected with `DB_ENGINE` ([Database](#database)) | All application data |
 | Reverse proxy | [`clean_install.sh`](../../clean_install.sh) installs nginx | TLS, `/static/` and `/media/`, WebSocket upgrade, request size limits |
 | Process manager | [`clean_install.sh`](../../clean_install.sh) installs `tg.service` | Starts, restarts and supervises the ASGI server |
 
-Writable paths under the repository root: `db.sqlite3` and its directory (SQLite writes
-journal files beside it), `logs/`, `media/` (uploads) and `collected_static/` (written by
-`collectstatic`).
+The service account needs write access to `logs/`, `media/`, and `collected_static/`.
+With SQLite, it also needs write access to `db.sqlite3` and its directory for SQLite's
+journal files.
 
 ## Automated clean Ubuntu Server install
 
@@ -39,7 +39,7 @@ immediately and keeps that authorization alive for the install. The script never
 The installer:
 
 - installs Python build dependencies, nginx, Redis, SQLite tools, TLS tools and ACL support;
-- creates/reuses `.venv` and installs `requirements.txt`;
+- creates or reuses `.venv` and installs `requirements.txt`;
 - runs `makemigrations`, `migrate`, `collectstatic`, `populate_gamedata`, and
   `check --deploy`;
 - installs and enables `tg.service`, running Daphne on `127.0.0.1:8000`;
@@ -47,6 +47,10 @@ The installer:
   serving;
 - creates a self-signed first-boot TLS certificate so HTTPS works immediately, then performs
   an HTTPS smoke test through nginx.
+
+The installer is set up for SQLite. For PostgreSQL, provision the database and
+install the optional driver in the runtime virtual environment before you run
+migrations. See [First deploy](#first-deploy).
 
 The self-signed certificate is intentionally only a bootstrap certificate. Replace
 `/etc/ssl/tg/tg-selfsigned.crt` and `/etc/ssl/tg/tg-selfsigned.key` (or update the nginx
@@ -103,7 +107,11 @@ Production reads the following variables.
 | `SESSION_EXPIRE_AT_BROWSER_CLOSE` | `production.py` | No | `False` | |
 | `ADMIN_EMAILS` | `production.py` | No | empty | Builds `ADMINS` and `MANAGERS`; see [Logging and monitoring](logging-and-monitoring.md#admins-and-error-email). |
 | `REDIS_URL` | `production.py` | Yes, in practice | `redis://127.0.0.1:6379/1` (cache), `redis://127.0.0.1:6379/0` (channels) | One URL for cache, sessions and channel layer. |
-| `DB_CONN_MAX_AGE` | `production.py` | No | `600` | Persistent connection lifetime for the default database. |
+| `DB_ENGINE` | `production.py` | No | `django.db.backends.sqlite3` | Dotted path to the Django database backend. |
+| `DB_NAME` | `production.py` | For non-SQLite | none | A blank or missing database name raises `ImproperlyConfigured`. |
+| `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | `production.py` | No | empty | Connection parameters for a non-SQLite backend. |
+| `DB_SSLMODE` | `production.py` | No | driver default | PostgreSQL connection TLS mode. |
+| `DB_CONN_MAX_AGE` | `production.py` | No | `600` | Persistent connection lifetime in seconds for the selected backend. |
 | `EMAIL_BACKEND` | `base.py` | Yes, for mail | console backend | Neither `base.py` nor `production.py` changes the default, so without this variable password-reset mail is printed to the server's stdout. |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_TIMEOUT` | `base.py` | For SMTP | `localhost`, `25`, `False`, `False`, empty, empty, `30` | SMTP connection settings. |
 | `DEFAULT_FROM_EMAIL`, `SERVER_EMAIL` | `base.py` | No | `noreply@tellurian-games.com`; `SERVER_EMAIL` defaults to `DEFAULT_FROM_EMAIL` | |
@@ -113,37 +121,60 @@ Notes on `.env.example`:
 
 - There is no debug variable: development always has `DEBUG = True`; production always has
   `DEBUG = False`.
-- The `DB_*` variables other than `DB_CONN_MAX_AGE`, and the AWS and Mailgun variables, are read
-  only by commented-out code or by packages that are not in `requirements.txt`
-  (`django-ses`, `django-anymail`, `django-storages`, `boto3`).
+- The `DB_*` variables configure production. The default SQLite setup uses
+  `DB_CONN_MAX_AGE` and keeps the database paths from `base.py`.
 
 The full list of settings, including non-environment ones, is in the
 [settings reference](../reference/settings.md).
 
 ## Database
 
-`base.py` defines one database:
+Production keeps `ATOMIC_REQUESTS = True` for the selected backend. `DB_CONN_MAX_AGE`
+sets the connection lifetime in seconds and defaults to `600`. Use `0` to close the
+connection at the end of each request. A blank `DB_ENGINE` raises `ImproperlyConfigured`.
+Development, the configured pytest settings, and screenshot captures use SQLite.
 
-| Key | Value |
-|-----|-------|
-| `ENGINE` | `django.db.backends.sqlite3` |
-| `NAME` | `BASE_DIR / "db.sqlite3"` (repository root) |
-| `ATOMIC_REQUESTS` | `True`: each request runs in one transaction |
-| `TEST.NAME` | `db_test.sqlite3` |
+### SQLite
 
-`production.py` keeps SQLite and adds `CONN_MAX_AGE` from `DB_CONN_MAX_AGE` (default 600
-seconds); `DB_CONN_MAX_AGE=0` closes the connection at the end of each request.
-
-`production.py` also contains **commented-out** PostgreSQL and MySQL `DATABASES` blocks that
-read `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_CONN_MAX_AGE` and (PostgreSQL)
-`DB_SSLMODE`, with `ATOMIC_REQUESTS = True`. They are examples, not active configuration. To
-use one, uncomment it and install the database driver yourself: no PostgreSQL or MySQL driver
-is in `requirements.txt`. Tables are created the same way on any backend (see
-[First deploy](#first-deploy)).
-
-With SQLite, the application, every management command and every ASGI process must run on
-the same host and see the same file. Back it up as described in
+By default, production uses `django.db.backends.sqlite3` with `db.sqlite3` and
+`db_test.sqlite3` in the repository root. All application processes and management
+commands must run on the same host and use the same database file. See
 [Maintenance](maintenance.md#backups).
+
+### PostgreSQL
+
+Set `DB_ENGINE=django.db.backends.postgresql` and `DB_NAME` in the production environment
+or `.env`. Set `DB_USER`, `DB_PASSWORD`, `DB_HOST`, and `DB_PORT` as needed for your database
+connection. Set `DB_SSLMODE` if you want to pass an explicit `sslmode` to the driver.
+The commented PostgreSQL example in [`.env.example`](../../.env.example) shows these
+variables together.
+
+Django 5.2 supports PostgreSQL 14 and later. Install the optional Psycopg driver in the
+virtual environment that runs Daphne and Django management commands.
+[Django PostgreSQL support](https://docs.djangoproject.com/en/5.2/ref/databases/#postgresql-notes)
+
+```bash
+python -m pip install "psycopg[binary]>=3.1.8"
+```
+
+See [Psycopg installation](https://www.psycopg.org/psycopg3/docs/basic/install.html) for
+platform-specific installation options.
+
+### Rehearse PostgreSQL migrations
+
+Before rolling out PostgreSQL, use the target release and an isolated PostgreSQL
+database to run `python manage.py makemigrations` followed by `python manage.py migrate`.
+For an existing PostgreSQL deployment, restore a recent database backup into the
+isolated environment and use the generated local migration files from the same backup
+set. Check the resulting schema and application behavior before applying the release
+to the live database.
+
+The committed `tg_schema` migrations quote identifiers through Django's backend. The
+legacy migration fixtures exercise SQLite, so test the migration chain against your
+PostgreSQL schema and data. See
+[Guarded migrations](../../tg_schema/README.md) and
+[Schema migrations](../architecture/schema-migrations.md).
+Moving existing SQLite data to PostgreSQL requires a separate data transfer.
 
 ## Redis
 
@@ -285,11 +316,17 @@ is explained in [Schema migrations](../architecture/schema-migrations.md).
 ## First deploy
 
 Run from the repository root with `DJANGO_ENVIRONMENT=production` exported and the other
-variables in `.env` or the environment:
+variables in `.env` or the environment. Create and activate the runtime virtual environment.
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
+```
+
+For PostgreSQL, complete the [database and driver setup](#postgresql) in this virtual
+environment before running the Django commands.
+
+```bash
 python manage.py makemigrations          # generates the local apps' initial migrations
 python manage.py migrate                 # creates tables; tg_schema migrations find nothing to do
 python manage.py collectstatic --noinput
@@ -370,7 +407,8 @@ command then exits with an error. Options (`--gameline`, `--only`,
       It loads the template engines, so it also catches template configuration errors that
       would otherwise appear only on the first page render.
 - [ ] `collectstatic` has run for this release, and the database, `media/` and generated
-      migrations are backed up.
+      migrations are backed up. For PostgreSQL, the [migration rehearsal](#rehearse-postgresql-migrations)
+      has passed.
 
 ## See also
 

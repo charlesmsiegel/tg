@@ -12,7 +12,7 @@ release that changes the schema. It is for operators. Install and update steps a
 
 | Path | Why | Notes |
 |------|-----|-------|
-| `db.sqlite3` | All application data | Use SQLite's online backup, not `cp`, while the server runs (below). |
+| Database | All application data | Use SQLite's online backup for `db.sqlite3` or the PostgreSQL backup tools for a PostgreSQL deployment. |
 | `media/` | Uploaded images | Plain files; copy with `tar` or `rsync`. |
 | `<app>/migrations/*.py` for `accounts`, `characters`, `core`, `game`, `items`, `locations` | Generated on this host by `makemigrations`; gitignored; they record which schema the database has | Back up with the database and restore them together. Without them, the next `makemigrations` generates fresh initial migrations that do not match the existing tables. See [Deployment](deployment.md#schema-generated-migrations-and-tg_schema). |
 | `.env` | Secrets and configuration | Store the copy as securely as the original. |
@@ -37,14 +37,17 @@ tar czf "backups/media-$(date +%F-%H%M).tgz" media
 If the `sqlite3` tool is not installed, Python's `sqlite3` module does the same with
 `Connection.backup()`. Keep backups off the host.
 
-If you have enabled one of the commented PostgreSQL or MySQL blocks in `production.py`, use that
-database's own dump tool instead; the migration files and `media/` still need backing up.
+### PostgreSQL
+
+Use `pg_dump` or your database provider's backup service. Keep the generated migration
+files and `media/` with the database backup. [PostgreSQL backup and restore](https://www.postgresql.org/docs/current/backup-dump.html)
 
 ### Restore
 
 1. Stop every ASGI process.
-2. Replace `db.sqlite3` with the backup copy, and delete any `db.sqlite3-journal` or
-   `db.sqlite3-wal` file left beside it.
+2. Restore the database. For SQLite, replace `db.sqlite3` with the backup copy and remove
+   any `db.sqlite3-journal` or `db.sqlite3-wal` file left beside it. For PostgreSQL, use the
+   restore tool that matches the backup format or your provider's restore process.
 3. Restore the generated migration files from the **same** backup set.
 4. Restore `media/`.
 5. Check out the code revision the backup was taken with, or a later one, then run

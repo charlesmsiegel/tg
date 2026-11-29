@@ -107,8 +107,11 @@ gameline = models.CharField(
 - CSRF: `CSRF_COOKIE_SAMESITE = "Strict"`, `CSRF_TRUSTED_ORIGINS` from the environment.
 - Sessions: stored in the cache (`SESSION_ENGINE = "django.contrib.sessions.backends.cache"`),
   `SESSION_COOKIE_AGE` (default two weeks), `SESSION_EXPIRE_AT_BROWSER_CLOSE`.
-- Database: the base SQLite database with `CONN_MAX_AGE` from `DB_CONN_MAX_AGE` (default
-  600). PostgreSQL and MySQL blocks are present as comments only.
+- Database defaults to the base SQLite configuration. `DB_ENGINE` selects a production
+  backend. A non-SQLite backend requires `DB_NAME` and accepts `DB_USER`, `DB_PASSWORD`,
+  `DB_HOST`, and `DB_PORT`. PostgreSQL can also use `DB_SSLMODE` and requires the optional
+  Psycopg driver. Production keeps `ATOMIC_REQUESTS = True` and takes `CONN_MAX_AGE` from
+  `DB_CONN_MAX_AGE` (default 600). See [Deployment](../../docs/operations/deployment.md#database).
 - Static files: `ManifestStaticFilesStorage` (content-hashed names; run `collectstatic`).
 - Cache: Redis through `django_redis` at `REDIS_URL` (default
   `redis://127.0.0.1:6379/1`), key prefix `tg`, `IGNORE_EXCEPTIONS = True` so a Redis
@@ -137,6 +140,10 @@ and write its files. See [Logging and monitoring](../../docs/operations/logging-
 | `DJANGO_ALLOWED_HOSTS` | both | `localhost,127.0.0.1` in development; required in production |
 | `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_TIMEOUT`, `DEFAULT_FROM_EMAIL`, `SERVER_EMAIL`, `PASSWORD_RESET_TIMEOUT`, `AUTH_THROTTLE_LIMIT`, `AUTH_THROTTLE_CLIENT_LIMIT`, `AUTH_THROTTLE_WINDOW` | base | see `base.py` |
 | `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS`, `SECURE_HSTS_INCLUDE_SUBDOMAINS`, `SECURE_HSTS_PRELOAD`, `CSRF_TRUSTED_ORIGINS`, `SESSION_COOKIE_AGE`, `SESSION_EXPIRE_AT_BROWSER_CLOSE`, `DB_CONN_MAX_AGE`, `ADMIN_EMAILS`, `REDIS_URL` | production | see `production.py` |
+| `DB_ENGINE` | production | `django.db.backends.sqlite3` |
+| `DB_NAME` | production for non-SQLite | required |
+| `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | production for non-SQLite | empty |
+| `DB_SSLMODE` | production for PostgreSQL | driver default |
 | `DJANGO_LOG_SQL` | development | `False` |
 
 Use `1`, `true`, `yes`, or `on` to enable a boolean setting and `0`, `false`, `no`, or `off`

@@ -9,10 +9,10 @@ in [docs/reference/settings.md](../../../../docs/reference/settings.md).
 
 | Aspect | Development (`tg/settings/development.py`) | Production (`tg/settings/production.py`) |
 |--------|--------------------------------------------|-------------------------------------------|
-| Selection | `DJANGO_ENVIRONMENT` unset or `development` | `DJANGO_ENVIRONMENT=production`; any other value raises `ValueError` |
+| Selection | `DJANGO_ENVIRONMENT` unset or `development` | `DJANGO_ENVIRONMENT=production`. An unknown value raises `ImproperlyConfigured`. |
 | `DEBUG` | `True` | `False` |
 | Secrets | `SECRET_KEY` has a dev default | `SECRET_KEY` and `DJANGO_ALLOWED_HOSTS` required (import fails without them) |
-| Database | SQLite `db.sqlite3`, `ATOMIC_REQUESTS=True` | Same SQLite database with `CONN_MAX_AGE` (`DB_CONN_MAX_AGE`, default 600) |
+| Database | SQLite `db.sqlite3`, `ATOMIC_REQUESTS=True` | SQLite by default. `DB_ENGINE` selects a production backend. `CONN_MAX_AGE` uses `DB_CONN_MAX_AGE` (default 600) |
 | Cache | `LocMemCache` | Redis (`REDIS_URL`), key prefix `tg`, `IGNORE_EXCEPTIONS=True` |
 | Sessions | Database | Cache (`SESSION_ENGINE = ...backends.cache`) |
 | Channel layer | In memory | Redis (`channels_redis`) |

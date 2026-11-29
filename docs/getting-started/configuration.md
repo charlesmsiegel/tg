@@ -94,7 +94,11 @@ Read in `production.py`; ignored in development.
 | `CSRF_TRUSTED_ORIGINS` | empty list | Comma-separated origins including the scheme, such as `https://example.com`. |
 | `SESSION_COOKIE_AGE` | `1209600` (two weeks) | Session lifetime in seconds (integer). |
 | `SESSION_EXPIRE_AT_BROWSER_CLOSE` | `False` | End the session when the browser closes. |
-| `DB_CONN_MAX_AGE` | `600` | `CONN_MAX_AGE` for the default database, in seconds (integer). |
+| `DB_ENGINE` | `django.db.backends.sqlite3` | Production backend module. See [Database deployment](../operations/deployment.md#database). |
+| `DB_NAME` | none | Required database name for a non-SQLite backend. |
+| `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | empty | Optional connection parameters for a non-SQLite backend. |
+| `DB_SSLMODE` | driver default | PostgreSQL connection TLS mode. |
+| `DB_CONN_MAX_AGE` | `600` | `CONN_MAX_AGE` for the selected database, in seconds (integer). |
 | `ADMIN_EMAILS` | empty | Comma-separated addresses, each plain (`a@example.com`) or named (`Jane Doe <jane@example.com>`). Builds `ADMINS` (a plain address is named `Admin`), who receive error email from Django's request handling and the project loggers. `MANAGERS` is the same list. |
 
 ### Development only
@@ -122,9 +126,7 @@ entries match the tables above; a few need a note:
 |-------|-----------------------|
 | `DJANGO_ENVIRONMENT=development` | Selects the settings module; `DEBUG` follows it (`True` in `development.py`, always `False` in `production.py`). There is no separate debug variable. |
 | `SECRET_KEY=django-insecure-...` | Overrides the development fallback key with another insecure one. Harmless in development; replace it in production. |
-| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_SSLMODE` (commented out) | Read only by the PostgreSQL and MySQL examples that are commented out in `production.py`. The active configuration is SQLite. |
-| `AWS_*`, `MAILGUN_*` (commented out) | Nothing reads them; the packages they refer to are not in `requirements.txt`. |
-| `MOZ_HEADLESS` (commented out) | Set by the test module that needs it. |
+| `DB_ENGINE` and the PostgreSQL connection variables (commented out) | Leaving these entries commented out preserves the production SQLite default. Uncomment and set the PostgreSQL connection variables when deploying with that backend. |
 
 ## What production must set
 
