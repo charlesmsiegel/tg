@@ -1,15 +1,46 @@
+import re
+from contextlib import contextmanager
+from html import unescape
+from urllib.parse import parse_qs, urlsplit
+
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.db.models.signals import post_init
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from game.models import Chronicle, ObjectType
+from items.models.changeling.treasure import Treasure
 from items.models.core.item import ItemModel
+from items.models.core.meleeweapon import MeleeWeapon
+from items.models.core.rangedweapon import RangedWeapon
+from items.models.core.thrownweapon import ThrownWeapon
 from items.models.core.weapon import Weapon
+from items.models.demon.relic import Relic
+from items.models.hunter.gear import HunterGear
 from items.models.mage import Grimoire, Wonder
+from items.models.mummy.relic import MummyRelic
 from items.models.vampire.artifact import VampireArtifact
 from items.models.werewolf import Fetish
 from items.models.wraith.artifact import WraithArtifact
+
+
+@contextmanager
+def capture_hydrated_items(*models):
+    hydrated = set()
+
+    def record_item(sender, instance, **kwargs):
+        hydrated.add(instance.pk)
+
+    for model in models:
+        post_init.connect(record_item, sender=model)
+    try:
+        yield hydrated
+    finally:
+        for model in models:
+            post_init.disconnect(record_item, sender=model)
 
 
 class TestItemIndexView(TestCase):
@@ -117,6 +148,9 @@ class TestItemIndexGrouping(TestCase):
     def test_tabs_and_groups_follow_implemented_line_order_with_generic_items_last(self):
         WraithArtifact.objects.create(name="Wraith Keepsake", chronicle=self.chronicle)
         VampireArtifact.objects.create(name="Vampire Talisman", chronicle=self.chronicle)
+        Treasure.objects.create(name="Changeling Treasure", chronicle=self.chronicle)
+        Relic.objects.create(name="Demon Relic", chronicle=self.chronicle)
+        MummyRelic.objects.create(name="Mummy Relic", chronicle=self.chronicle)
         Weapon.objects.create(name="Archive Weapon", chronicle=self.chronicle)
         ItemModel.objects.create(name="Archive Note", chronicle=self.chronicle)
 
@@ -125,7 +159,17 @@ class TestItemIndexGrouping(TestCase):
         with self.subTest(order="tabs"):
             self.assertEqual(
                 [(tab["key"], tab["count"]) for tab in response.context["line_tabs"]],
-                [("all", 7), ("wto", 1), ("mta", 2), ("wta", 1), ("vtm", 1), ("wod", 2)],
+                [
+                    ("all", 10),
+                    ("wto", 1),
+                    ("mta", 2),
+                    ("wta", 1),
+                    ("vtm", 1),
+                    ("ctd", 1),
+                    ("dtf", 1),
+                    ("mtr", 1),
+                    ("wod", 2),
+                ],
             )
         with self.subTest(order="groups"):
             self.assertEqual(
@@ -139,6 +183,9 @@ class TestItemIndexGrouping(TestCase):
                     ("Fetishes & Talens", ["Crow-Feather Knife"]),
                     ("Wraith items", ["Wraith Keepsake"]),
                     ("Vampire items", ["Vampire Talisman"]),
+                    ("Changeling items", ["Changeling Treasure"]),
+                    ("Demon items", ["Demon Relic"]),
+                    ("Mummy items", ["Mummy Relic"]),
                     ("Weapons", ["Archive Weapon"]),
                     ("Other items", ["Archive Note"]),
                 ],
@@ -165,3 +212,139 @@ class TestItemIndexGrouping(TestCase):
         self.assertEqual(response.context["selected_line"], "all")
         self.assertContains(response, "Loose Item")
         self.assertEqual([g["label"] for g in response.context["item_groups"]], ["Other items"])
+
+    def test_hunter_weapons_use_the_weapons_group_without_changing_line_counts(self):
+        weapon = HunterGear.objects.create(
+            name="Hunter Crossbow", chronicle=self.chronicle, gear_type="weapon"
+        )
+        tool = HunterGear.objects.create(
+            name="Hunter Radio", chronicle=self.chronicle, gear_type="communication"
+        )
+        generic = [
+            model.objects.create(name=model.__name__, chronicle=self.chronicle)
+            for model in (Weapon, MeleeWeapon, RangedWeapon, ThrownWeapon)
+        ]
+
+        response = self.client.get(reverse("items:index"), {"chronicle": self.chronicle.pk})
+        groups = {g["key"]: list(g["items"]) for g in response.context["item_groups"]}
+        self.assertCountEqual(groups["weapons"], [*generic, weapon])
+        self.assertEqual(groups["htr"], [tool])
+        self.assertIn(
+            ("htr", 2), [(tab["key"], tab["count"]) for tab in response.context["line_tabs"]]
+        )
+
+        hunter = self.client.get(
+            reverse("items:index"), {"chronicle": self.chronicle.pk, "line": "htr"}
+        )
+        groups = {g["key"]: list(g["items"]) for g in hunter.context["item_groups"]}
+        self.assertEqual(groups, {"weapons": [weapon], "htr": [tool]})
+        umbrella = self.client.get(
+            reverse("items:index"),
+            {"chronicle": self.chronicle.pk, "line": settings.UMBRELLA_GAMELINE},
+        )
+        self.assertCountEqual(
+            [item for group in umbrella.context["item_groups"] for item in group["items"]],
+            generic,
+        )
+
+
+class TestItemIndexScope(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.staff = get_user_model().objects.create_user("stockkeeper", is_staff=True)
+        cls.chronicle = Chronicle.objects.create(name="Selected Chronicle")
+        cls.other_chronicle = Chronicle.objects.create(name="Other Chronicle")
+
+    def setUp(self):
+        self.client.force_login(self.staff)
+        self.url = reverse("items:index")
+
+    def test_default_skips_a_chronicle_with_only_hidden_items(self):
+        hidden = Wonder.objects.create(
+            name="Hidden Wonder", chronicle=self.chronicle, display=False
+        )
+        shown = Wonder.objects.create(name="Visible Wonder", chronicle=self.other_chronicle)
+
+        default = self.client.get(self.url)
+        self.assertEqual(default.context["selected_chronicle"], self.other_chronicle)
+        self.assertEqual(default.context["item_count"], 1)
+        self.assertContains(default, shown.name)
+
+        explicit = self.client.get(self.url, {"chronicle": self.chronicle.pk})
+        self.assertEqual(explicit.context["selected_chronicle"], self.chronicle)
+        self.assertEqual(explicit.context["item_count"], 0)
+        self.assertEqual(explicit.context["item_groups"], [])
+        self.assertNotContains(explicit, hidden.name)
+
+    def test_only_selected_chronicle_and_line_are_hydrated(self):
+        shown = Wonder.objects.create(name="Selected Wonder", chronicle=self.chronicle)
+        params = {"chronicle": self.chronicle.pk, "line": "mta"}
+        self.client.get(self.url, params)
+        with CaptureQueriesContext(connection) as baseline:
+            self.client.get(self.url, params)
+
+        Wonder.objects.create(name="Other Wonder", chronicle=self.other_chronicle)
+        Wonder.objects.create(name="Hidden Wonder", chronicle=self.chronicle, display=False)
+        HunterGear.objects.create(name="Other line, same chronicle", chronicle=self.chronicle)
+        for number in range(4):
+            WraithArtifact.objects.create(name=f"Wraith {number}", chronicle=self.other_chronicle)
+            VampireArtifact.objects.create(name=f"Vampire {number}", chronicle=self.other_chronicle)
+
+        models = (ItemModel, Wonder, HunterGear, WraithArtifact, VampireArtifact)
+        with (
+            capture_hydrated_items(*models) as hydrated,
+            CaptureQueriesContext(connection) as expanded,
+        ):
+            response = self.client.get(self.url, params)
+
+        self.assertContains(response, shown.name)
+        with self.subTest(check="hydrated rows"):
+            self.assertEqual(hydrated, {shown.pk})
+        with self.subTest(check="bounded queries"):
+            item_tables = [
+                connection.ops.quote_name(model._meta.db_table)
+                for model in (*models, ItemModel.owned_by.through)
+            ]
+            baseline_count, expanded_count = (
+                sum(any(table in query["sql"] for table in item_tables) for query in queries)
+                for queries in (baseline, expanded)
+            )
+            self.assertGreater(baseline_count, 0)
+            self.assertEqual(expanded_count, baseline_count)
+
+    def test_pagination_is_bounded_stable_and_keeps_the_current_filters(self):
+        for number in range(199):
+            Wonder.objects.create(name=f"Index filler {number:03d}", chronicle=self.chronicle)
+        before_boundary = Wonder.objects.create(name="Tied Wonder", chronicle=self.chronicle)
+        after_boundary = Wonder.objects.create(name="Tied Wonder", chronicle=self.chronicle)
+        HunterGear.objects.create(name="Another line", chronicle=self.chronicle)
+        Wonder.objects.create(name="Another chronicle", chronicle=self.other_chronicle)
+        params = {"chronicle": self.chronicle.pk, "line": "mta"}
+
+        with capture_hydrated_items(ItemModel, Wonder) as hydrated:
+            first = self.client.get(self.url, params)
+        first_items = [obj for group in first.context["item_groups"] for obj in group["items"]]
+        self.assertEqual(len(first_items), 200)
+        self.assertEqual(first_items[-1], before_boundary)
+        self.assertNotIn(after_boundary, first_items)
+        self.assertEqual(hydrated, {item.pk for item in first_items})
+
+        second = self.client.get(self.url, {**params, "page": 2})
+        second_items = [obj for group in second.context["item_groups"] for obj in group["items"]]
+        self.assertEqual(second_items, [after_boundary])
+        for response in (first, second):
+            self.assertEqual(response.context["item_count"], 202)
+            self.assertIn(
+                ("mta", 201), [(tab["key"], tab["count"]) for tab in response.context["line_tabs"]]
+            )
+
+        for response, target in ((first, "2"), (second, "1")):
+            hrefs = re.findall(r'href="([^"]+)"', response.content.decode())
+            target_params = {
+                "chronicle": [str(self.chronicle.pk)],
+                "line": ["mta"],
+                "page": [target],
+            }
+            self.assertIn(
+                target_params, [parse_qs(urlsplit(unescape(href)).query) for href in hrefs]
+            )
