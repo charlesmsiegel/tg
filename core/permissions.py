@@ -183,7 +183,7 @@ class PermissionManager:
                 roles.add(Role.GAME_ST)
             if any(pk == chronicle_id for pk, _ in facts["st"]):
                 roles.add(Role.CHRONICLE_ST_VIEW)
-            name = settings.GAMELINES.get(gameline, {}).get("name")
+            name = PermissionManager._gameline_name(gameline)
             if name and (chronicle_id, name) in facts["st"]:
                 roles.add(Role.CHRONICLE_ST)
         return roles
@@ -218,6 +218,26 @@ class PermissionManager:
             if name in obj.__dict__:
                 setattr(resolved, name, obj.__dict__[name])
         return resolved
+
+    @staticmethod
+    def _gameline_name(gameline):
+        return settings.GAMELINES.get(gameline, {}).get("name")
+
+    @staticmethod
+    def manageable_chronicles(user, gameline):
+        """Return the chronicles the user may manage for the given game line."""
+        if not user.is_authenticated:
+            return Chronicle.objects.none()
+        if user.is_staff or user.is_superuser:
+            return Chronicle.objects.all()
+
+        manageable = Q(head_st=user)
+        if name := PermissionManager._gameline_name(gameline):
+            scoped_relationships = STRelationship.objects.filter(
+                chronicle_id=OuterRef("pk"), user=user, gameline__name=name
+            )
+            manageable |= Q(Exists(scoped_relationships))
+        return Chronicle.objects.filter(manageable)
 
     @staticmethod
     def can_manage_scope(user, chronicle, gameline, request=None):
@@ -308,7 +328,7 @@ class PermissionManager:
             )
             if relationships:
                 roles.add(Role.CHRONICLE_ST_VIEW)
-                name = settings.GAMELINES.get(gameline, {}).get("name")
+                name = PermissionManager._gameline_name(gameline)
                 if name and any(
                     relation.gameline and relation.gameline.name == name
                     for relation in relationships

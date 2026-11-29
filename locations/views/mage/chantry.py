@@ -1,11 +1,9 @@
 from typing import Any
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q
 from django.forms import ModelForm
 from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
@@ -17,11 +15,10 @@ from core.mixins import (
     EditPermissionMixin,
     MessageMixin,
     ViewPermissionMixin,
-    launch_chronicle,
 )
 from core.permissions import Permission, PermissionManager
 from core.views.generic import DictView
-from game.models import Chronicle
+from game.security import readable_chronicles
 from locations.forms.mage.chantry import (
     ChantryCreateForm,
     ChantryEffectsForm,
@@ -62,19 +59,14 @@ DIRECT_FORM_FIELDS = [
 
 
 def direct_create_chronicles(user):
-    """Chronicles in which user may create a chantry with the direct form.
+    return PermissionManager.manageable_chronicles(user, Chantry.gameline)
 
-    Mirrors PermissionManager.can_manage_scope for the Mage gameline: staff get
-    every chronicle; otherwise the chronicles the user heads or is a Mage ST of.
-    """
-    if not user.is_authenticated:
-        return Chronicle.objects.none()
-    if user.is_staff or user.is_superuser:
-        return Chronicle.objects.all()
-    mage = settings.GAMELINES["mta"]["name"]
-    return Chronicle.objects.filter(
-        Q(head_st=user) | Q(st_relationships__user=user, st_relationships__gameline__name=mage)
-    ).distinct()
+
+def can_create_directly(user):
+    return (
+        PermissionManager.can_manage_scope(user, None, Chantry.gameline)
+        or direct_create_chronicles(user).exists()
+    )
 
 
 class _ChantryDetailView(ViewPermissionMixin, DetailView):
@@ -100,7 +92,7 @@ class _ChantryListView(ListView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["can_create_directly"] = direct_create_chronicles(self.request.user).exists()
+        context["can_create_directly"] = can_create_directly(self.request.user)
         return context
 
 
@@ -117,35 +109,33 @@ class _ChantryCreateView(LoginRequiredMixin, MessageMixin, CreateView):
     def get_initial(self):
         initial = super().get_initial()
         if self.request.GET.get("chronicle"):
-            initial.pop("chronicle", None)
-            chronicle = launch_chronicle(self.request)
+            chronicle = initial.get("chronicle")
             if (
                 chronicle
-                and direct_create_chronicles(self.request.user).filter(pk=chronicle.pk).exists()
+                and not direct_create_chronicles(self.request.user).filter(pk=chronicle.pk).exists()
             ):
-                initial["chronicle"] = chronicle
+                initial.pop("chronicle")
         return initial
 
     def dispatch(self, request, *args, **kwargs):
-        if request.user.is_authenticated and not direct_create_chronicles(request.user).exists():
+        if request.user.is_authenticated and not can_create_directly(request.user):
             raise PermissionDenied("Only storytellers can create a chantry directly")
         return super().dispatch(request, *args, **kwargs)
 
     def get_form(self, form_class=None):
         form = super().get_form(form_class)
         form.fields["chronicle"].queryset = direct_create_chronicles(self.request.user)
+        form.fields["chronicle"].required = not PermissionManager.can_manage_scope(
+            self.request.user, None, Chantry.gameline
+        )
         form.fields["name"].widget.attrs.update({"placeholder": "Enter name here"})
         form.fields["description"].widget.attrs.update({"placeholder": "Enter description here"})
         return form
 
-    def post(self, request, *args, **kwargs):
-        self.object = None
-        form = self.get_form()
-        if not PermissionManager.user_can_manage_creation(request.user, form, request=request):
+    def form_invalid(self, form):
+        if form.has_error("chronicle", "invalid_choice") or form.has_error("chronicle", "required"):
             raise PermissionDenied("Choose a chronicle you are a storyteller for")
-        if form.is_valid():
-            return self.form_valid(form)
-        return self.form_invalid(form)
+        return super().form_invalid(form)
 
     def form_valid(self, form):
         response = super().form_valid(form)
@@ -187,28 +177,33 @@ class _ChantryUpdateView(EditPermissionMixin, MessageMixin, UpdateView):
 ChantryUpdateView = registry.view("locations.Chantry", "update")
 
 
-class ChantryBasicsView(LoginRequiredMixin, CreateView):
+class ChantryBasicsView(LoginRequiredMixin, MessageMixin, CreateView):
     """Wizard entry: the player names the chantry and chooses its total points."""
 
     model = Chantry
     form_class = ChantryCreateForm
     template_name = "locations/mage/chantry/basics.html"
 
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        form.fields["chronicle"].queryset = readable_chronicles(self.request.user)
+        return form
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["can_create_directly"] = direct_create_chronicles(self.request.user).exists()
+        context["can_create_directly"] = can_create_directly(self.request.user)
         return context
 
+    def form_invalid(self, form):
+        if form.has_error("chronicle", "invalid_choice"):
+            raise PermissionDenied("Cannot create a chantry in this chronicle")
+        return super().form_invalid(form)
+
     def form_valid(self, form):
-        chantry = form.save(commit=False)
-        chantry.owner = self.request.user
-        chantry.status = "Un"
-        chantry.creation_status = 1
-        chantry.save()
-        form.save_m2m()
-        chantry_points.apply_type_grants(chantry)
-        self.object = chantry
-        return HttpResponseRedirect(chantry.get_absolute_url())
+        form.instance.creation_status = 1
+        response = super().form_valid(form)
+        chantry_points.apply_type_grants(self.object)
+        return response
 
 
 class ChantryObjectMixin:

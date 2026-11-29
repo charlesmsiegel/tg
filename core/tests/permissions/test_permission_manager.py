@@ -1,13 +1,14 @@
 """Tests for PermissionManager in core/permissions.py."""
 
+from django.conf import settings
 from django.contrib.auth.models import AnonymousUser, User
 from django.db.models import Q
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 
 from characters.models.core.character import Character
 from core.models import Observer
 from core.permissions import Permission, PermissionManager, Role, VisibilityTier
-from game.models import Chronicle
+from game.models import Chronicle, Gameline, STRelationship
 
 
 class TestRoleEnum(TestCase):
@@ -49,6 +50,85 @@ class TestPermissionEnum(TestCase):
         self.assertEqual(Permission.DELETE.value, "delete")
         self.assertEqual(Permission.APPROVE.value, "approve")
         self.assertEqual(Permission.MANAGE_OBSERVERS.value, "manage_observers")
+
+
+class ManageableChroniclesTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.storyteller = User.objects.create_user(username="scope_st")
+        cls.viewer = User.objects.create_user(username="view_st")
+        cls.staff = User.objects.create_user(username="staff", is_staff=True)
+        cls.superuser = User.objects.create_user(username="admin", is_superuser=True)
+        cls.player = User.objects.create_user(username="player")
+        cls.head = Chronicle.objects.create(name="Head", head_st=cls.storyteller)
+        cls.mage = Chronicle.objects.create(name="Mage Scope")
+        cls.vampire = Chronicle.objects.create(name="Vampire Scope")
+        cls.other = Chronicle.objects.create(name="Other")
+        cls.other.game_storytellers.add(cls.storyteller, cls.viewer)
+        mage_name = settings.GAMELINES["mta"]["name"]
+        mage = Gameline.objects.create(name=mage_name)
+        duplicate_mage = Gameline.objects.create(name=mage_name)
+        vampire = Gameline.objects.create(name=settings.GAMELINES["vtm"]["name"])
+        custom = Gameline.objects.create(name="custom")
+        for chronicle, gameline in (
+            (cls.head, mage),
+            (cls.mage, mage),
+            (cls.mage, duplicate_mage),
+            (cls.vampire, vampire),
+            (cls.other, custom),
+        ):
+            STRelationship.objects.create(
+                user=cls.storyteller, chronicle=chronicle, gameline=gameline
+            )
+        STRelationship.objects.create(user=cls.viewer, chronicle=cls.other, gameline=vampire)
+
+    def test_queryset_matches_pointwise_permissions(self):
+        chronicles = (self.head, self.mage, self.vampire, self.other)
+        all_ids = {chronicle.pk for chronicle in chronicles}
+        gamelines = ("mta", "vtm", "custom", None)
+        no_access = (set(),) * len(gamelines)
+        all_access = (all_ids,) * len(gamelines)
+        cases = (
+            (
+                self.storyteller,
+                (
+                    {self.head.pk, self.mage.pk},
+                    {self.head.pk, self.vampire.pk},
+                    {self.head.pk},
+                    {self.head.pk},
+                ),
+            ),
+            (self.staff, all_access),
+            (self.superuser, all_access),
+            (self.viewer, (set(), {self.other.pk}, set(), set())),
+            (self.player, no_access),
+            (AnonymousUser(), no_access),
+        )
+        for user, accessible in cases:
+            request = RequestFactory().get("/")
+            for gameline, expected in zip(gamelines, accessible, strict=True):
+                with self.subTest(user=user, gameline=gameline):
+                    actual = list(
+                        PermissionManager.manageable_chronicles(user, gameline).values_list(
+                            "pk", flat=True
+                        )
+                    )
+                    self.assertCountEqual(actual, expected)
+                    for chronicle in chronicles:
+                        for cached_request in (None, request):
+                            self.assertEqual(
+                                PermissionManager.can_manage_scope(
+                                    user, chronicle, gameline, request=cached_request
+                                ),
+                                chronicle.pk in expected,
+                            )
+
+    def test_queryset_is_lazy_composable_and_evaluates_in_one_query(self):
+        with self.assertNumQueries(0):
+            queryset = PermissionManager.manageable_chronicles(self.storyteller, "mta")
+            selected = queryset.filter(name__startswith="Mage").values_list("pk", flat=True)
+        with self.assertNumQueries(1):
+            self.assertEqual(list(selected), [self.mage.pk])
 
 
 class GetUserRolesTest(TestCase):
