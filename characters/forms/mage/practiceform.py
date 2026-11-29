@@ -56,12 +56,16 @@ class BasePracticeRatingFormSet(BaseInlineFormSet):
     def __init__(self, *args, **kwargs):
         self.mage = kwargs.pop("mage", None)
         super().__init__(*args, **kwargs)
-        self.practice_limits = {
-            str(pk): rating
-            for pk, rating in starting_practice_limits(
-                self.mage, self.get_practice_queryset()
-            ).items()
-        } if self.mage else {}
+        self.practice_limits = (
+            {
+                str(pk): rating
+                for pk, rating in starting_practice_limits(
+                    self.mage, self.get_practice_queryset()
+                ).items()
+            }
+            if self.mage
+            else {}
+        )
 
     def get_form_kwargs(self, index):
         return {**super().get_form_kwargs(index), "mage": self.mage}

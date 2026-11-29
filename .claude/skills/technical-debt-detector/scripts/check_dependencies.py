@@ -21,6 +21,7 @@ class Finding(NamedTuple):
     latest_version: str = ""
     vulnerability_id: str = ""
 
+
 def find_requirements_files(project_path: Path) -> list[Path]:
     """Find all requirements files in project."""
     patterns = [
@@ -41,6 +42,7 @@ def find_requirements_files(project_path: Path) -> list[Path]:
     # Deduplicate
     return list(set(files))
 
+
 def check_outdated_packages() -> list[Finding]:
     """Check for outdated packages using pip."""
     findings = []
@@ -58,14 +60,18 @@ def check_outdated_packages() -> list[Finding]:
                 latest = pkg["latest_version"]
 
                 # Determine severity based on version difference
-                current_parts = current.split('.')
-                latest_parts = latest.split('.')
+                current_parts = current.split(".")
+                latest_parts = latest.split(".")
 
                 try:
                     if int(latest_parts[0]) > int(current_parts[0]):
                         severity = "high"  # Major version behind
                         desc = f"Major version behind ({current} → {latest})"
-                    elif len(latest_parts) > 1 and len(current_parts) > 1 and int(latest_parts[1]) > int(current_parts[1]):
+                    elif (
+                        len(latest_parts) > 1
+                        and len(current_parts) > 1
+                        and int(latest_parts[1]) > int(current_parts[1])
+                    ):
                         severity = "medium"  # Minor version behind
                         desc = f"Minor version behind ({current} → {latest})"
                     else:
@@ -75,16 +81,18 @@ def check_outdated_packages() -> list[Finding]:
                     severity = "low"
                     desc = f"Update available ({current} → {latest})"
 
-                findings.append(Finding(
-                    file="environment",
-                    line=0,
-                    package=name,
-                    issue="outdated_package",
-                    severity=severity,
-                    description=desc,
-                    current_version=current,
-                    latest_version=latest
-                ))
+                findings.append(
+                    Finding(
+                        file="environment",
+                        line=0,
+                        package=name,
+                        issue="outdated_package",
+                        severity=severity,
+                        description=desc,
+                        current_version=current,
+                        latest_version=latest,
+                    )
+                )
 
     except subprocess.TimeoutExpired:
         pass
@@ -92,6 +100,7 @@ def check_outdated_packages() -> list[Finding]:
         pass
 
     return findings
+
 
 def check_vulnerabilities() -> list[Finding]:
     """Check for known vulnerabilities using pip-audit."""
@@ -119,17 +128,19 @@ def check_vulnerabilities() -> list[Finding]:
 
                     fix_str = f" (fix: {fix_versions[0]})" if fix_versions else ""
 
-                    findings.append(Finding(
-                        file="environment",
-                        line=0,
-                        package=pkg_name,
-                        issue="security_vulnerability",
-                        severity=severity,
-                        description=f"{vuln_id}: {v.get('description', 'Known vulnerability')[:100]}",
-                        current_version=pkg_version,
-                        latest_version=fix_versions[0] if fix_versions else "",
-                        vulnerability_id=vuln_id
-                    ))
+                    findings.append(
+                        Finding(
+                            file="environment",
+                            line=0,
+                            package=pkg_name,
+                            issue="security_vulnerability",
+                            severity=severity,
+                            description=f"{vuln_id}: {v.get('description', 'Known vulnerability')[:100]}",
+                            current_version=pkg_version,
+                            latest_version=fix_versions[0] if fix_versions else "",
+                            vulnerability_id=vuln_id,
+                        )
+                    )
 
     except FileNotFoundError:
         print("⚠️  pip-audit not installed. Install with: pip install pip-audit", file=sys.stderr)
@@ -142,53 +153,59 @@ def check_vulnerabilities() -> list[Finding]:
 
     return findings
 
+
 def check_requirements_pinning(project_path: Path) -> list[Finding]:
     """Check for unpinned or loosely pinned dependencies."""
     findings = []
     req_files = find_requirements_files(project_path)
 
     for req_file in req_files:
-        if req_file.suffix != '.txt':
+        if req_file.suffix != ".txt":
             continue
 
         try:
-            content = req_file.read_text(encoding='utf-8', errors='ignore')
+            content = req_file.read_text(encoding="utf-8", errors="ignore")
             lines = content.splitlines()
         except Exception:
             continue
 
         for i, line in enumerate(lines, 1):
             line = line.strip()
-            if not line or line.startswith('#') or line.startswith('-'):
+            if not line or line.startswith("#") or line.startswith("-"):
                 continue
 
             # Check for unpinned packages
-            if '==' not in line and '>=' not in line and '<=' not in line:
+            if "==" not in line and ">=" not in line and "<=" not in line:
                 # Extract package name
-                pkg_name = line.split('[')[0].split(';')[0].strip()
+                pkg_name = line.split("[")[0].split(";")[0].strip()
                 if pkg_name:
-                    findings.append(Finding(
+                    findings.append(
+                        Finding(
+                            file=str(req_file),
+                            line=i,
+                            package=pkg_name,
+                            issue="unpinned_dependency",
+                            severity="medium",
+                            description=f"Package '{pkg_name}' is not pinned to a specific version",
+                        )
+                    )
+
+            # Check for >= without upper bound
+            elif ">=" in line and "<" not in line:
+                pkg_name = line.split(">=")[0].strip()
+                findings.append(
+                    Finding(
                         file=str(req_file),
                         line=i,
                         package=pkg_name,
-                        issue="unpinned_dependency",
-                        severity="medium",
-                        description=f"Package '{pkg_name}' is not pinned to a specific version"
-                    ))
-
-            # Check for >= without upper bound
-            elif '>=' in line and '<' not in line:
-                pkg_name = line.split('>=')[0].strip()
-                findings.append(Finding(
-                    file=str(req_file),
-                    line=i,
-                    package=pkg_name,
-                    issue="loose_version_constraint",
-                    severity="low",
-                    description=f"Package '{pkg_name}' has no upper version bound"
-                ))
+                        issue="loose_version_constraint",
+                        severity="low",
+                        description=f"Package '{pkg_name}' has no upper version bound",
+                    )
+                )
 
     return findings
+
 
 def check_unused_dependencies(project_path: Path) -> list[Finding]:
     """Heuristic check for potentially unused dependencies."""
@@ -204,35 +221,36 @@ def check_unused_dependencies(project_path: Path) -> list[Finding]:
 
     # Get imports from all Python files
     used_imports = set()
-    exclude_dirs = {'.git', '__pycache__', '.venv', 'venv', 'node_modules', '.tox', 'build', 'dist'}
+    exclude_dirs = {".git", "__pycache__", ".venv", "venv", "node_modules", ".tox", "build", "dist"}
 
-    for filepath in project_path.rglob('*.py'):
+    for filepath in project_path.rglob("*.py"):
         if any(excluded in filepath.parts for excluded in exclude_dirs):
             continue
 
         try:
-            content = filepath.read_text(encoding='utf-8', errors='ignore')
+            content = filepath.read_text(encoding="utf-8", errors="ignore")
             import ast
+
             tree = ast.parse(content)
 
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
                     for alias in node.names:
-                        used_imports.add(alias.name.split('.')[0].lower().replace("-", "_"))
+                        used_imports.add(alias.name.split(".")[0].lower().replace("-", "_"))
                 elif isinstance(node, ast.ImportFrom):
                     if node.module:
-                        used_imports.add(node.module.split('.')[0].lower().replace("-", "_"))
+                        used_imports.add(node.module.split(".")[0].lower().replace("-", "_"))
         except Exception:
             continue
 
     # Find potentially unused packages
     # Note: This is heuristic - package names don't always match import names
     common_mismatches = {
-        'pillow': 'pil',
-        'beautifulsoup4': 'bs4',
-        'pyyaml': 'yaml',
-        'scikit_learn': 'sklearn',
-        'opencv_python': 'cv2',
+        "pillow": "pil",
+        "beautifulsoup4": "bs4",
+        "pyyaml": "yaml",
+        "scikit_learn": "sklearn",
+        "opencv_python": "cv2",
     }
 
     # Add common mapping variations
@@ -244,11 +262,22 @@ def check_unused_dependencies(project_path: Path) -> list[Finding]:
             continue
 
         # Skip common dev/build tools
-        dev_packages = {'pip', 'setuptools', 'wheel', 'pytest', 'black', 'flake8', 'mypy', 'isort', 'bandit'}
+        dev_packages = {
+            "pip",
+            "setuptools",
+            "wheel",
+            "pytest",
+            "black",
+            "flake8",
+            "mypy",
+            "isort",
+            "bandit",
+        }
         if installed_name in dev_packages:
             continue
 
     return findings
+
 
 def scan_project(project_path: Path, check_env: bool = True) -> list[Finding]:
     """Run all dependency checks."""
@@ -261,6 +290,7 @@ def scan_project(project_path: Path, check_env: bool = True) -> list[Finding]:
         findings.extend(check_vulnerabilities())
 
     return findings
+
 
 def format_text(findings: list[Finding]) -> str:
     """Format findings as human-readable text."""
@@ -281,7 +311,12 @@ def format_text(findings: list[Finding]) -> str:
         "loose_version_constraint": "Loose Version Constraints",
     }
 
-    issue_order = ["security_vulnerability", "outdated_package", "unpinned_dependency", "loose_version_constraint"]
+    issue_order = [
+        "security_vulnerability",
+        "outdated_package",
+        "unpinned_dependency",
+        "loose_version_constraint",
+    ]
 
     for issue_type in issue_order:
         items = by_issue.get(issue_type, [])
@@ -305,7 +340,9 @@ def format_text(findings: list[Finding]) -> str:
             icon = severity_icons[severity]
             for f in sorted(sev_items, key=lambda x: x.package)[:15]:
                 if f.vulnerability_id:
-                    output.append(f"  {icon} {f.package} ({f.current_version}): {f.vulnerability_id}")
+                    output.append(
+                        f"  {icon} {f.package} ({f.current_version}): {f.vulnerability_id}"
+                    )
                 elif f.file != "environment":
                     output.append(f"  {icon} {f.file}:{f.line} - {f.package}")
                 else:
@@ -326,14 +363,17 @@ def format_text(findings: list[Finding]) -> str:
         output.append(f"  📦 {outdated_count} outdated packages")
     output.append(f"  Total: {len(findings)} dependency issues")
 
-    return '\n'.join(output)
+    return "\n".join(output)
+
 
 def main():
     parser = argparse.ArgumentParser(description="Check dependency health")
     parser.add_argument("path", type=Path, help="Project directory to scan")
     parser.add_argument("--format", choices=["text", "json"], default="text")
     parser.add_argument("--skip-env", action="store_true", help="Skip environment checks (faster)")
-    parser.add_argument("--only", choices=["vulnerabilities", "outdated", "pinning"], help="Run only specific check")
+    parser.add_argument(
+        "--only", choices=["vulnerabilities", "outdated", "pinning"], help="Run only specific check"
+    )
     args = parser.parse_args()
 
     path = args.path.resolve()
@@ -360,6 +400,7 @@ def main():
 
     if any(f.severity == "high" for f in findings):
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()

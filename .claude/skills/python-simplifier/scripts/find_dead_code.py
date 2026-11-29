@@ -38,13 +38,13 @@ class ScopeTracker(ast.NodeVisitor):
 
     def visit_Import(self, node: ast.Import):
         for alias in node.names:
-            name = alias.asname if alias.asname else alias.name.split('.')[0]
+            name = alias.asname if alias.asname else alias.name.split(".")[0]
             self.imports[name] = node.lineno
         self.generic_visit(node)
 
     def visit_ImportFrom(self, node: ast.ImportFrom):
         for alias in node.names:
-            if alias.name == '*':
+            if alias.name == "*":
                 continue
             name = alias.asname if alias.asname else alias.name
             self.from_imports[name] = node.lineno
@@ -92,20 +92,24 @@ class ScopeTracker(ast.NodeVisitor):
             if isinstance(stmt, (ast.Return, ast.Raise)):
                 if i < len(node.body) - 1:
                     next_stmt = node.body[i + 1]
-                    self.issues.append(DeadCodeIssue(
-                        file=self.filename, line=next_stmt.lineno,
-                        issue_type="unreachable_code", name="statement",
-                        description=f"Code after {'return' if isinstance(stmt, ast.Return) else 'raise'} is unreachable",
-                        confidence=100
-                    ))
+                    self.issues.append(
+                        DeadCodeIssue(
+                            file=self.filename,
+                            line=next_stmt.lineno,
+                            issue_type="unreachable_code",
+                            name="statement",
+                            description=f"Code after {'return' if isinstance(stmt, ast.Return) else 'raise'} is unreachable",
+                            confidence=100,
+                        )
+                    )
 
     def _check_unused_params(self, node):
-        if node.name.startswith('_'):
+        if node.name.startswith("_"):
             return
 
         params = set()
         for arg in node.args.args:
-            if arg.arg not in ('self', 'cls'):
+            if arg.arg not in ("self", "cls"):
                 params.add(arg.arg)
         for arg in node.args.kwonlyargs:
             params.add(arg.arg)
@@ -116,50 +120,70 @@ class ScopeTracker(ast.NodeVisitor):
                 used.add(child.id)
 
         for param in params - used:
-            self.issues.append(DeadCodeIssue(
-                file=self.filename, line=node.lineno,
-                issue_type="unused_parameter", name=param,
-                description=f"Parameter '{param}' in {node.name}() is never used",
-                confidence=80
-            ))
+            self.issues.append(
+                DeadCodeIssue(
+                    file=self.filename,
+                    line=node.lineno,
+                    issue_type="unused_parameter",
+                    name=param,
+                    description=f"Parameter '{param}' in {node.name}() is never used",
+                    confidence=80,
+                )
+            )
 
     def finalize(self):
         for name, line in self.imports.items():
             if name not in self.used_names:
-                self.issues.append(DeadCodeIssue(
-                    file=self.filename, line=line,
-                    issue_type="unused_import", name=name,
-                    description=f"Import '{name}' is never used",
-                    confidence=90
-                ))
+                self.issues.append(
+                    DeadCodeIssue(
+                        file=self.filename,
+                        line=line,
+                        issue_type="unused_import",
+                        name=name,
+                        description=f"Import '{name}' is never used",
+                        confidence=90,
+                    )
+                )
 
         for name, line in self.from_imports.items():
             if name not in self.used_names:
-                self.issues.append(DeadCodeIssue(
-                    file=self.filename, line=line,
-                    issue_type="unused_import", name=name,
-                    description=f"Import '{name}' is never used",
-                    confidence=90
-                ))
+                self.issues.append(
+                    DeadCodeIssue(
+                        file=self.filename,
+                        line=line,
+                        issue_type="unused_import",
+                        name=name,
+                        description=f"Import '{name}' is never used",
+                        confidence=90,
+                    )
+                )
 
         for name, line in self.functions.items():
-            if name not in self.called_functions and not name.startswith('_'):
-                self.issues.append(DeadCodeIssue(
-                    file=self.filename, line=line,
-                    issue_type="unused_function", name=name,
-                    description=f"Function '{name}' appears unused in this file",
-                    confidence=60
-                ))
+            if name not in self.called_functions and not name.startswith("_"):
+                self.issues.append(
+                    DeadCodeIssue(
+                        file=self.filename,
+                        line=line,
+                        issue_type="unused_function",
+                        name=name,
+                        description=f"Function '{name}' appears unused in this file",
+                        confidence=60,
+                    )
+                )
 
         for name, line in self.classes.items():
             if name not in self.instantiated_classes and name not in self.used_names:
-                if not name.startswith('_'):
-                    self.issues.append(DeadCodeIssue(
-                        file=self.filename, line=line,
-                        issue_type="unused_class", name=name,
-                        description=f"Class '{name}' appears unused in this file",
-                        confidence=60
-                    ))
+                if not name.startswith("_"):
+                    self.issues.append(
+                        DeadCodeIssue(
+                            file=self.filename,
+                            line=line,
+                            issue_type="unused_class",
+                            name=name,
+                            description=f"Class '{name}' appears unused in this file",
+                            confidence=60,
+                        )
+                    )
 
 
 class RedundantCodeDetector(ast.NodeVisitor):
@@ -170,43 +194,59 @@ class RedundantCodeDetector(ast.NodeVisitor):
     def visit_If(self, node: ast.If):
         if isinstance(node.test, ast.Constant):
             if node.test.value is True:
-                self.issues.append(DeadCodeIssue(
-                    file=self.filename, line=node.lineno,
-                    issue_type="constant_condition", name="if True",
-                    description="Condition is always True",
-                    confidence=100
-                ))
+                self.issues.append(
+                    DeadCodeIssue(
+                        file=self.filename,
+                        line=node.lineno,
+                        issue_type="constant_condition",
+                        name="if True",
+                        description="Condition is always True",
+                        confidence=100,
+                    )
+                )
             elif node.test.value is False:
-                self.issues.append(DeadCodeIssue(
-                    file=self.filename, line=node.lineno,
-                    issue_type="constant_condition", name="if False",
-                    description="Condition is always False, code is unreachable",
-                    confidence=100
-                ))
+                self.issues.append(
+                    DeadCodeIssue(
+                        file=self.filename,
+                        line=node.lineno,
+                        issue_type="constant_condition",
+                        name="if False",
+                        description="Condition is always False, code is unreachable",
+                        confidence=100,
+                    )
+                )
 
         if len(node.body) == 1 and isinstance(node.body[0], ast.Pass) and not node.orelse:
-            self.issues.append(DeadCodeIssue(
-                file=self.filename, line=node.lineno,
-                issue_type="empty_if", name="if ... pass",
-                description="Empty if block does nothing",
-                confidence=90
-            ))
+            self.issues.append(
+                DeadCodeIssue(
+                    file=self.filename,
+                    line=node.lineno,
+                    issue_type="empty_if",
+                    name="if ... pass",
+                    description="Empty if block does nothing",
+                    confidence=90,
+                )
+            )
         self.generic_visit(node)
 
     def visit_While(self, node: ast.While):
         if isinstance(node.test, ast.Constant) and node.test.value is False:
-            self.issues.append(DeadCodeIssue(
-                file=self.filename, line=node.lineno,
-                issue_type="dead_loop", name="while False",
-                description="Loop will never execute",
-                confidence=100
-            ))
+            self.issues.append(
+                DeadCodeIssue(
+                    file=self.filename,
+                    line=node.lineno,
+                    issue_type="dead_loop",
+                    name="while False",
+                    description="Loop will never execute",
+                    confidence=100,
+                )
+            )
         self.generic_visit(node)
 
 
 def analyze_file(filepath: Path) -> list[DeadCodeIssue]:
     try:
-        source = filepath.read_text(encoding='utf-8', errors='replace')
+        source = filepath.read_text(encoding="utf-8", errors="replace")
         tree = ast.parse(source, filename=str(filepath))
         lines = source.splitlines()
 
@@ -223,19 +263,23 @@ def analyze_file(filepath: Path) -> list[DeadCodeIssue]:
 
 
 def find_python_files(path: Path) -> Iterator[Path]:
-    if path.is_file() and path.suffix == '.py':
+    if path.is_file() and path.suffix == ".py":
         yield path
     elif path.is_dir():
-        for p in path.rglob('*.py'):
-            if '.venv' not in p.parts and 'node_modules' not in p.parts and '__pycache__' not in p.parts:
+        for p in path.rglob("*.py"):
+            if (
+                ".venv" not in p.parts
+                and "node_modules" not in p.parts
+                and "__pycache__" not in p.parts
+            ):
                 yield p
 
 
 def main():
     parser = argparse.ArgumentParser(description="Detect dead and unused code")
-    parser.add_argument('path', nargs='?', default='.', help='File or directory')
-    parser.add_argument('--format', choices=['text', 'json'], default='text')
-    parser.add_argument('--min-confidence', type=int, default=60)
+    parser.add_argument("path", nargs="?", default=".", help="File or directory")
+    parser.add_argument("--format", choices=["text", "json"], default="text")
+    parser.add_argument("--min-confidence", type=int, default=60)
 
     args = parser.parse_args()
 
@@ -246,7 +290,7 @@ def main():
     all_issues = [i for i in all_issues if i.confidence >= args.min_confidence]
     all_issues.sort(key=lambda x: (-x.confidence, x.file, x.line))
 
-    if args.format == 'json':
+    if args.format == "json":
         print(json.dumps([asdict(i) for i in all_issues], indent=2))
     else:
         if not all_issues:
@@ -263,7 +307,7 @@ def main():
             print(f"  {t}: {c}")
         print()
 
-        conf_icon = lambda c: '🔴' if c == 100 else ('🟡' if c >= 80 else '🟢')
+        conf_icon = lambda c: "🔴" if c == 100 else ("🟡" if c >= 80 else "🟢")
 
         for issue in all_issues:
             icon = conf_icon(issue.confidence)
@@ -272,5 +316,5 @@ def main():
             print(f"   {issue.description}\n")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

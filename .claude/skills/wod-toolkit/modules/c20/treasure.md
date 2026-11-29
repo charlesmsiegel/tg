@@ -264,7 +264,7 @@ Dark treasures infused with Banality rather than Glamour. Weapons of the Dauntai
 ### Thornblade (Rating 4)
 - **Type**: Crafted
 - **Form**: Elegant sword with rose-thorn hilt
-- **Powers**: 
+- **Powers**:
   - Primal 3 attack (entangling thorns on hit)
   - Wayfare 2 (blade returns when thrown)
 - **Cost**: 1 Glamour per power

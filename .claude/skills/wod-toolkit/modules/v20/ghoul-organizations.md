@@ -86,7 +86,7 @@ Ghoul organizations exist in secret, often targeted by both Camarilla (Masquerad
 - Sell vitae to independent ghouls
 - Profit from blood addiction
 
-**Structure**: 
+**Structure**:
 - Loose network of independent cells
 - Each "shop" operates independently
 - Impossible to shut down completely

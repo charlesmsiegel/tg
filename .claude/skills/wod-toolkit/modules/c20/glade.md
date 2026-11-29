@@ -109,7 +109,7 @@ Manifests as natural object fitting Archetype:
 
 ### Phase 5: Caretakers & Threats
 
-**Caretakers**: Who tends the Glade? 
+**Caretakers**: Who tends the Glade?
 - Kithain guardians
 - Nunnehi/Gallain (for undeveloped Glades)
 - Natural chimera

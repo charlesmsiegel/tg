@@ -25,9 +25,11 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).parent
 
+
 @dataclass
 class DebtItem:
     """Unified debt item across all analyzers."""
+
     file: str
     line: int
     category: str
@@ -35,6 +37,7 @@ class DebtItem:
     severity: str
     description: str
     fix_sketch: str = ""
+
 
 def load_analyzer(name: str):
     """Dynamically load an analyzer module."""
@@ -46,6 +49,7 @@ def load_analyzer(name: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
 
 def run_deferred_work_check(project_path: Path, exclude_dirs: set) -> list[DebtItem]:
     """Run deferred work analysis."""
@@ -68,17 +72,20 @@ def run_deferred_work_check(project_path: Path, exclude_dirs: set) -> list[DebtI
     }
 
     for f in findings:
-        items.append(DebtItem(
-            file=f.file,
-            line=f.line,
-            category="deferred_work",
-            issue=f.marker,
-            severity=f.severity,
-            description=f.message,
-            fix_sketch=fix_sketches.get(f.marker, "Address the deferred work item.")
-        ))
+        items.append(
+            DebtItem(
+                file=f.file,
+                line=f.line,
+                category="deferred_work",
+                issue=f.marker,
+                severity=f.severity,
+                description=f.message,
+                fix_sketch=fix_sketches.get(f.marker, "Address the deferred work item."),
+            )
+        )
 
     return items
+
 
 def run_security_check(project_path: Path, exclude_dirs: set) -> list[DebtItem]:
     """Run security analysis."""
@@ -99,17 +106,20 @@ def run_security_check(project_path: Path, exclude_dirs: set) -> list[DebtItem]:
     }
 
     for f in findings:
-        items.append(DebtItem(
-            file=f.file,
-            line=f.line,
-            category="security",
-            issue=f.issue,
-            severity=f.severity,
-            description=f.description,
-            fix_sketch=fix_sketches.get(f.issue, "Review and remediate security issue.")
-        ))
+        items.append(
+            DebtItem(
+                file=f.file,
+                line=f.line,
+                category="security",
+                issue=f.issue,
+                severity=f.severity,
+                description=f.description,
+                fix_sketch=fix_sketches.get(f.issue, "Review and remediate security issue."),
+            )
+        )
 
     return items
+
 
 def run_testing_check(project_path: Path, exclude_dirs: set) -> list[DebtItem]:
     """Run test coverage analysis."""
@@ -130,17 +140,20 @@ def run_testing_check(project_path: Path, exclude_dirs: set) -> list[DebtItem]:
     }
 
     for f in findings:
-        items.append(DebtItem(
-            file=f.file,
-            line=f.line,
-            category="testing",
-            issue=f.issue,
-            severity=f.severity,
-            description=f.description,
-            fix_sketch=fix_sketches.get(f.issue, "Add appropriate test coverage.")
-        ))
+        items.append(
+            DebtItem(
+                file=f.file,
+                line=f.line,
+                category="testing",
+                issue=f.issue,
+                severity=f.severity,
+                description=f.description,
+                fix_sketch=fix_sketches.get(f.issue, "Add appropriate test coverage."),
+            )
+        )
 
     return items
+
 
 def run_maintainability_check(project_path: Path, exclude_dirs: set) -> list[DebtItem]:
     """Run maintainability analysis."""
@@ -153,8 +166,8 @@ def run_maintainability_check(project_path: Path, exclude_dirs: set) -> list[Deb
 
     fix_sketches = {
         "missing_module_docstring": 'Add module docstring: """Module description."""',
-        "missing_class_docstring": 'Add class docstring describing purpose and usage.',
-        "missing_function_docstring": 'Add docstring with Args, Returns, Raises sections.',
+        "missing_class_docstring": "Add class docstring describing purpose and usage.",
+        "missing_function_docstring": "Add docstring with Args, Returns, Raises sections.",
         "missing_type_hints": "Add type hints: def func(arg: Type) -> ReturnType:",
         "bad_class_name": "Rename to PascalCase (e.g., MyClassName).",
         "bad_function_name": "Rename to snake_case (e.g., my_function_name).",
@@ -167,17 +180,20 @@ def run_maintainability_check(project_path: Path, exclude_dirs: set) -> list[Deb
     }
 
     for f in findings:
-        items.append(DebtItem(
-            file=f.file,
-            line=f.line,
-            category="maintainability",
-            issue=f.issue,
-            severity=f.severity,
-            description=f.description,
-            fix_sketch=fix_sketches.get(f.issue, "Improve code maintainability.")
-        ))
+        items.append(
+            DebtItem(
+                file=f.file,
+                line=f.line,
+                category="maintainability",
+                issue=f.issue,
+                severity=f.severity,
+                description=f.description,
+                fix_sketch=fix_sketches.get(f.issue, "Improve code maintainability."),
+            )
+        )
 
     return items
+
 
 def run_dependency_check(project_path: Path) -> list[DebtItem]:
     """Run dependency health analysis."""
@@ -196,17 +212,20 @@ def run_dependency_check(project_path: Path) -> list[DebtItem]:
     }
 
     for f in findings:
-        items.append(DebtItem(
-            file=f.file,
-            line=f.line,
-            category="dependencies",
-            issue=f.issue,
-            severity=f.severity,
-            description=f"{f.package}: {f.description}",
-            fix_sketch=fix_sketches.get(f.issue, "Address dependency issue.")
-        ))
+        items.append(
+            DebtItem(
+                file=f.file,
+                line=f.line,
+                category="dependencies",
+                issue=f.issue,
+                severity=f.severity,
+                description=f"{f.package}: {f.description}",
+                fix_sketch=fix_sketches.get(f.issue, "Address dependency issue."),
+            )
+        )
 
     return items
+
 
 def generate_report(items: list[DebtItem], project_path: Path) -> str:
     """Generate prioritized human-readable report."""
@@ -317,15 +336,23 @@ def generate_report(items: list[DebtItem], project_path: Path) -> str:
     if by_category.get("security"):
         high_sec = sum(1 for i in by_category["security"] if i.severity == "high")
         if high_sec:
-            lines.append(f"\n1. 🔒 SECURITY: Address {high_sec} high-severity security issues immediately")
+            lines.append(
+                f"\n1. 🔒 SECURITY: Address {high_sec} high-severity security issues immediately"
+            )
 
     if by_category.get("dependencies"):
-        vuln_count = sum(1 for i in by_category["dependencies"] if i.issue == "security_vulnerability")
+        vuln_count = sum(
+            1 for i in by_category["dependencies"] if i.issue == "security_vulnerability"
+        )
         if vuln_count:
-            lines.append(f"\n2. 📦 DEPENDENCIES: Update {vuln_count} packages with known vulnerabilities")
+            lines.append(
+                f"\n2. 📦 DEPENDENCIES: Update {vuln_count} packages with known vulnerabilities"
+            )
 
     if by_category.get("deferred_work"):
-        fixme_count = sum(1 for i in by_category["deferred_work"] if i.issue in ("FIXME", "BUG", "HACK"))
+        fixme_count = sum(
+            1 for i in by_category["deferred_work"] if i.issue in ("FIXME", "BUG", "HACK")
+        )
         if fixme_count:
             lines.append(f"\n3. 📝 DEFERRED: Address {fixme_count} FIXME/BUG/HACK items")
 
@@ -338,7 +365,8 @@ def generate_report(items: list[DebtItem], project_path: Path) -> str:
     lines.append("For complexity and code smell analysis, use the python-simplifier skill.")
     lines.append("=" * 70)
 
-    return '\n'.join(lines)
+    return "\n".join(lines)
+
 
 def main():
     parser = argparse.ArgumentParser(
@@ -350,16 +378,24 @@ Examples:
   %(prog)s . --format json                     # JSON output
   %(prog)s . --skip dependencies               # Skip dependency check
   %(prog)s . --only security testing           # Only specific checks
-        """
+        """,
     )
     parser.add_argument("path", type=Path, help="Project directory to analyze")
     parser.add_argument("--format", choices=["text", "json"], default="text", help="Output format")
-    parser.add_argument("--skip", nargs="*", default=[],
-                        choices=["security", "deferred", "testing", "maintainability", "dependencies"],
-                        help="Skip specific checks")
-    parser.add_argument("--only", nargs="*", default=[],
-                        choices=["security", "deferred", "testing", "maintainability", "dependencies"],
-                        help="Run only specific checks")
+    parser.add_argument(
+        "--skip",
+        nargs="*",
+        default=[],
+        choices=["security", "deferred", "testing", "maintainability", "dependencies"],
+        help="Skip specific checks",
+    )
+    parser.add_argument(
+        "--only",
+        nargs="*",
+        default=[],
+        choices=["security", "deferred", "testing", "maintainability", "dependencies"],
+        help="Run only specific checks",
+    )
     parser.add_argument("--exclude", nargs="*", default=[], help="Directories to exclude")
     args = parser.parse_args()
 
@@ -414,6 +450,7 @@ Examples:
     high_count = sum(1 for i in all_items if i.severity == "high")
     if high_count > 0:
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()

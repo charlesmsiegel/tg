@@ -156,22 +156,22 @@ class Order(models.Model):
     # Always add __str__
     def __str__(self):
         return f"Order #{self.number}"
-    
+
     # Use TextChoices
     class Status(models.TextChoices):
         PENDING = 'pending', 'Pending'
         COMPLETED = 'completed', 'Completed'
-    
+
     status = models.CharField(max_length=20, choices=Status.choices)
-    
+
     # Don't use null=True on CharField
     # BAD: name = models.CharField(null=True, blank=True)
     # GOOD:
     name = models.CharField(blank=True, default='')
-    
+
     # Always set related_name
     customer = models.ForeignKey(Customer, related_name='orders', on_delete=models.CASCADE)
-    
+
     class Meta:
         ordering = ['-created_at']
         indexes = [models.Index(fields=['status', 'created_at'])]

@@ -21,16 +21,13 @@ MARKERS = {
 }
 
 # Only match markers at start of comment (after #)
-MARKER_PATTERN = re.compile(
-    r'#\s*(' + '|'.join(MARKERS.keys()) + r')[\s:\-]*(.*)$',
-    re.IGNORECASE
-)
+MARKER_PATTERN = re.compile(r"#\s*(" + "|".join(MARKERS.keys()) + r")[\s:\-]*(.*)$", re.IGNORECASE)
 
 # Match markers at start of line in docstrings (with optional leading whitespace)
 DOCSTRING_MARKER_PATTERN = re.compile(
-    r'^\s*(' + '|'.join(MARKERS.keys()) + r')[\s:\-]+(.*)$',
-    re.IGNORECASE | re.MULTILINE
+    r"^\s*(" + "|".join(MARKERS.keys()) + r")[\s:\-]+(.*)$", re.IGNORECASE | re.MULTILINE
 )
+
 
 class Finding(NamedTuple):
     file: str
@@ -40,11 +37,12 @@ class Finding(NamedTuple):
     severity: str
     context: str
 
+
 def scan_file(filepath: Path) -> list[Finding]:
     """Scan a single file for deferred work markers."""
     findings = []
     try:
-        content = filepath.read_text(encoding='utf-8', errors='ignore')
+        content = filepath.read_text(encoding="utf-8", errors="ignore")
         lines = content.splitlines()
     except Exception:
         return findings
@@ -54,12 +52,12 @@ def scan_file(filepath: Path) -> list[Finding]:
 
         # Skip lines that are clearly inside string literals (dict values, etc.)
         # We only want actual comments: lines starting with # or inline # comments
-        if '#' not in line:
+        if "#" not in line:
             continue
 
         # Find the comment portion (everything after # that's not in a string)
         # Simple heuristic: if the line has quotes before #, check if # is inside string
-        hash_pos = line.find('#')
+        hash_pos = line.find("#")
         pre_hash = line[:hash_pos]
 
         # Count quotes before # - if odd number, # is likely inside a string
@@ -73,28 +71,42 @@ def scan_file(filepath: Path) -> list[Finding]:
         if match:
             marker = match.group(1).upper()
             message = match.group(2).strip() or "(no description)"
-            findings.append(Finding(
-                file=str(filepath),
-                line=i,
-                marker=marker,
-                message=message,
-                severity=MARKERS[marker]["severity"],
-                context=line.strip()[:100]
-            ))
+            findings.append(
+                Finding(
+                    file=str(filepath),
+                    line=i,
+                    marker=marker,
+                    message=message,
+                    severity=MARKERS[marker]["severity"],
+                    context=line.strip()[:100],
+                )
+            )
 
     return findings
+
 
 def scan_directory(path: Path, exclude_dirs: set[str]) -> list[Finding]:
     """Recursively scan directory for Python files."""
     findings = []
-    exclude_dirs = exclude_dirs | {'.git', '__pycache__', '.venv', 'venv', 'node_modules', '.tox', 'build', 'dist', '.eggs'}
+    exclude_dirs = exclude_dirs | {
+        ".git",
+        "__pycache__",
+        ".venv",
+        "venv",
+        "node_modules",
+        ".tox",
+        "build",
+        "dist",
+        ".eggs",
+    }
 
-    for item in path.rglob('*.py'):
+    for item in path.rglob("*.py"):
         if any(excluded in item.parts for excluded in exclude_dirs):
             continue
         findings.extend(scan_file(item))
 
     return findings
+
 
 def format_text(findings: list[Finding]) -> str:
     """Format findings as human-readable text."""
@@ -131,13 +143,16 @@ def format_text(findings: list[Finding]) -> str:
 
     output.append(f"\n  Total: {len(findings)} deferred items")
 
-    return '\n'.join(output)
+    return "\n".join(output)
+
 
 def main():
     parser = argparse.ArgumentParser(description="Find deferred work markers in Python code")
     parser.add_argument("path", type=Path, help="File or directory to scan")
     parser.add_argument("--format", choices=["text", "json"], default="text")
-    parser.add_argument("--severity", choices=["high", "medium", "low"], help="Filter by minimum severity")
+    parser.add_argument(
+        "--severity", choices=["high", "medium", "low"], help="Filter by minimum severity"
+    )
     parser.add_argument("--exclude", nargs="*", default=[], help="Directories to exclude")
     parser.add_argument("--marker", help="Filter by specific marker (e.g., TODO, FIXME)")
     args = parser.parse_args()
@@ -169,6 +184,7 @@ def main():
     # Exit with error code if high-severity items found
     if any(f.severity == "high" for f in findings):
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()

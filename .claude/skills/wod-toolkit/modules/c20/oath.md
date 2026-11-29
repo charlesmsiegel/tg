@@ -33,12 +33,12 @@ Oaths are magically-binding promises. When a changeling swears an oath, Glamour 
 **Words**:
 > "Blood for blood, bone for bone, life for life, until none walk the earth save we alone. I place my life into your hands, my blood in your veins, my bones as your bones. Hold me well, as I hold you, and I will lend you my strength. Break your bond, and may we both perish. I swear to you friendship by this oath of clasped hands and shared hearts."
 
-**Benefit**: 
+**Benefit**:
 - Can sense partner's location
 - Can sense partner's emotions
 - Mental resistance -2 difficulty
 
-**Penalty for Breaking**: 
+**Penalty for Breaking**:
 - Both parties may perish
 - Lose 3 Willpower permanently
 
@@ -234,7 +234,7 @@ Oaths are magically-binding promises. When a changeling swears an oath, Glamour 
 
 **Benefit**: +2 dice to resist revealing the secret
 
-**Penalty**: 
+**Penalty**:
 - Lose voice for a month per violation
 - Permanent loss for complete betrayal
 

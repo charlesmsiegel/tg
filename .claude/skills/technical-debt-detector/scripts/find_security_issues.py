@@ -20,29 +20,36 @@ class Finding(NamedTuple):
     description: str
     cwe: str = ""
 
+
 CUSTOM_CHECKS = {
     "hardcoded_password": {
         "patterns": ["password", "passwd", "pwd", "secret", "api_key", "apikey", "token", "auth"],
         "severity": "high",
-        "description": "Possible hardcoded credential"
+        "description": "Possible hardcoded credential",
     },
     "debug_enabled": {
         "patterns": ["DEBUG = True", "debug=True", "DEBUG=True"],
         "severity": "medium",
-        "description": "Debug mode may be enabled in production"
+        "description": "Debug mode may be enabled in production",
     },
 }
+
 
 def run_bandit(path: Path, exclude_dirs: list[str]) -> list[Finding]:
     """Run bandit security scanner."""
     findings = []
 
     cmd = [
-        sys.executable, "-m", "bandit",
-        "-r", str(path),
-        "-f", "json",
+        sys.executable,
+        "-m",
+        "bandit",
+        "-r",
+        str(path),
+        "-f",
+        "json",
         "-q",
-        "--exclude", ",".join(exclude_dirs + [".venv", "venv", "test", "tests", "__pycache__"])
+        "--exclude",
+        ",".join(exclude_dirs + [".venv", "venv", "test", "tests", "__pycache__"]),
     ]
 
     try:
@@ -50,15 +57,17 @@ def run_bandit(path: Path, exclude_dirs: list[str]) -> list[Finding]:
         if result.stdout:
             data = json.loads(result.stdout)
             for issue in data.get("results", []):
-                findings.append(Finding(
-                    file=issue["filename"],
-                    line=issue["line_number"],
-                    issue=issue["test_id"],
-                    severity=issue["issue_severity"].lower(),
-                    confidence=issue["issue_confidence"].lower(),
-                    description=issue["issue_text"],
-                    cwe=issue.get("issue_cwe", {}).get("id", "")
-                ))
+                findings.append(
+                    Finding(
+                        file=issue["filename"],
+                        line=issue["line_number"],
+                        issue=issue["test_id"],
+                        severity=issue["issue_severity"].lower(),
+                        confidence=issue["issue_confidence"].lower(),
+                        description=issue["issue_text"],
+                        cwe=issue.get("issue_cwe", {}).get("id", ""),
+                    )
+                )
     except FileNotFoundError:
         print("⚠️  bandit not installed. Install with: pip install bandit", file=sys.stderr)
     except json.JSONDecodeError:
@@ -66,11 +75,12 @@ def run_bandit(path: Path, exclude_dirs: list[str]) -> list[Finding]:
 
     return findings
 
+
 def check_hardcoded_secrets(filepath: Path) -> list[Finding]:
     """Check for hardcoded secrets and credentials."""
     findings = []
     try:
-        content = filepath.read_text(encoding='utf-8', errors='ignore')
+        content = filepath.read_text(encoding="utf-8", errors="ignore")
         tree = ast.parse(content)
     except Exception:
         return findings
@@ -83,16 +93,20 @@ def check_hardcoded_secrets(filepath: Path) -> list[Finding]:
                     name_lower = target.id.lower()
                     for pattern in CUSTOM_CHECKS["hardcoded_password"]["patterns"]:
                         if pattern in name_lower:
-                            if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                            if isinstance(node.value, ast.Constant) and isinstance(
+                                node.value.value, str
+                            ):
                                 if len(node.value.value) > 0:  # Non-empty string
-                                    findings.append(Finding(
-                                        file=str(filepath),
-                                        line=node.lineno,
-                                        issue="hardcoded_secret",
-                                        severity="high",
-                                        confidence="medium",
-                                        description=f"Possible hardcoded secret in '{target.id}'"
-                                    ))
+                                    findings.append(
+                                        Finding(
+                                            file=str(filepath),
+                                            line=node.lineno,
+                                            issue="hardcoded_secret",
+                                            severity="high",
+                                            confidence="medium",
+                                            description=f"Possible hardcoded secret in '{target.id}'",
+                                        )
+                                    )
                             break
 
         # Check function calls with password-like kwargs
@@ -102,25 +116,30 @@ def check_hardcoded_secrets(filepath: Path) -> list[Finding]:
                     arg_lower = keyword.arg.lower()
                     for pattern in CUSTOM_CHECKS["hardcoded_password"]["patterns"]:
                         if pattern in arg_lower:
-                            if isinstance(keyword.value, ast.Constant) and isinstance(keyword.value.value, str):
+                            if isinstance(keyword.value, ast.Constant) and isinstance(
+                                keyword.value.value, str
+                            ):
                                 if len(keyword.value.value) > 0:
-                                    findings.append(Finding(
-                                        file=str(filepath),
-                                        line=node.lineno,
-                                        issue="hardcoded_secret_arg",
-                                        severity="high",
-                                        confidence="medium",
-                                        description=f"Possible hardcoded secret in argument '{keyword.arg}'"
-                                    ))
+                                    findings.append(
+                                        Finding(
+                                            file=str(filepath),
+                                            line=node.lineno,
+                                            issue="hardcoded_secret_arg",
+                                            severity="high",
+                                            confidence="medium",
+                                            description=f"Possible hardcoded secret in argument '{keyword.arg}'",
+                                        )
+                                    )
                             break
 
     return findings
+
 
 def check_unsafe_patterns(filepath: Path) -> list[Finding]:
     """Check for unsafe code patterns."""
     findings = []
     try:
-        content = filepath.read_text(encoding='utf-8', errors='ignore')
+        content = filepath.read_text(encoding="utf-8", errors="ignore")
         tree = ast.parse(content)
     except Exception:
         return findings
@@ -134,66 +153,84 @@ def check_unsafe_patterns(filepath: Path) -> list[Finding]:
             elif isinstance(node.func, ast.Attribute):
                 func_name = node.func.attr
 
-            if func_name in ('eval', 'exec'):
-                findings.append(Finding(
-                    file=str(filepath),
-                    line=node.lineno,
-                    issue="dangerous_function",
-                    severity="high",
-                    confidence="high",
-                    description=f"Use of {func_name}() can execute arbitrary code"
-                ))
+            if func_name in ("eval", "exec"):
+                findings.append(
+                    Finding(
+                        file=str(filepath),
+                        line=node.lineno,
+                        issue="dangerous_function",
+                        severity="high",
+                        confidence="high",
+                        description=f"Use of {func_name}() can execute arbitrary code",
+                    )
+                )
 
             # Check for shell=True in subprocess
-            if func_name in ('run', 'call', 'Popen', 'check_output', 'check_call'):
+            if func_name in ("run", "call", "Popen", "check_output", "check_call"):
                 for keyword in node.keywords:
-                    if keyword.arg == 'shell':
+                    if keyword.arg == "shell":
                         if isinstance(keyword.value, ast.Constant) and keyword.value.value is True:
-                            findings.append(Finding(
-                                file=str(filepath),
-                                line=node.lineno,
-                                issue="shell_injection",
-                                severity="high",
-                                confidence="medium",
-                                description="subprocess with shell=True may be vulnerable to injection"
-                            ))
+                            findings.append(
+                                Finding(
+                                    file=str(filepath),
+                                    line=node.lineno,
+                                    issue="shell_injection",
+                                    severity="high",
+                                    confidence="medium",
+                                    description="subprocess with shell=True may be vulnerable to injection",
+                                )
+                            )
 
             # Check for pickle.loads
-            if func_name == 'loads':
+            if func_name == "loads":
                 if isinstance(node.func, ast.Attribute):
-                    if isinstance(node.func.value, ast.Name) and node.func.value.id == 'pickle':
-                        findings.append(Finding(
-                            file=str(filepath),
-                            line=node.lineno,
-                            issue="unsafe_deserialization",
-                            severity="high",
-                            confidence="high",
-                            description="pickle.loads() can execute arbitrary code on untrusted data"
-                        ))
+                    if isinstance(node.func.value, ast.Name) and node.func.value.id == "pickle":
+                        findings.append(
+                            Finding(
+                                file=str(filepath),
+                                line=node.lineno,
+                                issue="unsafe_deserialization",
+                                severity="high",
+                                confidence="high",
+                                description="pickle.loads() can execute arbitrary code on untrusted data",
+                            )
+                        )
 
         # Check for assert statements (removed in optimized code)
         if isinstance(node, ast.Assert):
-            findings.append(Finding(
-                file=str(filepath),
-                line=node.lineno,
-                issue="assert_used",
-                severity="low",
-                confidence="high",
-                description="Assert statements are removed with -O flag; don't use for security checks"
-            ))
+            findings.append(
+                Finding(
+                    file=str(filepath),
+                    line=node.lineno,
+                    issue="assert_used",
+                    severity="low",
+                    confidence="high",
+                    description="Assert statements are removed with -O flag; don't use for security checks",
+                )
+            )
 
     return findings
+
 
 def scan_directory(path: Path, exclude_dirs: set[str]) -> list[Finding]:
     """Scan directory with all security checks."""
     findings = []
-    exclude_dirs = exclude_dirs | {'.git', '__pycache__', '.venv', 'venv', 'node_modules', '.tox', 'build', 'dist'}
+    exclude_dirs = exclude_dirs | {
+        ".git",
+        "__pycache__",
+        ".venv",
+        "venv",
+        "node_modules",
+        ".tox",
+        "build",
+        "dist",
+    }
 
     # Run bandit on entire directory
     findings.extend(run_bandit(path, list(exclude_dirs)))
 
     # Run custom checks on each file
-    for filepath in path.rglob('*.py'):
+    for filepath in path.rglob("*.py"):
         if any(excluded in filepath.parts for excluded in exclude_dirs):
             continue
         findings.extend(check_hardcoded_secrets(filepath))
@@ -209,6 +246,7 @@ def scan_directory(path: Path, exclude_dirs: set[str]) -> list[Finding]:
             unique.append(f)
 
     return unique
+
 
 def format_text(findings: list[Finding]) -> str:
     """Format findings as human-readable text."""
@@ -227,7 +265,9 @@ def format_text(findings: list[Finding]) -> str:
         if not items:
             continue
 
-        output.append(f"\n{severity_icons[severity]} {severity.upper()} SEVERITY ({len(items)} issues)")
+        output.append(
+            f"\n{severity_icons[severity]} {severity.upper()} SEVERITY ({len(items)} issues)"
+        )
         output.append("-" * 50)
 
         for f in sorted(items, key=lambda x: (x.file, x.line)):
@@ -242,13 +282,16 @@ def format_text(findings: list[Finding]) -> str:
     if high_count:
         output.append(f"   ⚠️  {high_count} HIGH severity issues require immediate attention")
 
-    return '\n'.join(output)
+    return "\n".join(output)
+
 
 def main():
     parser = argparse.ArgumentParser(description="Find security issues in Python code")
     parser.add_argument("path", type=Path, help="File or directory to scan")
     parser.add_argument("--format", choices=["text", "json"], default="text")
-    parser.add_argument("--severity", choices=["high", "medium", "low"], help="Filter by minimum severity")
+    parser.add_argument(
+        "--severity", choices=["high", "medium", "low"], help="Filter by minimum severity"
+    )
     parser.add_argument("--exclude", nargs="*", default=[], help="Directories to exclude")
     args = parser.parse_args()
 
@@ -276,6 +319,7 @@ def main():
 
     if any(f.severity == "high" for f in findings):
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()

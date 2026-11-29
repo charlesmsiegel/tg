@@ -130,8 +130,8 @@ For understated chronicles:
 Name: Marcus Webb
 Tradition: Virtual Adepts
 Role: Information broker with too many secrets
-Summary: Hacker who sells data to everyone—Traditions, Technocracy, 
-even Nephandi. Has become a liability because he knows everyone's 
+Summary: Hacker who sells data to everyone—Traditions, Technocracy,
+even Nephandi. Has become a liability because he knows everyone's
 dirty laundry. Someone's going to silence him soon.
 
 Suggested Arete: 3
@@ -155,7 +155,7 @@ Connections:
   "born": "1975",
   "role": "Hospice director who accelerates 'necessary' deaths",
   "summary": "Nigerian-American doctor who helps the terminally ill pass peacefully—
-    sometimes before their time. Believes she can see the 'Good Death' in people's 
+    sometimes before their time. Believes she can see the 'Good Death' in people's
     patterns. The Technocracy is investigating unusual death rates at her facility.",
   "attributes": {
     "strength": 2, "dexterity": 2, "stamina": 3,
@@ -182,7 +182,7 @@ Connections:
   "rise_and_ruin": [
     {
       "title": "Comfort Care",
-      "description": "A patient's family member asks PCs to investigate their 
+      "description": "A patient's family member asks PCs to investigate their
         relative's sudden decline"
     },
     {
@@ -194,10 +194,10 @@ Connections:
       "description": "Amara sees the 'necessary death' pattern in a PC's ally"
     }
   ],
-  "scaling_notes": "For less morally complex games, make her clearly villainous 
-    (killing for power). For nuanced games, keep her motivations sympathetic 
+  "scaling_notes": "For less morally complex games, make her clearly villainous
+    (killing for power). For nuanced games, keep her motivations sympathetic
     but methods questionable.",
-  "roleplaying_notes": "Speaks softly but directly. Never lies but omits 
+  "roleplaying_notes": "Speaks softly but directly. Never lies but omits
     uncomfortable truths. Makes intense eye contact. Calls everyone 'dear.'"
 }
 ```

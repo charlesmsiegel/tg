@@ -6,7 +6,7 @@ Query the consolidated data.json reference file.
 
 Usage:
     python lookup.py <category> [object] [key] [--search term]
-    
+
 Examples:
     python lookup.py                           # List all categories
     python lookup.py v20.disciplines           # List objects in category
@@ -24,6 +24,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).parent.parent
 DATA_FILE = SCRIPT_DIR / "references" / "data.json"
 
+
 def load_data():
     """Load the consolidated data file."""
     if not DATA_FILE.exists():
@@ -32,11 +33,13 @@ def load_data():
     with open(DATA_FILE) as f:
         return json.load(f)
 
+
 def list_categories(data):
     """List all available categories."""
     print("Available categories:")
     for cat in sorted(data.keys()):
         print(f"  {cat} ({len(data[cat])} objects)")
+
 
 def list_objects(data, category):
     """List objects within a category."""
@@ -47,6 +50,7 @@ def list_objects(data, category):
     print(f"Objects in {category}:")
     for obj in sorted(data[category].keys()):
         print(f"  {obj}")
+
 
 def get_object(data, category, obj_name):
     """Get a full object from a category."""
@@ -59,6 +63,7 @@ def get_object(data, category, obj_name):
         return
     print(json.dumps(data[category][obj_name], indent=2))
 
+
 def get_key(data, category, obj_name, key):
     """Get a specific key from an object."""
     if category not in data:
@@ -70,7 +75,7 @@ def get_key(data, category, obj_name, key):
     obj = data[category][obj_name]
 
     # Handle nested key access with dot notation
-    keys = key.split('.')
+    keys = key.split(".")
     current = obj
     for k in keys:
         if isinstance(current, dict) and k in current:
@@ -89,6 +94,7 @@ def get_key(data, category, obj_name, key):
         print(json.dumps(current, indent=2))
     else:
         print(current)
+
 
 def search_data(data, term, category=None):
     """Search for a term in the data."""
@@ -114,6 +120,7 @@ def search_data(data, term, category=None):
     else:
         print(f"No matches found for '{term}'")
 
+
 def search_in_value(value, term, path):
     """Recursively search for term in a value."""
     results = []
@@ -132,14 +139,15 @@ def search_in_value(value, term, path):
 
     return results
 
+
 def main():
     args = sys.argv[1:]
 
     # Handle --search flag
     search_term = None
     search_category = None
-    if '--search' in args:
-        idx = args.index('--search')
+    if "--search" in args:
+        idx = args.index("--search")
         if idx + 1 < len(args):
             search_term = args[idx + 1]
             args = args[:idx]  # Remove search args
@@ -158,6 +166,7 @@ def main():
         get_object(data, args[0], args[1])
     else:
         get_key(data, args[0], args[1], args[2])
+
 
 if __name__ == "__main__":
     main()

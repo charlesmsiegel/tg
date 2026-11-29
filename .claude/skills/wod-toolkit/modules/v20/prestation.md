@@ -155,7 +155,7 @@ Severest consequences:
 
 ### Independents
 
-**Assamites**: 
+**Assamites**:
 - Rarely use prestation
 - Prefer contracts: cash and vitae
 - May use to establish long-term domain presence

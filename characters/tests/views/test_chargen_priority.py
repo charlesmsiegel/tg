@@ -64,8 +64,12 @@ class AttributePickerRenderTests(PriorityTestCase):
         physical = section(html, "physical")
         self.assertNotIn("data-priority-picker", physical)
         self.assertIn('data-priority-targets="10,8,6"', physical)
-        for group, rank in (("physical", "Primary"), ("social", "Secondary"), ("mental", "Tertiary")):
-            self.assertIn(f'<small data-inferred-priority>{rank}</small>', section(html, group))
+        for group, rank in (
+            ("physical", "Primary"),
+            ("social", "Secondary"),
+            ("mental", "Tertiary"),
+        ):
+            self.assertIn(f"<small data-inferred-priority>{rank}</small>", section(html, group))
         # Each column counts down from its rank's target (every Attribute starts at 1).
         for group, left in (("physical", 7), ("social", 5), ("mental", 3)):
             self.assertRegex(
@@ -107,8 +111,12 @@ class AttributePickerRenderTests(PriorityTestCase):
             strength=1, charisma=4, manipulation=3, appearance=3, perception=3, intelligence=2
         )
         html = self.client.get(self.url(character)).content.decode()
-        for group, rank in (("social", "Primary"), ("mental", "Secondary"), ("physical", "Tertiary")):
-            self.assertIn(f'<small data-inferred-priority>{rank}</small>', section(html, group))
+        for group, rank in (
+            ("social", "Primary"),
+            ("mental", "Secondary"),
+            ("physical", "Tertiary"),
+        ):
+            self.assertIn(f"<small data-inferred-priority>{rank}</small>", section(html, group))
         self.assertIn('id="social-status" data-priority-count>done<', html)
         self.assertIn('id="physical-status" data-priority-count>3 left<', html)
 
@@ -189,7 +197,7 @@ class AbilityPickerTests(PriorityTestCase):
                 self.assertEqual(sorted(shown), sorted(names))
                 self.assertNotIn(f'name="priority_{group}"', column)
                 self.assertIn(f'id="{group}-status"', column)
-        self.assertIn('<small data-inferred-priority>Primary</small>', section(html, "talents"))
+        self.assertIn("<small data-inferred-priority>Primary</small>", section(html, "talents"))
         self.assertIn('id="talents-status" data-priority-count>13 left<', html)
         self.assertIn('id="knowledges-status" data-priority-count>5 left<', html)
         self.assertIn('data-dot-rating data-min="0" data-max="3"', html)

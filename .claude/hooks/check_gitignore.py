@@ -8,20 +8,17 @@ try:
 except json.JSONDecodeError:
     sys.exit(0)
 
-tool_name = context.get('tool_name', '')
-tool_input = context.get('tool_input', {})
+tool_name = context.get("tool_name", "")
+tool_input = context.get("tool_input", {})
 
 # Determine the file path the tool is trying to access
 file_path = None
-if tool_name in ['Write', 'Edit', 'Update', 'NotebookEdit']:
-    file_path = tool_input.get('file_path') or tool_input.get('notebook_path')
+if tool_name in ["Write", "Edit", "Update", "NotebookEdit"]:
+    file_path = tool_input.get("file_path") or tool_input.get("notebook_path")
 
 if file_path:
     # Use git check-ignore to see if the file is ignored
-    result = subprocess.run(
-        ['git', 'check-ignore', '-q', file_path],
-        capture_output=True
-    )
+    result = subprocess.run(["git", "check-ignore", "-q", file_path], capture_output=True)
     # Exit code 0 means the file IS ignored
     if result.returncode == 0:
         print("----------------------------------------------------", file=sys.stderr)

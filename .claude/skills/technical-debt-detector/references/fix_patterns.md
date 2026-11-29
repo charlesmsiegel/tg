@@ -87,11 +87,11 @@ class TestMyFunction:
     def test_happy_path(self):
         result = mymodule.my_function(valid_input)
         assert result == expected_output
-    
+
     def test_edge_case(self):
         result = mymodule.my_function(edge_input)
         assert result == edge_expected
-    
+
     def test_error_handling(self):
         with pytest.raises(ValueError):
             mymodule.my_function(invalid_input)
@@ -110,15 +110,15 @@ Focus on:
 ```python
 def process_order(order_id: str, items: list[Item], priority: bool = False) -> OrderResult:
     """Process a customer order and return the result.
-    
+
     Args:
         order_id: Unique identifier for the order.
         items: List of items to include in the order.
         priority: If True, process with expedited handling.
-    
+
     Returns:
         OrderResult containing status and tracking info.
-    
+
     Raises:
         InvalidOrderError: If order_id is malformed.
         OutOfStockError: If any item is unavailable.
@@ -142,7 +142,7 @@ from typing import TypedDict, Callable
 class Config(TypedDict):
     host: str
     port: int
-    
+
 Handler = Callable[[Request], Response]
 ```
 
