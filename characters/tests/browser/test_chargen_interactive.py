@@ -23,7 +23,8 @@ from characters.models.core.background_block import Background
 from characters.models.vampire.clan import VampireClan
 from characters.models.vampire.discipline import Discipline
 from characters.models.vampire.vampire import Vampire
-from widgets.tests.test_conditional_visibility import RULES, Form
+from widgets import OptionMetadataSelect
+from widgets.tests.test_conditional_visibility import RULES, Form, visibility_cases
 
 try:
     from playwright.sync_api import sync_playwright
@@ -428,54 +429,36 @@ class WizardWalkthroughTests(BrowserTestCase):
 
 
 class VisibilityParityTests(BrowserTestCase):
-    """widgets/conditional.js and ConditionalFieldsMixin.field_visibility agree."""
+    """Check the browser interpreter against the shared visibility fixture."""
 
     def test_browser_and_server_evaluators_agree(self):
-        cases = [
-            {"category": "-----"},
-            {"category": "Willpower"},
-            {"category": "MeritFlaw"},
-            {"category": "Background", "example": "bg_1"},
-            {"category": "Background", "example": "bg_2"},
-            {"category": "Background", "example": "bg_1", "flag": True},
-        ]
         script = finders.find("widgets/conditional.js")
-        for member in (False, True):
-            for case in cases:
-                with self.subTest(case=case, member=member):
-                    form = Form(conditional_context={"is_group_member": member})
-                    expected = form.field_visibility(case)
-                    wrappers = "".join(
-                        f'<div id="{name}_wrap" class="d-none"></div>' for name in RULES
-                    )
-                    options = "".join(
-                        f'<option value="{v}" {attrs}>{v}</option>'
-                        for v, attrs in (
-                            ("", ""),
-                            ("bg_1", 'data-poolable="true" data-kind="a"'),
-                            ("bg_2", 'data-poolable="false"'),
-                        )
-                    )
-                    categories = "".join(
-                        f"<option>{c}</option>"
-                        for c in ("-----", "Willpower", "MeritFlaw", "Background")
-                    )
-                    rules = json.dumps({"rules": RULES, "context": {"is_group_member": member}})
-                    # A fresh window: conditional.js refuses to load twice per window.
-                    self.page.goto("about:blank")
-                    self.page.set_content(
-                        f'<select id="id_category">{categories}</select>'
-                        f'<select id="id_example">{options}</select>'
-                        f'<input type="checkbox" id="id_flag"{" checked" if case.get("flag") else ""}>'
-                        f"{wrappers}"
-                        f'<script type="application/json" data-conditional-rules>{rules}</script>'
-                    )
-                    self.page.select_option("#id_category", case["category"])
-                    self.page.select_option("#id_example", case.get("example", ""))
-                    self.page.add_script_tag(path=script)
-                    actual = self.page.evaluate(
-                        "names => Object.fromEntries(names.map(n => "
-                        "[n, !document.getElementById(n + '_wrap').classList.contains('d-none')]))",
-                        list(RULES),
-                    )
-                    self.assertEqual(actual, expected)
+        for values, group_member, expected in visibility_cases():
+            with self.subTest(values=values, group_member=group_member):
+                form = Form(
+                    data={f"row-{name}": value for name, value in values.items()},
+                    prefix="row",
+                    conditional_context={"is_group_member": group_member},
+                )
+                wrapper_ids = {name: f"{form.add_prefix(name)}_wrap" for name in RULES}
+                wrappers = "".join(
+                    f'<div id="{wrapper_id}" class="d-none"></div>'
+                    for wrapper_id in wrapper_ids.values()
+                )
+                example = form["example"]
+                example_select = OptionMetadataSelect(
+                    choices=form.fields["example"].get_choices_for_parent(values["category"])
+                ).render(example.html_name, example.value(), attrs={"id": example.auto_id})
+
+                self.page.goto("about:blank")
+                self.page.set_content(
+                    f'{form["category"]}{example_select}{form["flag"]}'
+                    f"{wrappers}{form.conditional_js()}"
+                )
+                self.page.add_script_tag(path=script)
+                actual = self.page.evaluate(
+                    "ids => Object.keys(ids).filter(name => "
+                    "!document.getElementById(ids[name]).classList.contains('d-none'))",
+                    wrapper_ids,
+                )
+                self.assertEqual(set(actual), expected)

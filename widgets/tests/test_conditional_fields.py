@@ -117,58 +117,6 @@ class TestConditionalFieldsMixin(TestCase):
         self.assertEqual(context["custom_var"], True)
         self.assertEqual(context["another_var"], False)
 
-    def test_wrap_field(self):
-        """Test wrap_field method generates correct HTML."""
-
-        class TestForm(ConditionalFieldsMixin, forms.Form):
-            detail = forms.CharField(required=False)
-
-            conditional_fields = {
-                "detail": {
-                    "initially_hidden": True,
-                },
-            }
-
-        form = TestForm()
-        html = form.wrap_field("detail")
-
-        self.assertIn('id="detail_wrap"', html)
-        self.assertIn("d-none", html)  # Initially hidden
-
-    def test_wrap_field_with_label(self):
-        """Test wrap_field with label prefix."""
-
-        class TestForm(ConditionalFieldsMixin, forms.Form):
-            pooled = forms.BooleanField(required=False)
-
-            conditional_fields = {
-                "pooled": {"initially_hidden": True},
-            }
-
-        form = TestForm()
-        html = form.wrap_field("pooled", "Pooled?")
-
-        self.assertIn("Pooled?", html)
-        self.assertIn('id="pooled_wrap"', html)
-
-    def test_wrap_field_initially_visible(self):
-        """Test wrap_field when initially_hidden is False."""
-
-        class TestForm(ConditionalFieldsMixin, forms.Form):
-            detail = forms.CharField(required=False)
-
-            conditional_fields = {
-                "detail": {
-                    "initially_hidden": False,
-                },
-            }
-
-        form = TestForm()
-        html = form.wrap_field("detail")
-
-        self.assertIn('id="detail_wrap"', html)
-        self.assertNotIn("d-none", html)  # Not hidden
-
     def test_empty_rules(self):
         """Test form with no conditional rules."""
 

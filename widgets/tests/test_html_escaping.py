@@ -6,30 +6,10 @@ from django.test import SimpleTestCase
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 
-from widgets.mixins.conditional import ConditionalFieldsMixin
 from widgets.templatetags.formset_tags import formset_add_btn, formset_container
 
 
 class WidgetHTMLEscapingTests(SimpleTestCase):
-    def test_conditional_label_escapes_text_and_preserves_field_markup(self):
-        class DetailForm(ConditionalFieldsMixin, forms.Form):
-            detail = forms.CharField()
-
-        form = DetailForm()
-        label = '<img src=x onerror="alert(1)"> & detail'
-        html = form.wrap_field("detail", label)
-        self.assertIn(escape(label), html)
-        self.assertNotIn("<img", html)
-        self.assertIn(str(form["detail"]), html)
-        self.assertIn('id="detail_wrap" class="col-sm d-none"', html)
-
-    def test_conditional_label_preserves_explicitly_trusted_markup(self):
-        class DetailForm(ConditionalFieldsMixin, forms.Form):
-            detail = forms.CharField()
-
-        html = DetailForm().wrap_field("detail", mark_safe("<strong>Detail</strong>"))
-        self.assertIn("<strong>Detail</strong> <input", html)
-
     def test_advanced_container_escapes_attribute_values(self):
         value = 'items" onmouseover="alert(1)'
         html = formset_container(value, empty_form_id=value, animate=True)

@@ -5,102 +5,108 @@
 
     class ConditionalFieldsManager {
         constructor() {
-            this.rules = {};
-            this.context = {};
-            this.initialized = false;
+            this.ruleSets = new WeakMap();
+            this.watchedFields = new WeakSet();
         }
 
         init() {
-            if (this.initialized) return;
-            this.initialized = true;
-
-            // Find and parse embedded rules
-            document.querySelectorAll('script[data-conditional-rules]').forEach(script => {
-                try {
-                    const data = JSON.parse(script.textContent);
-                    Object.assign(this.rules, data.rules || {});
-                    Object.assign(this.context, data.context || {});
-                } catch (e) {
-                    console.error('ConditionalFields: Failed to parse rules:', e);
-                }
-            });
-
-            // Set up event listeners
-            this.setupListeners();
-
-            // Apply initial visibility
             this.applyAllRules();
         }
 
-        setupListeners() {
-            // Listen to all form controls that have rules depending on them
-            const watchedFields = new Set();
-            for (const [targetField, config] of Object.entries(this.rules)) {
-                for (const condition of ['visible_when', 'hidden_when']) {
-                    if (config[condition]) {
-                        for (const sourceField of Object.keys(config[condition])) {
-                            if (!sourceField.startsWith('_')) {
-                                watchedFields.add(sourceField);
-                            }
-                        }
-                    }
-                }
-            }
+        ruleSetFor(script) {
+            if (this.ruleSets.has(script)) return this.ruleSets.get(script);
 
-            watchedFields.forEach(fieldName => {
-                const field = document.getElementById('id_' + fieldName);
-                if (field) {
-                    field.addEventListener('change', () => this.applyAllRules());
-                    // Also listen for metadata:change events
-                    field.addEventListener('metadata:change', () => this.applyAllRules());
-                }
-            });
+            let ruleSet = null;
+            try {
+                const data = JSON.parse(script.textContent);
+                ruleSet = {
+                    script,
+                    rules: data.rules || {},
+                    context: data.context || {},
+                    sourceIds: data.source_ids || {},
+                    wrapperIds: data.wrapper_ids || {},
+                    originalPrefix: data.prefix
+                };
+            } catch (error) {
+                console.error('ConditionalFields: Failed to parse rules:', error);
+            }
+            this.ruleSets.set(script, ruleSet);
+            return ruleSet;
+        }
+
+        elementFor(ruleSet, id) {
+            if (!id) return null;
+            id = String(id);
+
+            // Compaction updates the script's data-prefix along with the row's HTML ids.
+            const prefix = ruleSet.script.dataset.prefix;
+            const original = ruleSet.originalPrefix;
+            const currentId = prefix && original && prefix !== original
+                ? id.replace(`${original}-`, () => `${prefix}-`)
+                : id;
+            const row = ruleSet.script.closest('[data-formset-form]');
+            if (!row) return document.getElementById(currentId);
+
+            // A custom id may have kept its original value during compaction.
+            const find = value => row.id === value ? row : row.querySelector(`#${CSS.escape(value)}`);
+            return find(currentId) || (currentId !== id ? find(id) : null);
+        }
+
+        setupListeners(ruleSet) {
+            for (const id of Object.values(ruleSet.sourceIds)) {
+                const field = this.elementFor(ruleSet, id);
+                if (!field || this.watchedFields.has(field)) continue;
+                this.watchedFields.add(field);
+
+                const update = () => this.applyAllRules();
+                field.addEventListener('change', update);
+                field.addEventListener('metadata:change', update);
+            }
         }
 
         applyAllRules() {
-            for (const [targetField, config] of Object.entries(this.rules)) {
-                this.applyRule(targetField, config);
+            for (const script of document.querySelectorAll('script[data-conditional-rules]')) {
+                const ruleSet = this.ruleSetFor(script);
+                if (!ruleSet) continue;
+                this.setupListeners(ruleSet);
+                for (const [targetField, config] of Object.entries(ruleSet.rules)) {
+                    this.applyRule(ruleSet, targetField, config);
+                }
             }
         }
 
-        applyRule(targetField, config) {
-            // Support custom wrapper_id or default to {field}_wrap
-            const wrapperId = config.wrapper_id || (targetField + '_wrap');
-            const wrapper = document.getElementById(wrapperId);
+        applyRule(ruleSet, targetField, config) {
+            const wrapper = this.elementFor(ruleSet, ruleSet.wrapperIds[targetField]);
             if (!wrapper) return;
 
             let visible = true;
 
             // Check visible_when conditions (all must be true)
             if (config.visible_when) {
-                visible = this.checkConditions(config.visible_when, true);
+                visible = this.checkConditions(ruleSet, config.visible_when, true);
             }
 
             // Check hidden_when conditions (if any is true, hide)
             if (config.hidden_when && visible) {
-                visible = !this.checkConditions(config.hidden_when, false);
+                visible = !this.checkConditions(ruleSet, config.hidden_when, false);
             }
 
-            if (visible) {
-                wrapper.classList.remove('d-none');
-            } else {
-                wrapper.classList.add('d-none');
-            }
+            wrapper.classList.toggle('d-none', !visible);
         }
 
-        checkConditions(conditions, requireAll) {
+        checkConditions(ruleSet, conditions, requireAll) {
             const results = [];
 
             for (const [sourceField, checks] of Object.entries(conditions)) {
                 if (sourceField === '_context') {
                     // Check context variables
                     for (const [contextVar, expectedValue] of Object.entries(checks)) {
-                        results.push(this.context[contextVar] === expectedValue);
+                        results.push(ruleSet.context[contextVar] === expectedValue);
                     }
                     continue;
                 }
 
-                const field = document.getElementById('id_' + sourceField);
+                const field = this.elementFor(ruleSet, ruleSet.sourceIds[sourceField]);
                 if (!field) {
                     results.push(false);
                     continue;

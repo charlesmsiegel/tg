@@ -1,0 +1,32 @@
+[
+  {
+    "values": {"category": "-----"},
+    "non_member_visible": ["always"],
+    "member_visible": ["always"]
+  },
+  {
+    "values": {"category": "Willpower"},
+    "non_member_visible": ["always"],
+    "member_visible": ["always"]
+  },
+  {
+    "values": {"category": "MeritFlaw"},
+    "non_member_visible": ["example", "value", "note", "always"],
+    "member_visible": ["example", "value", "note", "always"]
+  },
+  {
+    "values": {"category": "Background", "example": "bg_1"},
+    "non_member_visible": ["example", "note", "kind_text", "always"],
+    "member_visible": ["example", "note", "pooled", "kind_text", "always"]
+  },
+  {
+    "values": {"category": "Background", "example": "bg_2"},
+    "non_member_visible": ["example", "note", "always"],
+    "member_visible": ["example", "note", "always"]
+  },
+  {
+    "values": {"category": "Background", "example": "bg_1", "flag": true},
+    "non_member_visible": ["example", "note", "flag_text", "kind_text", "always"],
+    "member_visible": ["example", "note", "pooled", "flag_text", "kind_text", "always"]
+  }
+]

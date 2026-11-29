@@ -89,8 +89,7 @@ Rule keys per target field:
 |-----|---------|
 | `visible_when` | `{source: checks}`; the field is visible only when **every** check holds |
 | `hidden_when` | Same format; the field is hidden when **any** check holds (evaluated only if still visible) |
-| `wrapper_id` | Element id to show or hide in the browser (default `<field>_wrap`) |
-| `initially_hidden` | Used by `wrap_field()` (default `True`) |
+| `wrapper_id` | Optional id of the element to show or hide. The default is `form.add_prefix(name) + "_wrap"`. |
 
 Checks on a source field: `value_is`, `value_in`, `value_not_in`, `checked_is` (for a
 checkbox; other checks on the same source are then ignored), `metadata_is` (`{key:
@@ -103,19 +102,27 @@ source that is not a field of the form fails its check.
 |---------------------|---------|
 | `conditional_fields` / `get_conditional_rules()` | The rules; override the method for dynamic rules |
 | `conditional_context` / `get_conditional_context()` | Values for `_context` checks; also settable with the `conditional_context=` form kwarg |
-| `conditional_js()` | The rules and context as an inert JSON script tag (`data-conditional-rules`) for `conditional.js`. Render it in the template: `{{ form.conditional_js }}` |
+| `conditional_js()` | This form's rules, context, and control and wrapper IDs as an inert `data-conditional-rules` JSON script. Render it with `{{ form.conditional_js }}`. |
 | `media` | Adds `widgets/conditional.js`, except in htmx mode |
 | `field_visibility(values)` | `{field: bool}` for a dict of submitted string values, with the same semantics as the browser |
 | `current_values()` | The values the browser would read now (bound data, or initial values, with an unselected select counted as its first option) |
 | `visibility`, `visibility_json()` | `field_visibility(current_values())`, as a dict or JSON |
-| `wrap_field(name, label_prefix="")` | `<div id="<name>_wrap" class="col-sm[ d-none]">` around the field |
 
-`wrap_field()` escapes ordinary label prefixes and preserves explicitly trusted HTML
-labels and the rendered field markup.
+Render each form's rule script with its fields. The browser manager applies each
+script's rules to that form's rendered control IDs and toggles `d-none` on its
+wrappers. Use the field's HTML name plus `_wrap` for the default wrapper ID.
+For example, `example` uses `example_wrap` without a prefix and `x-example_wrap`
+when the form has `prefix="x"`. If a rule sets `wrapper_id`, use that ID instead.
 
-The browser manager shows and hides the wrapper by toggling the `d-none` class, which
-`tl.css` keeps as `display: none` (`.tl .d-none`). Give each conditional field a wrapper with the right
-id, starting with `d-none` when it should start hidden.
+```django
+<div id="{{ form.example.html_name }}_wrap">
+    {% include "core/tl/field.html" with field=form.example %}
+</div>
+{{ form.conditional_js }}
+```
+
+The manager reapplies the current rules after htmx swaps and formset changes.
+See [Conditional fields JavaScript](javascript.md#conditional-fields).
 
 In htmx mode (after `ChainedSelectMixin.enable_htmx_chains()`), the form's media and
 `conditional_js()` leave the browser manager out; the server computes visibility with
