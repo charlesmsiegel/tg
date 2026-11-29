@@ -9,9 +9,10 @@ Source: [`accounts/dashboard.py`](../dashboard.py) and `ProfileView` in
 
 ## ProfileDashboard
 
-`ProfileDashboard(profile)` wraps one `Profile`. Its methods only read; none of them
-write. `Profile.dashboard` returns an instance, and `Profile` exposes each selector under
-the same name (see [models](models.md#dashboard-wrappers)).
+`ProfileDashboard(profile)` uses the profile's `user` and `is_st()` for read-only queries.
+The dashboard declares those two members as a protocol. `Profile.dashboard` returns an
+instance, and `Profile` exposes each selector under the same name. See
+[dashboard wrappers](models.md#dashboard-wrappers).
 
 "Staffed chronicles" below means `game.security.staffed_chronicles(user)`: chronicles
 where the user is head ST, a game storyteller, or has an `STRelationship`; staff and

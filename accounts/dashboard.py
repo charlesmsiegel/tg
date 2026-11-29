@@ -6,8 +6,9 @@ boundary. Selector calls stay explicit and ordered so their query behavior remai
 future dashboard selectors extend this profile-bound object rather than the request adapter.
 """
 
-from typing import TYPE_CHECKING
+from typing import Protocol
 
+from django.contrib.auth.models import User
 from django.db import models
 from django.db.models import Prefetch
 
@@ -19,8 +20,14 @@ from game.security import filter_private_records, filter_scenes, staffed_chronic
 from items.models.core.item import ItemModel
 from locations.models.core.location import LocationModel
 
-if TYPE_CHECKING:
-    from accounts.models import Profile
+
+class _DashboardProfile(Protocol):
+    """Profile members the dashboard uses for its queries."""
+
+    @property
+    def user(self) -> User: ...
+
+    def is_st(self) -> bool: ...
 
 
 def _add_count(breakdown: dict[str, int], label: str, value: int) -> int:
@@ -47,7 +54,7 @@ def _pending_image(model: type[models.Model], user) -> models.QuerySet:
 class ProfileDashboard:
     """Build dashboard data for one profile."""
 
-    def __init__(self, profile: "Profile"):
+    def __init__(self, profile: _DashboardProfile):
         self.profile = profile
 
     def st_relations(self):
