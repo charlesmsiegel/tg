@@ -26,7 +26,7 @@ INDEX_COLUMNS = ("week_id", "character_id")
 COLUMNS = {"id", "approved", *INDEX_COLUMNS}
 
 
-def make_weekly_xp_request_unique(apps, schema_editor):
+def make_weekly_xp_request_unique(_apps, schema_editor):
     connection = schema_editor.connection
     # A later release that renames the table or these columns owns them (see
     # tg_schema.schema): skip rather than fail every migrate.

@@ -63,15 +63,16 @@ Facts behind the rules:
 2. **No model imports.** Import nothing from the installed local apps. Use
    `live_model` / `live_field`, or raw SQL on named
    tables. `NoModelImportsTests` parses every migration and fails otherwise.
-3. **Ignore the `apps` argument.** Local apps have no migration state on the databases
-   these migrations serve, so the historical registry lacks their models. The guard test
+3. **Use `_apps` for the unused historical registry.** Local apps have no migration
+   state on the databases these migrations serve, so use live lookups. The guard test
    calls each migration's function as `operation.code(None, editor)`.
 4. **Skip, never fail, when something is gone.** Return early when `live_model` or
    `live_field` gives `None`, or when the table or a column is missing.
    The [missing-schema guard](../../../../tg_schema/tests/test_schema_helpers.py)
    runs each migration with `apps.get_model` raising `LookupError` and table
    introspection returning no tables. It checks for zero cursor queries and an
-   empty `schema_editor.collected_sql`.
+   empty `schema_editor.collected_sql`. The live lookups log missing models and fields
+   under `tg_schema`, and `add_missing_columns()` logs missing tables for live models.
 5. **Idempotent.** Add only missing columns; filter backfills to rows still in the old
    state (`property_name=""`, `chronicle__isnull=True`); check for an existing constraint
    before creating one. Running twice changes nothing the second time. An ambiguous
@@ -118,7 +119,7 @@ from django.db import migrations
 from tg_schema.schema import add_missing_columns
 
 
-def add_chronicle_tagline(apps, schema_editor):
+def add_chronicle_tagline(_apps, schema_editor):
     # ``game`` has no migration state on legacy installations: the live model
     # describes the column (see tg_schema.schema).
     add_missing_columns(schema_editor, "game.Chronicle", ("tagline",))
@@ -156,7 +157,8 @@ automatically; do not weaken them.
 
 - [ ] No generated files under a local app's `migrations/`.
 - [ ] Next number, linear dependency, single `RunPython` with `noop` reverse.
-- [ ] No imports from local apps; `apps` unused; lookups through `tg_schema.schema`.
+- [ ] No imports from local apps. Use `_apps` for the unused argument and
+      `tg_schema.schema` for lookups.
 - [ ] Returns early when its model, field, table or columns are gone.
 - [ ] Idempotent: a second run issues no SQL and changes no rows.
 - [ ] Backfill scoped to rows still needing it, run only when the column was just added.

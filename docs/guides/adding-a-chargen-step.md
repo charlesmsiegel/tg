@@ -215,7 +215,7 @@ from django.db.models import F
 from tg_schema.schema import live_field, live_model
 
 
-def move_thrall_positions(apps, schema_editor):
+def move_thrall_positions(_apps, schema_editor):
     Thrall = live_model("characters.Thrall")
     if live_field(Thrall, "creation_status") is None:
         return

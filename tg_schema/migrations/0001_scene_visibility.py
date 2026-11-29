@@ -5,7 +5,7 @@ from django.db import migrations
 from tg_schema.schema import add_missing_columns
 
 
-def add_scene_visibility(apps, schema_editor):
+def add_scene_visibility(_apps, schema_editor):
     # ``game`` has no migration state on legacy installations, so its models are
     # absent from this migration's historical registry: the live model describes
     # the column (see tg_schema.schema).

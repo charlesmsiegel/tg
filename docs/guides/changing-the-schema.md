@@ -77,7 +77,7 @@ from django.db import migrations
 from tg_schema.schema import add_missing_columns
 
 
-def add_scene_summary(apps, schema_editor):
+def add_scene_summary(_apps, schema_editor):
     # ``game`` has no migration state on legacy installations: the live model
     # describes the column (see tg_schema.schema).
     add_missing_columns(schema_editor, "game.Scene", ("summary",))
@@ -99,14 +99,16 @@ Rules every migration follows (the first three are enforced by
    with `live_model("app.Model")` and `live_field(model, "name")`, or name the table in raw
    SQL. A later release that renames the model must be able to skip this migration instead
    of crashing every `migrate`.
-2. **Ignore the `apps` argument.** Local apps have no migration state on the databases these
-   migrations serve, so the historical registry lacks their models. The guard test calls every
-   migration as `operation.code(None, editor)`.
+2. **Use `_apps` for the unused historical registry.** Local apps have no migration
+   state on the databases these migrations serve, so look them up through the live
+   registry. The guard test calls every migration as `operation.code(None, editor)`.
 3. **Skip, never fail, when something is gone.** Return early when `live_model` or
    `live_field` returns `None`, or the table or a column is missing.
    The [missing-schema guard](../../tg_schema/tests/test_schema_helpers.py) runs
    each migration with failing model lookups and an empty table list. It checks
-   for zero cursor queries and an empty `schema_editor.collected_sql`.
+   for zero cursor queries and an empty `schema_editor.collected_sql`. The live lookup
+   helpers log missing models and fields under `tg_schema`. `add_missing_columns()`
+   also logs a table missing for a live model. Already-present columns stay quiet.
 4. **One `RunPython` operation, `migrations.RunPython.noop` as the reverse**, and a linear
    `dependencies` entry on the previous migration.
 5. **Use the migration's connection**: `schema_editor` for DDL,
@@ -135,7 +137,7 @@ For a backfill specific to the path that adds the column, use the set returned b
 [0004](../../tg_schema/migrations/0004_scene_rolls_and_read_marker.py) does.
 
 ```python
-def add_scene_summary(apps, schema_editor):
+def add_scene_summary(_apps, schema_editor):
     added = add_missing_columns(schema_editor, "game.Scene", ("summary",))
     if "summary" in added:
         Scene = live_model("game.Scene")
@@ -184,7 +186,7 @@ the release follows the cleanup step in
 the table from the live model:
 
 ```python
-def add_example_table(apps, schema_editor):
+def add_example_table(_apps, schema_editor):
     model = live_model("game.Example")
     if model is None or model._meta.db_table in table_names(schema_editor.connection):
         return
@@ -292,9 +294,9 @@ Cover every case that applies:
 
 | Case | Existing example |
 |------|------------------|
-| Adds the column when missing (on SQLite, drop and re-add one column at a time: removing a field rebuilds the table from the live model) | [`test_story_chronicle.py`](../../tg_schema/tests/test_story_chronicle.py), [`test_sheet_cover_facts.py`](../../tg_schema/tests/test_sheet_cover_facts.py) |
+| Adds the column when missing (on SQLite, drop and re-add one column at a time: removing a field rebuilds the table from the live model) | [`test_scene_visibility.py`](../../tg_schema/tests/test_scene_visibility.py), [`test_story_chronicle.py`](../../tg_schema/tests/test_story_chronicle.py), [`test_sheet_cover_facts.py`](../../tg_schema/tests/test_sheet_cover_facts.py) |
 | Issues no SQL when the column exists (`collect_sql=True`, `collected_sql == []`) | same modules |
-| Backfills the right rows and leaves the rest | [`test_scene_rolls_and_read_marker.py`](../../tg_schema/tests/test_scene_rolls_and_read_marker.py), [`test_assign_story_chronicles.py`](../../tg_schema/tests/test_assign_story_chronicles.py) |
+| Backfills the right rows and leaves the rest | [`test_discipline_property_names.py`](../../tg_schema/tests/test_discipline_property_names.py), [`test_scene_rolls_and_read_marker.py`](../../tg_schema/tests/test_scene_rolls_and_read_marker.py), [`test_assign_story_chronicles.py`](../../tg_schema/tests/test_assign_story_chronicles.py) |
 | A second run changes nothing | `test_assign_story_chronicles.py` |
 | Cleans data and adds a constraint on a legacy table | [`test_unique_scene_read_status.py`](../../tg_schema/tests/test_unique_scene_read_status.py), [`test_unique_weekly_xp_request.py`](../../tg_schema/tests/test_unique_weekly_xp_request.py) (SQLite fixtures) |
 | Skips when a column or model is renamed (patch the module constant or lookup) | `test_unique_scene_read_status.py` |
@@ -327,7 +329,8 @@ Run the app's tests with `python manage.py test tg_schema`.
 - [ ] No file under a local app's `migrations/` besides `__init__.py` is staged.
 - [ ] `tg_schema/migrations/NNNN_<name>.py`: next number, linear dependency, one `RunPython`
   with a `noop` reverse, docstring explains the change.
-- [ ] No imports from local apps; `apps` unused; lookups through `tg_schema.schema`.
+- [ ] No imports from local apps. Use `_apps` for the unused argument and
+      `tg_schema.schema` for lookups.
 - [ ] Returns early when its model, field, table or columns are gone.
 - [ ] A second run issues no SQL and rewrites no rows. A positional remap that
   cannot distinguish old rows from moved rows runs only through Django's recorded

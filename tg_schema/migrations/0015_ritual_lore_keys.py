@@ -14,7 +14,7 @@ from tg_schema.schema import live_field, live_model, table_columns, table_names
 logger = logging.getLogger(__name__)
 
 
-def convert_ritual_lore_keys(apps, schema_editor):
+def convert_ritual_lore_keys(_apps, schema_editor):
     ritual = live_model("characters.Ritual")
     lore = live_model("characters.Lore")
     required = ((ritual, ("secondary_lore_requirements",)), (lore, ("property_name",)))

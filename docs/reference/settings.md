@@ -235,6 +235,7 @@ Loggers (`propagate` is `False` for all):
 | `django.template` | `console` | `INFO` | `INFO` |
 | `django.db.backends` | `null`; development with `DJANGO_LOG_SQL=True`: `console_sql` (`StreamHandler`, `DEBUG`) | `INFO` (`DEBUG` with `DJANGO_LOG_SQL=True`) | `INFO` |
 | `tg`, `accounts`, `characters`, `game`, `items`, `locations`, `core` | `console`, `file`, `error_file`, plus `console_debug` in development and `warning_file` in production | `DEBUG` | `INFO` |
+| `tg_schema` | `console`, `file`, `error_file` | `INFO` | `INFO` |
 
 Every file handler opens its file when settings load, so the `logs/` directory must
 exist and be writable. Operating the logs is covered in

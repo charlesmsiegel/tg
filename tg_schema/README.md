@@ -18,10 +18,14 @@ recipe is [changing the schema](../docs/guides/changing-the-schema.md); the page
 - **Guarded migration**: every migration is one `RunPython` operation that inspects the
   database first. Fresh and test databases get their tables from the current models.
   See the [migration inventory](docs/migrations.md) for per-migration behavior,
-  including the checks that `0009` recreates.
+  including the checks that `0009` recreates. Forward functions take
+  `(_apps, schema_editor)` because they operate on live schema.
 - **Live lookups**: a migration never imports an app model. It asks
   [`schema.py`](schema.py) for the model or field as the code defines it when the
   migration runs (`live_model`, `live_field`), or uses raw SQL on named tables.
+  The live lookup helpers log missing models and fields under `tg_schema`.
+  `add_missing_columns()` logs missing tables for live models. Already-present
+  columns need no work and stay quiet.
 - **Raw SQL** quotes trusted schema identifiers with `format_identifier_sql()`.
   Fixed-schema migrations declare those names as constants. Schema operations
   that follow the live model use its table and column metadata. Supply row values

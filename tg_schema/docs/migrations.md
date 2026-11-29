@@ -1,7 +1,7 @@
 # tg_schema migrations
 
 This page describes each migration in [`tg_schema/migrations/`](../migrations/): the
-change it makes, the guards that make it safe to run on any database, what it does to
+change it makes, its schema guards, what it does to
 existing data, and the tests that cover it. It is for anyone upgrading an older database
 or reading a migration before changing the models it touches. The general rules are in
 [schema migrations](../../docs/architecture/schema-migrations.md).
@@ -12,8 +12,8 @@ All migrations share these properties:
 
 - one `migrations.RunPython(forward, migrations.RunPython.noop)` operation, in a single
   linear chain (`0001` has `initial = True`; each later one depends on the previous);
-- the forward function ignores its `apps` argument (the historical registry has no models
-  for the local apps) and uses the helpers in [`schema.py`](../schema.py) or raw SQL;
+- the forward function takes `(_apps, schema_editor)` and uses the helpers in
+  [`schema.py`](../schema.py) or raw SQL. `_apps` is the unused historical registry;
 - it imports nothing from the local apps;
 - it checks required model or database objects before issuing its repair;
 - the reverse is a no-op: unapplying leaves the schema and data as they are.
@@ -26,9 +26,13 @@ Two generic tests in
 [`tests/test_schema_helpers.py`](../tests/test_schema_helpers.py) cover every migration:
 `test_migrations_import_no_app_models` parses each file for imports from the local apps,
 and `test_guarded_migrations_emit_no_sql_when_models_and_tables_are_missing`
-calls each forward function with `None` for `apps`. It makes live model lookups
+calls each forward function with `None` for `_apps`. It makes live model lookups
 raise `LookupError` and table introspection return no tables, then checks for
 zero cursor queries and an empty `schema_editor.collected_sql`.
+
+The live lookup helpers log missing models and fields under `tg_schema`.
+`add_missing_columns()` also logs missing physical tables for live models and
+stays quiet when a column already exists.
 
 ## Summary
 
@@ -59,7 +63,9 @@ zero cursor queries and an empty `schema_editor.collected_sql`.
 - **Guards**: skipped when the model, its table or the field is missing, or the column
   exists.
 - **Data**: existing scenes get the field's default, `Scene.Visibility.CHRONICLE`.
-- **Tests**: only the generic ones.
+- **Tests**: [`test_scene_visibility.py`](../tests/test_scene_visibility.py)
+  checks the chronicle default for legacy rows and covers skips when the column
+  already exists or the model is missing.
 
 ## 0002_chantry_rating_linked_object
 
@@ -76,14 +82,17 @@ zero cursor queries and an empty `schema_editor.collected_sql`.
 
 [`0003_discipline_property_names.py`](../migrations/0003_discipline_property_names.py)
 
-- **Change**: for each name in `DISCIPLINE_FIELDS` (the Vampire discipline trait fields,
-  from `celerity` to `visceratika`), sets `property_name` to that field name on
-  `characters.Discipline` rows whose `name` matches it case-insensitively and whose
-  `property_name` is empty. This links reference rows to character trait fields.
-- **Guards**: returns if `Discipline` or its `property_name` field is gone. Rows that
-  already have a `property_name` are not touched, so a rerun changes nothing.
+- **Change**: fills empty `characters.Discipline.property_name` when the discipline
+  name normalizes to a field in the frozen `DISCIPLINE_FIELDS` list. As in
+  `Discipline.save()`, Django's `slugify()` normalizes the name and any resulting
+  hyphens become underscores. The resulting key links the reference row to a
+  Vampire trait field.
+- **Guards**: skips a missing live model or field. It preserves every nonempty
+  `property_name` and leaves unrecognized names empty, so a rerun changes no rows.
 - **Data**: updates reference data only.
-- **Tests**: only the generic ones.
+- **Tests**: [`test_discipline_property_names.py`](../tests/test_discipline_property_names.py)
+  covers normalization and preservation of existing values, and checks the frozen
+  allowlist against `VAMPIRE_DISCIPLINES.fields`.
 
 ## 0004_scene_rolls_and_read_marker
 

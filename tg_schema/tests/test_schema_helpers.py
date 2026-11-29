@@ -3,6 +3,7 @@ they run, never imported, and a missing one is skipped."""
 
 import ast
 import importlib
+import inspect
 from pathlib import Path
 from unittest import mock
 
@@ -97,6 +98,26 @@ class LiveLookupTests(TransactionTestCase):
             self.assertEqual(schema.add_missing_columns(editor, "game.Gone", ("name",)), set())
             self.assertEqual(editor.collected_sql, [])
 
+    def test_missing_model_field_and_table_are_named_in_skip_logs(self):
+        story = schema.live_model("game.Story")
+        with self.assertLogs("tg_schema", level="INFO") as captured:
+            self.assertIsNone(schema.live_model("game.Scenes"))
+            self.assertIsNone(schema.live_field(story, "obsolete_field"))
+            with (
+                connection.schema_editor(collect_sql=True) as editor,
+                mock.patch.object(schema, "table_names", return_value=set()),
+            ):
+                self.assertEqual(schema.add_missing_columns(editor, "game.Story", ("name",)), set())
+
+        self.assertEqual(
+            [record.getMessage() for record in captured.records],
+            [
+                "Skipping schema lookup for unavailable model game.Scenes",
+                "Skipping schema lookup for unavailable field game.Story.obsolete_field",
+                "Skipping column additions for game.Story because table game_story is unavailable",
+            ],
+        )
+
     def test_guarded_migrations_emit_no_sql_when_models_and_tables_are_missing(self):
         with (
             mock.patch.object(schema.apps, "get_model", side_effect=LookupError),
@@ -109,6 +130,8 @@ class LiveLookupTests(TransactionTestCase):
                     (operation,) = module.Migration.operations
                     self.assertIsInstance(operation, migrations.RunPython)
                     self.assertIs(operation.reverse_code, migrations.RunPython.noop)
+                    first_parameter = next(iter(inspect.signature(operation.code).parameters))
+                    self.assertEqual(first_parameter, "_apps")
                     with connection.schema_editor(collect_sql=True) as editor:
                         with self.assertNumQueries(0):
                             operation.code(None, editor)

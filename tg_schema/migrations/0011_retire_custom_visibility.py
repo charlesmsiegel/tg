@@ -81,7 +81,7 @@ VISIBILITY_TABLES = (
 COLUMN = "visibility"
 
 
-def retire_custom_visibility(apps, schema_editor):
+def retire_custom_visibility(_apps, schema_editor):
     connection = schema_editor.connection
     tables = table_names(connection)
     for label, table in VISIBILITY_TABLES:

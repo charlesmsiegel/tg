@@ -83,12 +83,16 @@ classes, and change only what is missing.
 | `table_columns(connection, table)` | The set of column names of `table`. |
 | `add_missing_columns(schema_editor, label, names)` | For each field in `names` of model `label` whose column the table lacks, runs `schema_editor.add_field`. Skips a missing model, table or field. Returns the set of field names it added. |
 
+The live lookup and guarded column helpers log missing models, fields and tables
+under `tg_schema`. Already-present columns stay quiet. See
+[Logging and monitoring](../operations/logging-and-monitoring.md#loggers).
+
 ### Rules every `tg_schema` migration follows
 
 | Rule | Why | Enforced by |
 |------|-----|-------------|
 | Import nothing from the local apps; look models and fields up with `live_model` / `live_field`, or use raw SQL on named tables. | A module-level import of a model breaks every future `migrate` once that model is renamed or removed. | `NoModelImportsTests.test_migrations_import_no_app_models` parses each migration file. |
-| Ignore the `apps` argument of the `RunPython` function. | On the databases these migrations serve, the local apps have no migration state, so the historical registry does not contain their models. | The [missing-schema guard](../../tg_schema/tests/test_schema_helpers.py) calls each function as `operation.code(None, editor)`. |
+| Name the unused historical registry `_apps` in the `RunPython` function. | On the databases these migrations serve, the local apps have no migration state, so the historical registry does not contain their models. | The [missing-schema guard](../../tg_schema/tests/test_schema_helpers.py) calls each function as `operation.code(None, editor)`. |
 | Return early, never fail, when a model, field, table or column is gone. | A later release that renames or removes it owns that change; the old migration must keep running. | The [missing-schema guard](../../tg_schema/tests/test_schema_helpers.py) makes model lookups fail and table introspection return no tables. It checks for zero cursor queries and an empty `schema_editor.collected_sql`. |
 | Be idempotent: add only missing columns, filter data fixes to rows still in the old state, check for a constraint before creating it. | Fresh and test databases already match the models, and a migration may meet a database that was patched another way. | Per-migration tests ("existing columns are left alone", "a rerun changes nothing"). |
 | Use an added-column gate for a backfill specific to that creation path. When every host needs the backfill, guard on column presence and filter to rows still needing the update. | A generated local `AddField` can create the destination before `tg_schema` runs. | `0004` covers the added-column path. |
@@ -101,7 +105,8 @@ classes, and change only what is missing.
 A `tg_schema` migration may also rewrite existing rows. The existing ones show the patterns:
 
 - **Backfill a reference field** (`0003`): set `Discipline.property_name` for rows whose
-  `name` matches a known discipline field and whose `property_name` is still empty.
+  `name` normalizes to a frozen discipline field name via Django's `slugify()` and
+  hyphen-to-underscore replacement. Existing property names stay in place.
 - **Backfill with a new column** (`0004`): after adding `UserSceneReadStatus.last_read_post`,
   set the marker for existing rows, only in the run that added the column.
 - **Derive a relation** (`0007`): give each unassigned `Story` the chronicle its characters
@@ -119,7 +124,7 @@ Document the rule a data migration applies in its module docstring.
 |-----------|---------|------|
 | [`0001_scene_visibility`](../../tg_schema/migrations/0001_scene_visibility.py) | Adds `game.Scene.visibility`. | Column |
 | [`0002_chantry_rating_linked_object`](../../tg_schema/migrations/0002_chantry_rating_linked_object.py) | Adds `locations.ChantryBackgroundRating.linked_location` and `linked_character`. | Column |
-| [`0003_discipline_property_names`](../../tg_schema/migrations/0003_discipline_property_names.py) | Fills empty `characters.Discipline.property_name` from a fixed list of discipline field names (case-insensitive name match). | Data |
+| [`0003_discipline_property_names`](../../tg_schema/migrations/0003_discipline_property_names.py) | Fills empty `characters.Discipline.property_name` from a fixed list of discipline field names after normalizing the discipline name like `Discipline.save()`. | Data |
 | [`0004_scene_rolls_and_read_marker`](../../tg_schema/migrations/0004_scene_rolls_and_read_marker.py) | Adds `game.Post.roll` and `game.UserSceneReadStatus.last_read_post`; when the marker column is new, sets it to the scene's latest post for read rows and to the user's own latest post in the scene for unread rows. | Column and data |
 | [`0005_story_chronicle`](../../tg_schema/migrations/0005_story_chronicle.py) | Adds `game.Story.chronicle`. | Column |
 | [`0006_sheet_cover_facts`](../../tg_schema/migrations/0006_sheet_cover_facts.py) | Adds `characters.Werewolf.deed_name`. | Column |

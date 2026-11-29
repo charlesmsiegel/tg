@@ -46,8 +46,8 @@ Not for game rules or sheet content (use `wod-toolkit`) or generic Django refact
    column, table, index or constraint, rename, data backfill, reordered chargen steps.
    Number it `NNNN_snake_name.py` and depend on the previous one. *Why:* it is the only
    committed path that reaches databases created before the change.
-3. **In a `tg_schema` migration, import no app model and ignore the `apps` argument.** Look
-   models up with `tg_schema.schema.live_model` / `live_field`, or name tables in raw SQL.
+3. **In a `tg_schema` migration, import no app model and name the unused registry `_apps`.**
+   Look models up with `tg_schema.schema.live_model` / `live_field`, or name tables in raw SQL.
    *Why:* a later rename must skip the old migration, not crash every `migrate`
    (`tg_schema/tests/test_schema_helpers.py` enforces both).
 4. **Make it idempotent and self-skipping**: add only missing columns
@@ -170,7 +170,7 @@ Run the sections that match the diff. Every unchecked box is a finding.
 
 **Schema change**
 - [ ] No files under a local app's `migrations/` besides `__init__.py`.
-- [ ] A new `tg_schema` migration, linear dependency, no app-model imports, `apps` unused.
+- [ ] A new `tg_schema` migration, linear dependency, no app-model imports, unused `_apps`.
 - [ ] Skips cleanly when its model, field, table or column is gone; runs twice safely.
 - [ ] Backfills touch only rows that still need it; destructive SQL explained in the
   docstring.
