@@ -45,10 +45,11 @@ empty_label="---------", choices=(), **kwargs)`:
   returns the empty choice plus `choices_map[value]` (a non-string value such as a pk
   is looked up by its string form when that is a key) or, failing that, the result of
   `choices_callback(value)`.
-- Choices may be 3-tuples `(value, label, {metadata})`. The metadata reaches the browser
-  as `data-*` attributes on the options, where conditional rules can test it
-  (`metadata_is`, `metadata_truthy`, see
-  [widgets](widgets.md#conditional-fields-conditionalfieldsmixin)).
+- Choices may be triples `(value, label, metadata)`. In the embedded tree and JSON
+  endpoint modes, a nonempty metadata mapping becomes `data-*` attributes on the
+  options. Missing or empty metadata is omitted. Conditional rules can use
+  `metadata_is` and `metadata_truthy` to test the selected option.
+  [ConditionalFieldsMixin](widgets.md#conditional-fields-conditionalfieldsmixin).
 - `valid_value()` accepts any value for a child field; the mixin validates it against
   the parent in `clean()`.
 

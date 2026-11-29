@@ -193,13 +193,40 @@ with `characters.views.core.chargen_mixins.use_dot_widgets()`.
 
 ## Option metadata: `OptionMetadataSelect`
 
-[`widgets/metadata_select.py`](../widgets/metadata_select.py). A `Select` whose choices
-may be 3-tuples `(value, label, {key: value})`. Each metadata item becomes a
-`data-<key>` attribute on its `<option>`; the select gets `data-metadata-select` and the
-widget declares `widgets/metadata_select.js`, which fires a `metadata:change` event and
-offers `OptionMetadata.get()`. `metadata_fields` is accepted and stored but not applied
-to model choices. No form in the project uses this widget at present; chained selects
-carry option metadata themselves (see [chained selects](chained-selects.md)).
+`OptionMetadataSelect` renders choices as `(value, label)` pairs or
+`(value, label, metadata)` triples. Each entry in the metadata mapping becomes a
+`data-<key>` attribute on the `<option>`. The select gets `data-metadata-select` and
+its Django media loads `widgets/metadata_select.js`, which fires a `metadata:change`
+event and provides `OptionMetadata.get()`. [Widget source](../widgets/metadata_select.py).
+
+Give a Django `ChoiceField` ordinary pairs for validation, then assign the triples
+to its widget after form initialization.
+
+```python
+from django import forms
+
+from widgets import OptionMetadataSelect
+
+effect_choices = [
+    ("existing", "Existing effect", {}),
+    ("free", "Free effect", {"cost": 0}),
+]
+
+
+class EffectForm(forms.Form):
+    effect = forms.ChoiceField(
+        choices=[(value, label) for value, label, _ in effect_choices],
+        widget=OptionMetadataSelect,
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["effect"].widget.choices = effect_choices
+```
+
+Here `free` validates as a regular choice and renders with `data-cost="0"`. A choice
+without metadata adds no metadata attributes. Chained fields have their own option
+metadata handling. [Chained selects](chained-selects.md).
 
 ## Dynamic formsets: `{% formset %}`
 
@@ -270,8 +297,11 @@ standalone `<script>` tag.
 - `config_script(value, **attrs)` returns `json_script(value)` with extra attributes on
   the `<script>` tag (for example `data-chain-tree="chain_0"`). The JSON is escaped for
   HTML and has type `application/json`, so it never runs.
-- `normalize_choices(choices)` turns 2-tuples, 3-tuples with metadata or model instances
-  into `[{"value", "label"[, "metadata"]}]` with string values; the JSON endpoint uses it.
+- `normalize_choices(choices)` turns choice pairs, metadata triples, or model instances
+  into dictionaries with string `value` and `label` keys for the JSON endpoint.
+  The shared choice parser omits missing or falsy metadata in JSON responses, embedded
+  trees, and `OptionMetadataSelect`. A nonempty mapping retains all its entries,
+  including false, zero, and empty-string values.
 
 ## See also
 

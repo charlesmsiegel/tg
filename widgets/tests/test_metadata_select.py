@@ -78,6 +78,49 @@ class TestOptionMetadataSelect(TestCase):
         self.assertIn('data-extra="yes"', html)
         self.assertIn("Without Metadata", html)
 
+    def test_plain_choice_field_validates_pairs_with_metadata_on_the_widget(self):
+        field = forms.ChoiceField(
+            choices=[(1, "With Metadata"), (2, "Empty"), (3, "Pair")],
+            widget=OptionMetadataSelect,
+        )
+        field.widget.choices = [
+            (1, "With Metadata", {"enabled": False, "rating": 0}),
+            (2, "Empty", {}),
+            (3, "Pair"),
+        ]
+
+        self.assertEqual(field.clean("1"), "1")
+        self.assertEqual(field.clean("2"), "2")
+        html = field.widget.render("test_field", None)
+        self.assertInHTML(
+            '<option value="1" data-enabled="False" data-rating="0">With Metadata</option>',
+            html,
+        )
+        self.assertInHTML('<option value="2">Empty</option>', html)
+        self.assertInHTML('<option value="3">Pair</option>', html)
+
+    def test_standard_grouped_choices_render_as_an_optgroup(self):
+        widget = OptionMetadataSelect(choices=[("Group", [(1, "First"), (2, "Second")])])
+        html = widget.render("test_field", "1")
+        self.assertInHTML(
+            '<optgroup label="Group"><option value="1" selected>First</option>'
+            '<option value="2">Second</option></optgroup>',
+            html,
+        )
+
+    def test_plain_choice_field_renders_callable_choices(self):
+        field = forms.ChoiceField(choices=lambda: [(1, "First")], widget=OptionMetadataSelect)
+
+        self.assertEqual(field.clean("1"), "1")
+        self.assertInHTML(
+            '<option value="1" selected>First</option>',
+            field.widget.render("test_field", "1"),
+        )
+
+    def test_metadata_fields_argument_is_removed(self):
+        with self.assertRaisesRegex(TypeError, "metadata_fields"):
+            OptionMetadataSelect(metadata_fields={"rating": "rating"})
+
 
 class TestNormalizeChoicesWithMetadata(TestCase):
     """Tests for normalize_choices with metadata support."""
