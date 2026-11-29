@@ -9,9 +9,11 @@ Also provides apply/deny infrastructure for processing approved/denied
 XP spending requests.
 """
 
+from __future__ import annotations
+
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -24,6 +26,21 @@ from characters.models.core.background_block import Background, BackgroundRating
 from characters.models.core.merit_flaw_block import MeritFlaw
 from characters.services.trait_names import split_background_trait_name
 
+if TYPE_CHECKING:
+    from game.models import XPSpendingRequest
+
+
+@dataclass(frozen=True)
+class XPSpendQuote:
+    """A priced trait change before any XP is reserved."""
+
+    trait: str
+    trait_name: str
+    trait_type: str
+    trait_value: int
+    cost: int
+    message: str
+
 
 @dataclass
 class XPSpendResult:
@@ -34,6 +51,11 @@ class XPSpendResult:
     cost: int
     message: str
     error: str | None = None
+    request: XPSpendingRequest | None = None
+
+    @classmethod
+    def fail(cls, error):
+        return cls(success=False, trait="", cost=0, message="", error=error)
 
 
 @dataclass
@@ -147,6 +169,7 @@ class XPSpendingService(metaclass=XPSpendingServiceMeta):
     via the XPSpendingServiceMeta metaclass.
 
     Provides:
+    - quote(): Price a proposed spend without writes
     - spend(): Create pending XP spending requests
     - apply(): Apply approved XP spending requests
     - deny(): Deny and refund XP spending requests
@@ -172,50 +195,58 @@ class XPSpendingService(metaclass=XPSpendingServiceMeta):
         note: str = "",
         **kwargs,
     ) -> XPSpendResult:
-        """
-        Spend XP on a trait.
+        """Price a trait change, deduct its XP and return the pending request."""
+        try:
+            with transaction.atomic():
+                quote = self._price(category, example, value, note, **kwargs)
+                if isinstance(quote, XPSpendResult):
+                    return quote
+                request = self._file_request(quote)
+        except ValidationError as error:
+            return XPSpendResult.fail(str(error))
+        return XPSpendResult(
+            success=True,
+            trait=quote.trait,
+            cost=quote.cost,
+            message=quote.message,
+            request=request,
+        )
 
-        Args:
-            category: The category of spending (e.g., "Attribute", "Ability")
-            example: The trait object (Attribute, Ability, Sphere, etc.)
-            value: Optional explicit value for the trait
-            note: Optional note for backgrounds
-            **kwargs: Additional arguments passed to handler
+    def quote(
+        self,
+        category: str,
+        example: Any = None,
+        value: int | None = None,
+        note: str = "",
+        **kwargs,
+    ) -> XPSpendQuote | XPSpendResult:
+        """Price the selection and validate its debit without writing."""
+        try:
+            quote = self._price(category, example, value, note, **kwargs)
+            if isinstance(quote, XPSpendQuote):
+                self.character.validate_xp_spend(quote.cost)
+        except ValidationError as error:
+            return XPSpendResult.fail(str(error))
+        return quote
 
-        Returns:
-            XPSpendResult with success/failure info
-        """
+    def _price(self, category, example, value, note, **kwargs) -> XPSpendQuote | XPSpendResult:
         handler_name = self._handlers.get(category)
         if handler_name is None:
-            return XPSpendResult(
-                success=False,
-                trait="",
-                cost=0,
-                message="",
-                error=f"Unknown XP category: {category}",
-            )
+            return XPSpendResult.fail(f"Unknown XP category: {category}")
 
         handler_method = getattr(self, handler_name, None)
         if handler_method is None:
-            return XPSpendResult(
-                success=False,
-                trait="",
-                cost=0,
-                message="",
-                error=f"Handler not implemented: {handler_name}",
-            )
+            return XPSpendResult.fail(f"Handler not implemented: {handler_name}")
+        return handler_method(example=example, value=value, note=note, **kwargs)
 
-        try:
-            with transaction.atomic():
-                return handler_method(example=example, value=value, note=note, **kwargs)
-        except ValidationError as e:
-            return XPSpendResult(
-                success=False,
-                trait="",
-                cost=0,
-                message="",
-                error=str(e),
-            )
+    def _file_request(self, quote: XPSpendQuote) -> XPSpendingRequest:
+        return self.character.spend_xp(
+            trait_name=quote.trait_name,
+            trait_display=quote.trait,
+            cost=quote.cost,
+            category=quote.trait_type,
+            trait_value=quote.trait_value,
+        )
 
     def apply(self, xp_request, approver) -> XPApplyResult:
         """
@@ -369,7 +400,7 @@ class HumanXPSpendingService(XPSpendingService):
     """
 
     @handler("Attribute")
-    def _handle_attribute(self, example, **kwargs) -> XPSpendResult:
+    def _handle_attribute(self, example, **kwargs) -> XPSpendQuote:
         """Handle attribute XP spending."""
         trait = example.name
         current_value = getattr(self.character, example.property_name)
@@ -379,23 +410,17 @@ class HumanXPSpendingService(XPSpendingService):
         # Note: Attributes should never be 0 in WoD; formula handles edge case
         cost = get_xp_cost("attribute") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name=example.property_name,
-            trait_display=trait,
-            cost=cost,
-            category="attribute",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="attribute",
+            trait_value=new_value,
             message=f"Spent {cost} XP on {trait}",
         )
 
     @handler("Ability")
-    def _handle_ability(self, example, **kwargs) -> XPSpendResult:
+    def _handle_ability(self, example, **kwargs) -> XPSpendQuote:
         """Handle ability XP spending."""
         trait = example.name
         current_value = getattr(self.character, example.property_name)
@@ -407,23 +432,17 @@ class HumanXPSpendingService(XPSpendingService):
         else:
             cost = get_xp_cost("ability") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name=example.property_name,
-            trait_display=trait,
-            cost=cost,
-            category="ability",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="ability",
+            trait_value=new_value,
             message=f"Spent {cost} XP on {trait}",
         )
 
     @handler("Background")
-    def _handle_background(self, example, note="", **kwargs) -> XPSpendResult:
+    def _handle_background(self, example, note="", **kwargs) -> XPSpendQuote:
         """Handle background XP spending.
 
         Automatically detects new vs existing background based on example type:
@@ -444,18 +463,12 @@ class HumanXPSpendingService(XPSpendingService):
             multiplier = example.multiplier if hasattr(example, "multiplier") else 1
             cost = get_xp_cost("new_background") * multiplier
 
-            self.character.spend_xp(
+            return XPSpendQuote(
                 trait_name="",
-                trait_display=trait,
-                cost=cost,
-                category="new-background",
-                trait_value=new_value,
-            )
-
-            return XPSpendResult(
-                success=True,
                 trait=trait,
                 cost=cost,
+                trait_type="new-background",
+                trait_value=new_value,
                 message=f"Spent {cost} XP on new background {trait}",
             )
         else:
@@ -468,34 +481,28 @@ class HumanXPSpendingService(XPSpendingService):
             bg_multiplier = example.bg.multiplier if hasattr(example.bg, "multiplier") else 1
             cost = get_xp_cost("background") * current_value * bg_multiplier
 
-            self.character.spend_xp(
+            return XPSpendQuote(
                 trait_name="",
-                trait_display=trait,
-                cost=cost,
-                category="background",
-                trait_value=new_value,
-            )
-
-            return XPSpendResult(
-                success=True,
                 trait=trait,
                 cost=cost,
+                trait_type="background",
+                trait_value=new_value,
                 message=f"Spent {cost} XP on {trait}",
             )
 
     # Legacy handlers for backward compatibility
     @handler("New Background")
-    def _handle_new_background(self, example, note="", **kwargs) -> XPSpendResult:
+    def _handle_new_background(self, example, note="", **kwargs) -> XPSpendQuote:
         """Legacy handler - redirects to unified Background handler."""
         return self._handle_background(example, note=note, **kwargs)
 
     @handler("Existing Background")
-    def _handle_existing_background(self, example, **kwargs) -> XPSpendResult:
+    def _handle_existing_background(self, example, **kwargs) -> XPSpendQuote:
         """Legacy handler - redirects to unified Background handler."""
         return self._handle_background(example, **kwargs)
 
     @handler("Willpower")
-    def _handle_willpower(self, **kwargs) -> XPSpendResult:
+    def _handle_willpower(self, **kwargs) -> XPSpendQuote:
         """Handle willpower XP spending."""
         trait = "Willpower"
         current_value = self.character.willpower
@@ -504,23 +511,17 @@ class HumanXPSpendingService(XPSpendingService):
         # Calculate cost: multiplier × current value
         cost = get_xp_cost("willpower") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="willpower",
-            trait_display=trait,
-            cost=cost,
-            category="willpower",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="willpower",
+            trait_value=new_value,
             message=f"Spent {cost} XP on Willpower",
         )
 
     @handler("MeritFlaw")
-    def _handle_merit_flaw(self, example, value=None, **kwargs) -> XPSpendResult:
+    def _handle_merit_flaw(self, example, value=None, **kwargs) -> XPSpendQuote | XPSpendResult:
         """Handle merit/flaw XP spending."""
         trait = example.name
         if value not in example.get_ratings():
@@ -536,18 +537,12 @@ class HumanXPSpendingService(XPSpendingService):
         # Calculate cost: 3 × |new_rating - current_rating|
         cost = get_meritflaw_xp_cost(current_rating, value)
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="",
-            trait_display=trait,
-            cost=cost,
-            category="meritflaw",
-            trait_value=value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="meritflaw",
+            trait_value=value,
             message=f"Spent {cost} XP on {trait}",
         )
 

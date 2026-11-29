@@ -11,6 +11,7 @@ from characters.models.core.human import Human
 from characters.models.core.merit_flaw_block import MeritFlaw, MeritFlawRating
 from characters.models.mage.focus import Practice, Tenet
 from characters.models.mage.mage import Mage, PracticeRating
+from characters.models.mage.resonance import Resonance
 from characters.models.mage.sphere import Sphere
 from characters.services.xp_spending import (
     BastetXPSpendingService,
@@ -79,12 +80,19 @@ class TestMageXPSpendingServiceAttributes(TestCase):
     def test_spend_on_attribute(self):
         """Test spending XP on an attribute."""
         service = MageXPSpendingService(self.mage)
+        quote = service.quote("Attribute", self.strength)
         result = service.spend("Attribute", self.strength)
 
         self.assertTrue(result.success)
         self.assertEqual(result.trait, "Strength")
         self.assertEqual(result.cost, 8)  # current * 4 = 2 * 4 = 8
         self.assertIn("XP", result.message)
+        request = XPSpendingRequest.objects.get(character_id=self.mage.pk)
+        self.assertEqual(result.request, request)
+        self.assertEqual(
+            (quote.trait, quote.trait_type, quote.trait_value, quote.cost),
+            (request.trait_name, request.trait_type, request.trait_value, request.cost),
+        )
 
         # Verify XP was deducted
         self.mage.refresh_from_db()
@@ -96,10 +104,12 @@ class TestMageXPSpendingServiceAttributes(TestCase):
         self.mage.save()
 
         service = MageXPSpendingService(self.mage)
+        quote = service.quote("Attribute", self.strength)
         result = service.spend("Attribute", self.strength)
 
         self.assertFalse(result.success)
         self.assertIn("Insufficient", result.error)
+        self.assertEqual(quote, result)
 
 
 class TestMageXPSpendingServiceAbilities(TestCase):
@@ -498,12 +508,17 @@ class TestMageXPSpendingServiceResonance(TestCase):
     def test_spend_on_new_resonance(self):
         """Test spending XP on a new resonance."""
         service = MageXPSpendingService(self.mage)
+        quote = service.quote("Resonance", resonance="Dynamic")
+        self.assertEqual((quote.trait_value, quote.cost), (1, 5))
+        self.assertFalse(Resonance.objects.filter(name="Dynamic").exists())
+
         result = service.spend("Resonance", None, resonance="Dynamic")
 
         self.assertTrue(result.success)
         self.assertIn("Dynamic", result.trait)
         # New resonance cost: 5 (for rating 0)
         self.assertEqual(result.cost, 5)
+        self.assertTrue(Resonance.objects.filter(name="Dynamic").exists())
 
 
 class TestMageXPSpendingServiceRotePoints(TestCase):

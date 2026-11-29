@@ -22,6 +22,7 @@ from .base import (
     HumanXPSpendingService,
     XPApplyResult,
     XPSpendingServiceFactory,
+    XPSpendQuote,
     XPSpendResult,
     applier,
     handler,
@@ -48,7 +49,7 @@ class MageXPSpendingService(MtAHumanXPSpendingService):
     """
 
     @handler("Sphere")
-    def _handle_sphere(self, example, **kwargs) -> XPSpendResult:
+    def _handle_sphere(self, example, **kwargs) -> XPSpendQuote | XPSpendResult:
         """Handle sphere XP spending."""
         trait = example.name
         current_value = getattr(self.character, example.property_name)
@@ -78,23 +79,17 @@ class MageXPSpendingService(MtAHumanXPSpendingService):
         else:
             cost = get_xp_cost("sphere") * current_value  # Regular sphere (8×)
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name=example.property_name,
-            trait_display=trait,
-            cost=cost,
-            category="sphere",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="sphere",
+            trait_value=new_value,
             message=f"Spent {cost} XP on {trait}",
         )
 
     @handler("Arete")
-    def _handle_arete(self, **kwargs) -> XPSpendResult:
+    def _handle_arete(self, **kwargs) -> XPSpendQuote:
         """Handle Arete XP spending."""
         trait = "Arete"
         current_value = self.character.arete
@@ -103,23 +98,17 @@ class MageXPSpendingService(MtAHumanXPSpendingService):
         # Calculate cost: multiplier × current value
         cost = get_xp_cost("arete") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="arete",
-            trait_display=trait,
-            cost=cost,
-            category="arete",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="arete",
+            trait_value=new_value,
             message=f"Spent {cost} XP on Arete",
         )
 
     @handler("Practice")
-    def _handle_practice(self, example, **kwargs) -> XPSpendResult:
+    def _handle_practice(self, example, **kwargs) -> XPSpendQuote:
         """Handle practice XP spending."""
         trait = example.name
         current_value = self.character.practice_rating(example)
@@ -131,70 +120,57 @@ class MageXPSpendingService(MtAHumanXPSpendingService):
         else:
             cost = get_xp_cost("practice") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="",
-            trait_display=trait,
-            cost=cost,
-            category="practice",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="practice",
+            trait_value=new_value,
             message=f"Spent {cost} XP on {trait}",
         )
 
     @handler("Tenet")
-    def _handle_tenet(self, example, **kwargs) -> XPSpendResult:
+    def _handle_tenet(self, example, **kwargs) -> XPSpendQuote:
         """Handle tenet XP spending."""
         trait = example.name
         cost = get_xp_cost("tenet")  # Free (0)
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="",
-            trait_display=trait,
-            cost=cost,
-            category="tenet",
-            trait_value=0,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="tenet",
+            trait_value=0,
             message=f"Spent {cost} XP on tenet {trait}",
         )
 
     @handler("Remove Tenet")
-    def _handle_remove_tenet(self, example, **kwargs) -> XPSpendResult:
+    def _handle_remove_tenet(self, example, **kwargs) -> XPSpendQuote:
         """Handle tenet removal XP spending."""
         trait = "Remove " + example.name
         # Cost is 1 XP × (number of other tenets + 3)
         cost = 1 * (self.character.other_tenets.count() + 3)
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="",
-            trait_display=trait,
-            cost=cost,
-            category="remove tenet",
-            trait_value=0,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="remove tenet",
+            trait_value=0,
             message=f"Spent {cost} XP on removing tenet",
         )
 
     @handler("Resonance")
-    def _handle_resonance(self, resonance="", **kwargs) -> XPSpendResult:
+    def _handle_resonance(self, resonance="", **kwargs) -> XPSpendQuote:
         """Handle resonance XP spending."""
         trait = f"Resonance ({resonance})"
-        r = Resonance.objects.get_or_create(name=resonance)[0]
-        current_value = self.character.resonance_rating(r)
+        try:
+            record = Resonance.objects.get(name=resonance)
+        except Resonance.DoesNotExist:
+            Resonance(name=resonance).full_clean()
+            current_value = 0
+        else:
+            current_value = self.character.resonance_rating(record)
 
         # Calculate cost: new=5, existing=3×current
         if current_value == 0:
@@ -202,40 +178,33 @@ class MageXPSpendingService(MtAHumanXPSpendingService):
         else:
             cost = get_xp_cost("resonance") * current_value
 
-        self.character.spend_xp(
-            trait_name="",
-            trait_display=trait,
-            cost=cost,
-            category="resonance",
-            trait_value=current_value + 1,
-        )
-
-        return XPSpendResult(
-            success=True,
+        return XPSpendQuote(
+            trait_name=resonance,
             trait=trait,
             cost=cost,
+            trait_type="resonance",
+            trait_value=current_value + 1,
             message=f"Spent {cost} XP on {trait}",
         )
 
+    def _file_request(self, quote):
+        if quote.trait_type == "resonance" and quote.trait_value == 1:
+            Resonance.objects.get_or_create(name=quote.trait_name)
+        return super()._file_request(quote)
+
     @handler("Rote Points")
-    def _handle_rote_points(self, **kwargs) -> XPSpendResult:
+    def _handle_rote_points(self, **kwargs) -> XPSpendQuote:
         """Handle rote points XP spending."""
         trait = "Rote Points"
         cost = get_xp_cost("rotes")  # 1 per point, buying 3 at a time
         new_value = self.character.total_effects() + self.character.rote_points + 3
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="",
-            trait_display=trait,
-            cost=cost,
-            category="rotes",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="rotes",
+            trait_value=new_value,
             message=f"Spent {cost} XP on Rote Points",
         )
 
@@ -403,7 +372,7 @@ class SorcererXPSpendingService(MtAHumanXPSpendingService):
     """
 
     @handler("Path")
-    def _handle_path(self, example, **kwargs) -> XPSpendResult:
+    def _handle_path(self, example, **kwargs) -> XPSpendQuote:
         """Handle sorcerer path XP spending."""
         trait = example.name
         current_value = self.character.path_rating(example)
@@ -415,40 +384,28 @@ class SorcererXPSpendingService(MtAHumanXPSpendingService):
         else:
             cost = get_xp_cost("path") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="",
-            trait_display=trait,
-            cost=cost,
-            category="path",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="path",
+            trait_value=new_value,
             message=f"Spent {cost} XP on {trait}",
         )
 
     @handler("Ritual")
-    def _handle_ritual(self, example, **kwargs) -> XPSpendResult:
+    def _handle_ritual(self, example, **kwargs) -> XPSpendQuote:
         """Handle sorcerer ritual XP spending."""
         trait = example.name
         # Cost is 2 × ritual level
         cost = get_xp_cost("ritual") * example.level
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="",
-            trait_display=trait,
-            cost=cost,
-            category="ritual",
-            trait_value=example.level,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="ritual",
+            trait_value=example.level,
             message=f"Spent {cost} XP on ritual {trait}",
         )
 
@@ -508,7 +465,7 @@ class CompanionXPSpendingService(MtAHumanXPSpendingService):
     """
 
     @handler("Advantage")
-    def _handle_advantage(self, example, value=None, **kwargs) -> XPSpendResult:
+    def _handle_advantage(self, example, value=None, **kwargs) -> XPSpendQuote:
         """Handle Special Advantage XP spending."""
         trait = example.name
         current_value = self.character.advantage_rating(example)
@@ -517,39 +474,27 @@ class CompanionXPSpendingService(MtAHumanXPSpendingService):
         # Advantage cost: 3 per rating difference
         cost = get_xp_cost("advantage") * abs(new_value - current_value)
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="",
-            trait_display=trait,
-            cost=cost,
-            category="advantage",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="advantage",
+            trait_value=new_value,
             message=f"Spent {cost} XP on {trait}",
         )
 
     @handler("Charm")
-    def _handle_charm(self, example, **kwargs) -> XPSpendResult:
+    def _handle_charm(self, example, **kwargs) -> XPSpendQuote:
         """Handle Spirit Charm XP spending."""
         trait = example.name
         cost = get_xp_cost("charm")
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="",
-            trait_display=trait,
-            cost=cost,
-            category="charm",
-            trait_value=1,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="charm",
+            trait_value=1,
             message=f"Spent {cost} XP on Charm: {trait}",
         )
 

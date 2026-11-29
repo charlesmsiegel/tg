@@ -13,7 +13,7 @@ from .base import (
     HumanXPSpendingService,
     XPApplyResult,
     XPSpendingServiceFactory,
-    XPSpendResult,
+    XPSpendQuote,
     applier,
     handler,
 )
@@ -39,7 +39,7 @@ class MummyXPSpendingService(MtRHumanXPSpendingService):
     """
 
     @handler("Hekau")
-    def _handle_hekau(self, example, **kwargs) -> XPSpendResult:
+    def _handle_hekau(self, example, **kwargs) -> XPSpendQuote:
         """Handle Hekau path XP spending."""
         trait = example.name
         property_name = example.property_name
@@ -54,23 +54,17 @@ class MummyXPSpendingService(MtRHumanXPSpendingService):
             # Default to favored_hekau cost; should check character.is_favored_hekau()
             cost = get_xp_cost("favored_hekau") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name=property_name,
-            trait_display=trait,
-            cost=cost,
-            category="hekau",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="hekau",
+            trait_value=new_value,
             message=f"Spent {cost} XP on {trait}",
         )
 
     @handler("Sekhem")
-    def _handle_sekhem(self, **kwargs) -> XPSpendResult:
+    def _handle_sekhem(self, **kwargs) -> XPSpendQuote:
         """Handle Sekhem XP spending."""
         trait = "Sekhem"
         current_value = self.character.sekhem
@@ -79,23 +73,17 @@ class MummyXPSpendingService(MtRHumanXPSpendingService):
         # Calculate cost: 10 × current value
         cost = get_xp_cost("sekhem") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="sekhem",
-            trait_display=trait,
-            cost=cost,
-            category="sekhem",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="sekhem",
+            trait_value=new_value,
             message=f"Spent {cost} XP on Sekhem",
         )
 
     @handler("Balance")
-    def _handle_balance(self, **kwargs) -> XPSpendResult:
+    def _handle_balance(self, **kwargs) -> XPSpendQuote:
         """Handle Balance XP spending."""
         trait = "Balance"
         current_value = self.character.balance
@@ -104,18 +92,12 @@ class MummyXPSpendingService(MtRHumanXPSpendingService):
         # Calculate cost: 2 × current value
         cost = get_xp_cost("balance") * current_value
 
-        self.character.spend_xp(
+        return XPSpendQuote(
             trait_name="balance",
-            trait_display=trait,
-            cost=cost,
-            category="balance",
-            trait_value=new_value,
-        )
-
-        return XPSpendResult(
-            success=True,
             trait=trait,
             cost=cost,
+            trait_type="balance",
+            trait_value=new_value,
             message=f"Spent {cost} XP on Balance",
         )
 

@@ -169,11 +169,10 @@ example, value, note)` prices the trait, deducts the cost and files a pending re
   the page by GET with the current selection; the view answers with the
   `game/xp_spending_request/_spend_fields.html` fragment marked `TG-Fragment: xp-spend`.
   Without JavaScript, the "Preview" button posts the selection back.
-- **Preview.** `game.xp_spend.preview(character, cleaned_data)` runs the service's
-  `spend()` inside a transaction that is always rolled back and reads the request it
-  would have created. It returns a `SpendPreview` (trait, current and new rating, cost,
-  unspent XP after, a pricing rule sentence and dot states) or a `SpendRefusal` with the
-  service's error. Costs are never computed in `game`.
+- **Preview.** `game.xp_spend.preview(character, cleaned_data)` uses the service's
+  read-only `quote()` for the loaded character. It returns a `SpendPreview` (trait,
+  current and new rating, cost, unspent XP after, a pricing rule sentence and dot
+  states) or a `SpendRefusal` with the service's error.
 - **Spend.** `game.xp_spend.spend(character, cleaned_data)` runs `spend()` on a
   row-locked, freshly read character (`XPSpendingServiceFactory.locked`), so two
   concurrent spends see each other's deduction. On success the page redirects to

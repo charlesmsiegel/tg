@@ -319,10 +319,9 @@ class Mummy(MtRHuman):
         self.ba = min(self.ba + amount, self.ka_rating)
         self.save()
 
-    def save(self, *args, **kwargs):
-        """Auto-update Ka when Sekhem changes"""
+    def _prepare_for_save(self):
+        super()._prepare_for_save()
         self.update_ka_from_sekhem()
-        super().save(*args, **kwargs)
 
     # ========================================
     # URLS

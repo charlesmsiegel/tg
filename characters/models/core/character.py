@@ -193,6 +193,9 @@ class Character(CharacterModel):
                 }
             )
 
+    def _prepare_for_save(self):
+        """Set derived fields in memory before saving or validating an XP debit."""
+
     def save(self, *args, **kwargs):
         """
         Save the character.
@@ -205,6 +208,7 @@ class Character(CharacterModel):
         Raises:
             ValidationError: If validation fails (unless skip_validation=True)
         """
+        self._prepare_for_save()
         # Check if this is an existing character whose status is changing to Ret or Dec
         if self.pk:
             try:
@@ -294,6 +298,20 @@ class Character(CharacterModel):
         # Update self to reflect the change
         self.xp = char.xp
 
+    def _debit_xp(self, cost):
+        if self.xp < cost:
+            raise ValidationError(
+                f"Insufficient XP: need {cost}, have {self.xp}", code="insufficient_xp"
+            )
+        self.xp -= cost
+
+    def validate_xp_spend(self, cost):
+        """Check the proposed debit on a fresh row without saving it."""
+        character = Character.objects.get(pk=self.pk)
+        character._debit_xp(cost)
+        character._prepare_for_save()
+        character.full_clean()
+
     @transaction.atomic
     def spend_xp(self, trait_name, trait_display, cost, category, trait_value=0):
         """
@@ -318,13 +336,8 @@ class Character(CharacterModel):
         # Use select_for_update to lock the row and prevent race conditions
         char = Character.objects.select_for_update().get(pk=self.pk)
 
-        if char.xp < cost:
-            raise ValidationError(
-                f"Insufficient XP: need {cost}, have {char.xp}", code="insufficient_xp"
-            )
-
         # Deduct XP
-        char.xp -= cost
+        char._debit_xp(cost)
         char.save(update_fields=["xp"])
 
         # Create spending request

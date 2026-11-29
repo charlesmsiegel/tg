@@ -195,9 +195,7 @@ class Chronicle(ValidatedSaveMixin, models.Model):
         }
         if gameline:
             scene_kwargs["gameline"] = gameline
-        s = Scene.objects.create(**scene_kwargs)
-        self.save()
-        return s
+        return Scene.objects.create(**scene_kwargs)
 
     @cached_property
     def players(self):

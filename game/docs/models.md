@@ -92,7 +92,7 @@ Methods:
 - `get_scenes()`, `get_active_scenes()`, `total_scenes()`.
 - `add_scene(name, location, date_of_scene=None, gameline=None)`: returns the existing
   scene with that name and location in this chronicle, or creates one. `location` may be
-  a `LocationModel` or a location name.
+  a `LocationModel` or a location name. Creation writes only the Scene row.
 - `add_setting_element(name, description)`: get-or-create and attach.
 - `players`: cached property, the distinct users owning a character in the chronicle.
 - `storyteller_list()` returns comma-separated usernames from `gameline_storytellers`.
@@ -297,8 +297,9 @@ name `freebie_spendings`), `trait_name`, `trait_type`, `trait_value`, `cost`,
 ### Journal
 
 One per character: `character` is a `OneToOneField(CharacterModel, CASCADE)`. The
-`game.signals.create_journal_for_character` receiver creates it on the first save of
-any `CharacterModel` subclass, and ignores the `IntegrityError` of a concurrent create.
+`GameConfig.ready()` hook connects the journal receiver to `CharacterModel` and its
+installed subclasses. The receiver creates the journal on the character's first
+save and ignores the `IntegrityError` of a concurrent create.
 
 - `owner` and `chronicle` properties return the character's, so permission checks can
   treat a journal like the character.
