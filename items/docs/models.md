@@ -354,10 +354,12 @@ related name `attuned_vessels`), `material`, `inscriptions`.
 - `save()` sets `max_ba = rank * 10`, `background_cost = rank`, and clamps
   `current_ba` to `max_ba`. Any `max_ba` you set yourself is overwritten.
 - `store_ba(amount)` stores `min(amount, transfer_rate, free space)` scaled by
-  `efficiency`, saves, and returns the amount stored.
+  `efficiency` and truncated to a whole number, saves, and returns the amount stored.
 - `withdraw_ba(amount)` removes `min(amount, transfer_rate, current_ba)`, saves, and
   returns it.
-- `is_full()`, `is_empty()`, `can_use(mummy)` (false when attuned to someone else).
+- `is_full()` and `is_empty()` report storage status. Any mummy may use an
+  unattuned vessel. An attuned vessel can only be used by its assigned mummy,
+  so an attuned vessel with no assignee denies use.
 
 ### `Ushabti`
 

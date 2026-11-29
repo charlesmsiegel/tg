@@ -3,6 +3,7 @@
 from django.contrib.auth.models import User
 from django.test import TestCase
 
+from characters.models.mummy.mummy import Mummy
 from items.models.mummy.vessel import Vessel
 
 
@@ -78,6 +79,14 @@ class TestVesselStoreBa(TestCase):
         vessel.refresh_from_db()
         self.assertEqual(vessel.current_ba, 5)
 
+    def test_store_ba_truncates_fractional_efficiency_result(self):
+        vessel = Vessel.objects.create(
+            name="Test", rank=2, current_ba=3, transfer_rate=4, efficiency=67
+        )
+        self.assertEqual(vessel.store_ba(4), 2)
+        vessel.refresh_from_db()
+        self.assertEqual(vessel.current_ba, 5)
+
 
 class TestVesselWithdrawBa(TestCase):
     """Test withdraw_ba method."""
@@ -134,28 +143,25 @@ class TestVesselStatus(TestCase):
 class TestVesselCanUse(TestCase):
     """Test can_use method."""
 
+    @classmethod
+    def setUpTestData(cls):
+        cls.mummy = Mummy.objects.create(name="First Mummy")
+        cls.other_mummy = Mummy.objects.create(name="Second Mummy")
+
     def test_can_use_not_attuned(self):
         """Test any mummy can use non-attuned vessel."""
         vessel = Vessel.objects.create(name="Test", rank=2, is_attuned=False)
+        self.assertTrue(vessel.can_use(self.mummy))
+        self.assertTrue(vessel.can_use(self.other_mummy))
 
-        # Mock mummy object
-        class MockMummy:
-            pass
+    def test_can_use_attuned_vessel_only_as_assigned_mummy(self):
+        vessel = Vessel.objects.create(name="Test", rank=2, is_attuned=True, attuned_to=self.mummy)
+        self.assertTrue(vessel.can_use(self.mummy))
+        self.assertFalse(vessel.can_use(self.other_mummy))
 
-        self.assertTrue(vessel.can_use(MockMummy()))
-
-    def test_can_use_attuned_to_correct_mummy(self):
-        """Test attuned vessel can be used by attuned mummy."""
+    def test_can_use_denies_attuned_vessel_without_assigned_mummy(self):
         vessel = Vessel.objects.create(name="Test", rank=2, is_attuned=True, attuned_to=None)
-
-        class MockMummy:
-            pass
-
-        mock = MockMummy()
-        vessel.attuned_to = None  # Would be a real Mummy FK in practice
-        # Since attuned_to is None and is_attuned is True, can_use checks attuned_to != mummy
-        # This will fail because None != mock
-        self.assertFalse(vessel.can_use(mock))
+        self.assertFalse(vessel.can_use(self.mummy))
 
 
 class TestVesselTypes(TestCase):
