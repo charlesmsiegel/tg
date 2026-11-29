@@ -2,11 +2,14 @@
 
 from django.test import TestCase
 
+from characters.models.core import MeritFlaw
 from characters.models.mage.focus import Practice
 from characters.models.mage.resonance import Resonance
+from core.models import Number
+from game.models import ObjectType
 from locations.forms.mage.node import NodeForm, NodeResonanceRatingForm
 from locations.models.core.location import LocationModel
-from locations.models.mage.node import NodeResonanceRating
+from locations.models.mage.node import Node, NodeMeritFlawRating, NodeResonanceRating
 
 
 class TestNodeResonanceRatingForm(TestCase):
@@ -218,30 +221,28 @@ class TestNodeFormSave(TestCase):
             "reality_zone-1-rating": str(-rank),
         }
 
-    def test_save_without_validation_does_not_raise_attribute_error(self):
-        """Test that save() without clean() does not raise AttributeError.
-
-        This test verifies the fix for issue #1054: the save() method was using
-        self.tass_per_week and self.quintessence_per_week which are only set
-        during clean(). If save() is called without clean(), this would raise
-        an AttributeError.
-        """
+    def test_save_commit_false_validates_and_sets_default_budget(self):
         form = NodeForm(data=self._get_valid_form_data())
-        # Do NOT call is_valid() - this simulates calling save without validation
-        # The form should handle this gracefully
+        node = form.save(commit=False)
 
-        # This should not raise an AttributeError
-        try:
-            node = form.save(commit=False)
-            # If we get here, attributes were calculated properly
-            self.assertIsNotNone(node)
-        except AttributeError as e:
-            if "tass_per_week" in str(e) or "quintessence_per_week" in str(e):
-                self.fail(
-                    "save() raised AttributeError for undefined attributes - "
-                    "clean() was not called first"
-                )
-            raise
+        self.assertIsNone(node.pk)
+        self.assertEqual(node.points, 3)
+        self.assertEqual((node.quintessence_per_week, node.tass_per_week), (1, 2))
+        self.assertFalse(Node.objects.exists())
+        self.assertFalse(NodeResonanceRating.objects.exists())
+
+    def test_invalid_save_raises_value_error_without_persisting_node(self):
+        cases = {
+            "unbound": None,
+            "bad ratio": {**self._get_valid_form_data(), "ratio": "invalid"},
+            "bad size": {**self._get_valid_form_data(), "size": "invalid"},
+            "insufficient resonance": {**self._get_valid_form_data(), "resonance-0-rating": "0"},
+        }
+        for label, data in cases.items():
+            with self.subTest(case=label):
+                with self.assertRaises(ValueError):
+                    NodeForm(data=data).save()
+                self.assertFalse(Node.objects.exists())
 
     def test_save_keeps_contained_within(self):
         """The form saves its contained_within selection (U9)."""
@@ -297,6 +298,166 @@ class TestNodeFormSave(TestCase):
         # tass = 6 - 3 = 3
         self.assertEqual(node.quintessence_per_week, 3)
         self.assertEqual(node.tass_per_week, 3)
+
+    def test_saved_budget_and_output_agree_with_model_recomputation(self):
+        node_type, _ = ObjectType.objects.get_or_create(
+            name="node", defaults={"type": "loc", "gameline": "mta"}
+        )
+        merit = MeritFlaw.objects.create(name="Sacred Ground")
+        merit.allowed_types.add(node_type)
+        rating = Number.objects.create(pk=42, value=1)
+        merit.ratings.add(rating)
+        data = {
+            **self._get_valid_form_data(rank=3),
+            "ratio": 1,
+            "size": 1,
+            "resonance-TOTAL_FORMS": "2",
+            "resonance-1-resonance": "Verdant",
+            "resonance-1-rating": "1",
+            "merit_flaw-TOTAL_FORMS": "1",
+            "merit_flaw-0-mf": str(merit.pk),
+            "merit_flaw-0-rating": str(rating.pk),
+        }
+
+        form = NodeForm(data=data)
+        self.assertTrue(form.is_valid(), form.errors)
+        node = form.save()
+        node.refresh_from_db()
+
+        self.assertEqual(node.total_resonance(), 4)
+        self.assertEqual(node.total_mf(), 1)
+        self.assertEqual(node.points, 9)
+        self.assertEqual((node.quintessence_per_week, node.tass_per_week), (3, 2))
+        node.update_output()
+        self.assertEqual((node.quintessence_per_week, node.tass_per_week), (3, 2))
+
+    def test_edit_rejects_omitted_or_duplicate_initial_resonance_rows(self):
+        node = Node.objects.create(name="Grove", rank=2, points=6)
+        first = NodeResonanceRating.objects.create(node=node, resonance=self.resonance, rating=2)
+        verdant = Resonance.objects.create(name="Verdant")
+        second = NodeResonanceRating.objects.create(node=node, resonance=verdant, rating=1)
+        data = self._get_valid_form_data(rank=2)
+        cases = {
+            "omitted": {
+                **data,
+                "resonance-TOTAL_FORMS": "1",
+                "resonance-INITIAL_FORMS": "1",
+                "resonance-0-id": str(first.pk),
+            },
+            "duplicate": {
+                **data,
+                "resonance-TOTAL_FORMS": "2",
+                "resonance-INITIAL_FORMS": "2",
+                "resonance-0-id": str(first.pk),
+                "resonance-1-id": str(first.pk),
+                "resonance-1-resonance": verdant.name,
+                "resonance-1-rating": "1",
+            },
+        }
+        for label, data in cases.items():
+            with self.subTest(case=label):
+                form = NodeForm(data=data, instance=node)
+                self.assertFalse(form.is_valid())
+                with self.assertRaises(ValueError):
+                    form.save()
+                self.assertCountEqual(
+                    NodeResonanceRating.objects.filter(node=node).values_list("pk", "rating"),
+                    [(first.pk, 2), (second.pk, 1)],
+                )
+        node.refresh_from_db()
+        self.assertEqual(node.name, "Grove")
+
+    def test_stale_description_edit_keeps_output_consistent_with_saved_ratings(self):
+        creation_data = self._get_valid_form_data(rank=2)
+        node = NodeForm(data=creation_data).save()
+        resonance = NodeResonanceRating.objects.get(node=node)
+        data = {
+            key: value
+            for key, value in creation_data.items()
+            if not key.startswith("reality_zone-")
+        }
+        data.update({"resonance-INITIAL_FORMS": "1", "resonance-0-id": str(resonance.pk)})
+        rating_edit = NodeForm(
+            data={**data, "resonance-0-rating": "3"}, instance=Node.objects.get(pk=node.pk)
+        )
+        description_edit = NodeForm(
+            data={**data, "description": "Updated description"},
+            instance=Node.objects.get(pk=node.pk),
+        )
+        self.assertTrue(rating_edit.is_valid(), rating_edit.errors)
+        self.assertTrue(description_edit.is_valid(), description_edit.errors)
+
+        rating_edit.save()
+        description_edit.save()
+
+        node.refresh_from_db()
+        self.assertEqual(node.description, "Updated description")
+        self.assertEqual(node.points, 6)
+        resonance.refresh_from_db()
+        self.assertEqual(resonance.rating, 3)
+        stored_output = (node.quintessence_per_week, node.tass_per_week)
+        node.update_output()
+        self.assertEqual((node.quintessence_per_week, node.tass_per_week), (2, 3))
+        self.assertEqual(stored_output, (node.quintessence_per_week, node.tass_per_week))
+
+    def test_selected_merit_requires_a_rating_before_save(self):
+        node_type, _ = ObjectType.objects.get_or_create(
+            name="node", defaults={"type": "loc", "gameline": "mta"}
+        )
+        merit = MeritFlaw.objects.create(name="Sacred Ground")
+        merit.allowed_types.add(node_type)
+        merit.ratings.add(Number.objects.create(value=1))
+        form = NodeForm(
+            data={
+                **self._get_valid_form_data(),
+                "merit_flaw-TOTAL_FORMS": "1",
+                "merit_flaw-0-mf": str(merit.pk),
+                "merit_flaw-0-rating": "",
+            }
+        )
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("rating", form.merit_flaw_formset.forms[0].errors)
+        with self.assertRaises(ValueError):
+            form.save()
+        self.assertFalse(Node.objects.exists())
+
+    def test_description_edit_keeps_legacy_rating_without_a_merit(self):
+        creation_data = self._get_valid_form_data(rank=2)
+        node = NodeForm(data=creation_data).save()
+        resonance = NodeResonanceRating.objects.get(node=node)
+        legacy = NodeMeritFlawRating.objects.create(node=node, mf=None, rating=1)
+        data = {
+            key: value
+            for key, value in creation_data.items()
+            if not key.startswith("reality_zone-")
+        }
+        data.update(
+            {
+                "description": "Updated description",
+                "resonance-INITIAL_FORMS": "1",
+                "resonance-0-id": str(resonance.pk),
+                "merit_flaw-TOTAL_FORMS": "2",
+                "merit_flaw-INITIAL_FORMS": "1",
+                "merit_flaw-0-id": str(legacy.pk),
+                "merit_flaw-0-mf": "",
+                "merit_flaw-0-rating": "",
+                "merit_flaw-1-mf": "",
+                "merit_flaw-1-rating": "",
+            }
+        )
+        form = NodeForm(data=data, instance=node)
+
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+
+        node.refresh_from_db()
+        self.assertEqual(node.description, "Updated description")
+        self.assertEqual(
+            list(NodeMeritFlawRating.objects.filter(node=node).values_list("pk", "mf", "rating")),
+            [(legacy.pk, None, 1)],
+        )
+        self.assertEqual((node.quintessence_per_week, node.tass_per_week), (2, 3))
 
     def test_save_saves_resonance_formset(self):
         """Test that save also saves resonance formset."""

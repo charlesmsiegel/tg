@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import CheckConstraint, Q
@@ -30,6 +31,15 @@ class RatioChoices(models.IntegerChoices):
 class Node(MeritFlawBlock, LocationModel):
     type = "node"
     gameline = "mta"
+
+    POINTS_PER_RANK = 3
+    RATIO_VALUES = {
+        RatioChoices.TINY: 0.0,
+        RatioChoices.SMALL: 0.25,
+        RatioChoices.NORMAL: 0.5,
+        RatioChoices.LARGE: 0.75,
+        RatioChoices.HUGE: 1.0,
+    }
 
     rank = models.IntegerField(default=0, validators=[MinValueValidator(0), MaxValueValidator(10)])
 
@@ -82,7 +92,7 @@ class Node(MeritFlawBlock, LocationModel):
 
     def set_rank(self, rank):
         self.rank = rank
-        self.points = 3 * self.rank
+        self.points = self.POINTS_PER_RANK * rank
         return True
 
     # Merit/Flaw methods inherited from MeritFlawBlock:
@@ -203,9 +213,36 @@ class Node(MeritFlawBlock, LocationModel):
         self.size = size
         return True
 
+    @classmethod
+    def calculate_weekly_output(cls, *, rank, resonance_total, merit_flaw_total, ratio, size):
+        """Return (Quintessence, Tass) for a proposed or persisted rating budget."""
+        if resonance_total < rank:
+            raise ValidationError("Resonance total must match or exceed rank")
+        remaining = (
+            cls.POINTS_PER_RANK * rank - (resonance_total - rank) - merit_flaw_total - ratio - size
+        )
+        if remaining <= 0:
+            raise ValidationError(
+                "Node invalid: spend fewer points on merits/flaws, resonance, size, or ratio"
+            )
+        quintessence = int(remaining * cls.RATIO_VALUES[ratio])
+        tass = remaining - quintessence
+        cls._meta.get_field("quintessence_per_week").run_validators(quintessence)
+        cls._meta.get_field("tass_per_week").run_validators(tass)
+        return quintessence, tass
+
     def update_output(self):
-        self.quintessence_per_week = int(self.points * float(self.get_ratio_display()))
-        self.tass_per_week = self.points - self.quintessence_per_week
+        """Refresh base points and weekly output from this node's saved rating rows."""
+        quintessence, tass = self.calculate_weekly_output(
+            rank=self.rank,
+            resonance_total=self.total_resonance(),
+            merit_flaw_total=self.total_mf(),
+            ratio=self.ratio,
+            size=self.size,
+        )
+        self.set_rank(self.rank)
+        self.quintessence_per_week = quintessence
+        self.tass_per_week = tass
         return True
 
 

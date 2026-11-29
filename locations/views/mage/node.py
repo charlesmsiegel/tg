@@ -1,7 +1,8 @@
 from typing import Any
 
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.views.generic import DetailView
+from django.core.exceptions import ValidationError
+from django.views.generic import DetailView, UpdateView
 from django.views.generic.edit import FormView
 
 from core.mixins import (
@@ -45,6 +46,15 @@ class _NodeCreateView(LoginRequiredMixin, MessageMixin, FormView):
 
 
 NodeCreateView = registry.view("locations.Node", "create")
+
+
+class _NodeUpdateView(MessageMixin, UpdateView):
+    def form_valid(self, form):
+        try:
+            return super().form_valid(form)
+        except ValidationError as error:
+            form.add_error(None, error.messages)
+            return self.form_invalid(form)
 
 
 NodeListView = registry.view("locations.Node", "list")

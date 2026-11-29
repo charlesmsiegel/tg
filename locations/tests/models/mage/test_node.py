@@ -1,4 +1,5 @@
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from characters.models.core import MeritFlaw
@@ -6,6 +7,7 @@ from characters.models.mage import Resonance
 from characters.tests.utils import mage_setup
 from game.models import Chronicle
 from locations.models.mage import Node, NodeMeritFlawRating, NodeResonanceRating
+from locations.models.mage.node import RatioChoices, SizeChoices
 
 
 class TestNode(TestCase):
@@ -198,16 +200,83 @@ class TestNode(TestCase):
         self.assertEqual(self.node.get_ratio_display(), "0.0")
 
     def test_update_output(self):
-        self.node.set_rank(2)
-        self.assertEqual(self.node.ratio, 0)
-        self.node.update_output()
-        self.assertEqual(self.node.quintessence_per_week, 3)
-        self.assertEqual(self.node.tass_per_week, 3)
-        self.node.set_ratio(1)
-        self.assertEqual(self.node.ratio, 1)
-        self.node.update_output()
-        self.assertEqual(self.node.quintessence_per_week, 4)
-        self.assertEqual(self.node.tass_per_week, 2)
+        self.node.rank = 4
+        self.node.points = 1
+        self.node.size = SizeChoices.LARGE
+        self.node.save()
+        resonance = Resonance.objects.create(name="Budget Resonance")
+        NodeResonanceRating.objects.create(node=self.node, resonance=resonance, rating=2)
+        NodeResonanceRating.objects.create(node=self.node, resonance=resonance, rating=4)
+        self.assertTrue(self.node.add_mf(MeritFlaw.objects.get(name="Node Merit 3"), 3))
+        self.assertTrue(self.node.add_mf(MeritFlaw.objects.get(name="Node Flaw 1"), -1))
+
+        # After resonance, merits, flaws and size, seven points remain before ratio cost.
+        cases = (
+            (RatioChoices.TINY, 0, 9),
+            (RatioChoices.SMALL, 2, 6),
+            (RatioChoices.NORMAL, 3, 4),
+            (RatioChoices.LARGE, 4, 2),
+            (RatioChoices.HUGE, 5, 0),
+        )
+        for ratio, quintessence, tass in cases:
+            with self.subTest(ratio=ratio):
+                self.node.ratio = ratio
+                self.node.save(update_fields=["ratio"])
+                node = Node.objects.get(pk=self.node.pk)
+                self.assertEqual(node.points, 1)
+                self.assertTrue(node.update_output())
+                self.assertEqual(
+                    (node.quintessence_per_week, node.tass_per_week), (quintessence, tass)
+                )
+
+    def test_update_output_rejects_insufficient_resonance(self):
+        node = Node.objects.create(name="Unfinished Node", rank=3)
+        resonance = Resonance.objects.create(name="Partial Resonance")
+        NodeResonanceRating.objects.create(node=node, resonance=resonance, rating=2)
+        node.description = "Can still be edited before ratings are complete"
+        node.save()
+        node.refresh_from_db()
+        self.assertEqual(node.rank, 3)
+        self.assertEqual(node.description, "Can still be edited before ratings are complete")
+
+        with self.assertRaisesRegex(ValidationError, "Resonance total must match or exceed rank"):
+            node.update_output()
+
+    def test_update_output_rejects_nonpositive_budget(self):
+        self.node.set_rank(1)
+        resonance = Resonance.objects.create(name="Spent Budget Resonance")
+        NodeResonanceRating.objects.create(node=self.node, resonance=resonance, rating=1)
+        self.assertTrue(self.node.add_mf(MeritFlaw.objects.get(name="Node Merit 3"), 3))
+
+        for size in (SizeChoices.NORMAL, SizeChoices.LARGE):
+            with self.subTest(size=size):
+                self.node.size = size
+                with self.assertRaisesRegex(ValidationError, "spend fewer points"):
+                    self.node.update_output()
+
+    def test_update_output_rejects_output_above_field_maximum_without_mutating(self):
+        node = Node.objects.create(
+            name="Overproductive Node",
+            rank=10,
+            points=7,
+            size=SizeChoices.TINY,
+            ratio=RatioChoices.TINY,
+            quintessence_per_week=4,
+            tass_per_week=6,
+        )
+        resonance = Resonance.objects.create(name="Maximum Budget Resonance")
+        NodeResonanceRating.objects.create(node=node, resonance=resonance, rating=10)
+        flaw = MeritFlaw.objects.create(name="Budget Flaw")
+        flaw.add_rating(-10)
+        NodeMeritFlawRating.objects.bulk_create(
+            [NodeMeritFlawRating(node=node, mf=flaw, rating=-10) for _ in range(7)]
+        )
+
+        # With no Quintessence, base 30 plus credits 74 would produce 104 Tass.
+        with self.assertRaises(ValidationError):
+            node.update_output()
+
+        self.assertEqual((node.points, node.quintessence_per_week, node.tass_per_week), (7, 4, 6))
 
     def test_has_output_forms(self):
         self.assertFalse(self.node.has_output_forms())
@@ -221,6 +290,8 @@ class TestNode(TestCase):
 
     def test_has_output(self):
         self.node.set_rank(3)
+        resonance = Resonance.objects.create(name="Output Resonance")
+        NodeResonanceRating.objects.create(node=self.node, resonance=resonance, rating=3)
         self.assertFalse(self.node.has_output())
         self.node.update_output()
         self.assertTrue(self.node.has_output())

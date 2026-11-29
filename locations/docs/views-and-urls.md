@@ -103,6 +103,7 @@ staff. The form submits with GET to `core:object_type_redirect` with
 | `_ChantryListView` | same | Adds `can_create_directly` |
 | `_ChantryCreateView`, `_ChantryUpdateView` | same | Direct storyteller forms; see [chantries](chantries.md#three-ways-to-create-a-chantry) |
 | `_NodeCreateView`, `_DemesneCreateView`, `_LibraryCreateView`, `_SanctumCreateView`, `_ParadoxRealmCreateView` | [`views/mage/`](../views/mage/) | `FormView`s: `prepare_created_object()`, `form.save()`, redirect to the new object |
+| `_NodeUpdateView` | [`views/mage/node.py`](../views/mage/node.py) | Redisplays validation errors from saving a Node budget, including conflicting rating edits |
 | `_ParadoxRealmUpdateView` | [`views/mage/paradox_realm.py`](../views/mage/paradox_realm.py) | `FormView` bound to the realm |
 | `_NodeDetailView`, `_ParadoxRealmDetailView`, `_HavenDetailView` | [`views/mage/`](../views/mage/), [`views/vampire/`](../views/vampire/) | Add rating rows (Resonance, merits and flaws, obstacles, atmospheres) to the context |
 | `_RealityZoneDetailView` / `_RealityZoneListView` | [`views/mage/reality_zone.py`](../views/mage/reality_zone.py) | Standalone zones or zones whose linked places the viewer can all fully view; practices and applied places on detail |
