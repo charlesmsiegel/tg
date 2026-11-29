@@ -43,6 +43,14 @@ class Scripts(HTMLParser):
 
 
 class StaticWidgetTests(SimpleTestCase):
+    def test_widget_scripts_do_not_listen_for_turbo_events(self):
+        assets = Path(settings.BASE_DIR) / "widgets" / "static" / "widgets"
+        scripts = sorted(assets.rglob("*.js"))
+        self.assertTrue(scripts)
+        for script in scripts:
+            with self.subTest(script=script.name):
+                self.assertNotIn("turbo:", script.read_text(encoding="utf-8").lower())
+
     def test_independent_renders_and_combined_media(self):
         for widget_class, asset in [
             (ChainedSelect, "chained"),

@@ -87,9 +87,7 @@
         init();
     }
 
-    // Re-init for htmx/Turbo/dynamic content
+    // Re-initialize after htmx swaps or when a formset adds a row.
     document.addEventListener('formset:widgetsInit', init);
     document.addEventListener('htmx:afterSwap', init);
-    document.addEventListener('turbo:render', init);
-    document.addEventListener('turbo:frame-load', init);
 })();
