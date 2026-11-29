@@ -64,6 +64,7 @@ Step-by-step procedures for common changes, each ending with a checklist.
 |------|--------|
 | [Testing](development/testing.md) | The test runner, running tests, browser tests, guard tests, helpers |
 | [Code style](development/code-style.md) | black, ruff, pre-commit, conventions, commit messages |
+| [Code Doctor allowlist](development/doctor-allowlist.md) | Reviewed security detector findings and their exact exceptions |
 
 Also see [`CONTRIBUTING.md`](../CONTRIBUTING.md) for the pull request process and
 [`AGENTS.md`](../AGENTS.md) for coding-agent instructions. The design rules and review

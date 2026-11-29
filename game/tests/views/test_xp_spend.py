@@ -258,7 +258,12 @@ class SpendRoundTripTests(SpendXPTestBase):
         return self.client.post(self.url, data)
 
     def test_spend_files_a_priced_pending_request_and_approval_applies_it(self):
-        response = self.post({"category": "Attribute", "example": self.strength.pk})
+        self.client.force_login(self.owner)
+        response = self.client.post(
+            self.url,
+            {"category": "Attribute", "example": self.strength.pk},
+            query_params={"next": reverse("game:week:list")},
+        )
         self.assertRedirects(response, self.url, fetch_redirect_response=False)
         spend = XPSpendingRequest.objects.get(character=self.character)
         self.assertEqual(
