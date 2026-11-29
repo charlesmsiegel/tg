@@ -21,6 +21,9 @@ class TestRelic(TestCase):
         expected = f"{self.relic.name} ({self.relic.get_relic_type_display()})"
         self.assertEqual(str(self.relic), expected)
 
+    def test_type_matches_the_demon_relic_slug(self):
+        self.assertEqual(self.relic.type, "demon_relic")
+
     def test_set_complexity_valid(self):
         """Test set_complexity with valid values."""
         for complexity in range(1, 11):

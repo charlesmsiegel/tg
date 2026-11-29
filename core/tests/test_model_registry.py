@@ -330,7 +330,9 @@ class RegistryBehaviorTests(RegistryTestCase):
     def test_menus_and_collision_redirects_need_no_database_types(self):
         self.assertFalse(ObjectType.objects.exists())
         form = ItemCreationForm(user=self.staff)
-        self.assertIn(("wraith_artifact", "Artifact"), form.fields["item_type"].choices_map["wto"])
+        self.assertIn(
+            ("wraith_artifact", "Wraith Artifact"), form.fields["item_type"].choices_map["wto"]
+        )
         for name, code, expected in (
             ("wraith_artifact", "wto", "/items/wraith/create/artifact/"),
             ("wraith_relic", "wto", "/items/wraith/create/relic/"),
