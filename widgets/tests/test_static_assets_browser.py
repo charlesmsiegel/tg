@@ -62,6 +62,9 @@ def render_conditional_note_formset(formset):
             <div id="{{ subform.note.html_name }}_wrap" class="tl-field d-none">
               {{ subform.note }}
             </div>
+            {% if subform.exact %}
+              <div id="{{ subform.prefix }}" class="tl-field d-none">{{ subform.exact }}</div>
+            {% endif %}
             {{ subform.conditional_js }}
           {% endformset %}
         </form>
@@ -283,10 +286,16 @@ class StaticAssetsBrowserTests(SimpleTestCase):
     def test_conditional_formset_rows_activate_on_add_and_after_compaction(self):
         class RowForm(ConditionalNoteForm):
             late = forms.CharField(required=False)
+            exact = forms.CharField(required=False)
             conditional_fields = {
                 **ConditionalNoteForm.conditional_fields,
                 "late": {"visible_when": {"category": {"value_is": "note"}}},
             }
+
+            def get_conditional_rules(self):
+                rules = super().get_conditional_rules()
+                rules["exact"] = {**rules["note"], "wrapper_id": self.prefix}
+                return rules
 
         formset = forms.formset_factory(RowForm, extra=0)(prefix="notes")
         self.run_browser(
@@ -297,6 +306,7 @@ class StaticAssetsBrowserTests(SimpleTestCase):
             add.click();
             change('id_notes-1-category', 'note');
             check(visible('notes-1-note_wrap'), 'added row responds to its own control');
+            check(visible('notes-1'), 'wrapper with the exact original prefix is visible');
             check(!visible('notes-0-note_wrap'), 'sibling row stays hidden');
             const firstRow = get('id_notes-0-category').closest('[data-formset-form]');
             firstRow.querySelector('[data-formset-remove]').click();
@@ -311,6 +321,7 @@ class StaticAssetsBrowserTests(SimpleTestCase):
             change('id_notes-0-category', 'other');
             check(!visible('notes-0-note_wrap'), 'compacted control still drives its own wrapper');
             check(!visible('notes-0-late_wrap'), 'late wrapper follows subsequent changes');
+            check(!visible('notes-0'), 'wrapper with the exact live prefix follows the control');
             """,
         )
 
@@ -329,6 +340,16 @@ class StaticAssetsBrowserTests(SimpleTestCase):
             add.click();
             category('notes-0-category').closest('[data-formset-form]')
                 .querySelector('[data-formset-remove]').click();
+            const survivor = category('notes-0-category');
+            // A different control in the same row can use the vacated ID.
+            survivor.closest('[data-formset-form]').insertAdjacentHTML(
+                'beforeend', '<input id="control_notes-0-category">'
+            );
+            survivor.value = 'note';
+            survivor.dispatchEvent(new Event('change', {bubbles: true}));
+            check(visible('notes-0-note_wrap'), 'surviving custom ID still drives its wrapper');
+            survivor.value = 'other';
+            survivor.dispatchEvent(new Event('change', {bubbles: true}));
             add.click();
             const newcomer = category('notes-1-category');
             check(newcomer.id.startsWith('control_'), 'new row uses Django custom IDs');

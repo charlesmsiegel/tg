@@ -41,8 +41,11 @@
             // Compaction updates the script's data-prefix along with the row's HTML ids.
             const prefix = ruleSet.script.dataset.prefix;
             const original = ruleSet.originalPrefix;
-            const currentId = prefix && original && prefix !== original
-                ? id.replace(`${original}-`, () => `${prefix}-`)
+            const start = id === `id_${original}` || id.startsWith(`id_${original}-`) ? 'id_' : '';
+            const oldPrefix = `${start}${original}`;
+            const standardId = id === oldPrefix || id.startsWith(`${oldPrefix}-`);
+            const currentId = prefix && original && prefix !== original && standardId
+                ? `${start}${prefix}${id.slice(oldPrefix.length)}`
                 : id;
             const row = ruleSet.script.closest('[data-formset-form]');
             if (!row) return document.getElementById(currentId);

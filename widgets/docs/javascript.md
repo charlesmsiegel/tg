@@ -70,9 +70,9 @@ names with different prefixes on the same page.
 The manager applies the rules when a source fires `change` or `metadata:change`.
 It toggles `d-none` on the wrapper identified by the rule's explicit `wrapper_id`
 or the default `form.add_prefix(name) + "_wrap"`. A field named `example` uses
-`example_wrap` without a prefix. Rule evaluation follows
-`ConditionalFieldsMixin.field_visibility()`.
-[ConditionalFieldsMixin](widgets.md#conditional-fields-conditionalfieldsmixin).
+`example_wrap` without a prefix. Outside formset rows, use page-unique IDs for source
+controls and wrappers. For server evaluation through `field_visibility()`, see the
+[ConditionalFieldsMixin reference](widgets.md#conditional-fields-conditionalfieldsmixin).
 
 Metadata for `metadata_is` and `metadata_truthy` comes from `OptionMetadata.get()` when
 that script is present, else from the selected option's `dataset`.
@@ -80,7 +80,10 @@ that script is present, else from the selected option's `dataset`.
 `ConditionalFields.init()` can run more than once. It picks up rules from
 formset changes and `htmx:afterSwap`, then reapplies them to the current controls.
 Place each formset row's rule script and wrappers inside that row. The manager
-uses the row's current prefix to resolve controls added after renumbering.
+resolves IDs using the row's current prefix when FormsetManager renumbers them.
+This covers the exact row prefix and IDs starting with that prefix followed by `-`,
+with or without the leading `id_`. Other custom IDs are resolved as rendered inside
+their row.
 In server-driven htmx chains, chargen computes visibility and sends
 `tg-visibility`. [Chained selects](chained-selects.md#htmx-mode).
 
