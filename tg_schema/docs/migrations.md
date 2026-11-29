@@ -25,8 +25,10 @@ Most guards skip work already reflected in that schema. The named checks in
 Two generic tests in
 [`tests/test_schema_helpers.py`](../tests/test_schema_helpers.py) cover every migration:
 `test_migrations_import_no_app_models` parses each file for imports from the local apps,
-and `test_every_migration_runs_when_its_models_are_gone` runs each forward function with
-`apps.get_model` patched to raise `LookupError`.
+and `test_guarded_migrations_emit_no_sql_when_models_and_tables_are_missing`
+calls each forward function with `None` for `apps`. It makes live model lookups
+raise `LookupError` and table introspection return no tables, then checks for
+zero cursor queries and an empty `schema_editor.collected_sql`.
 
 ## Summary
 
@@ -147,12 +149,12 @@ and `test_every_migration_runs_when_its_models_are_gone` runs each forward funct
 - **Change**: makes `(user, scene)` unique in `game_userscenereadstatus`. Raw SQL: the
   table (`TABLE`), the columns (`COLUMNS`: `id`, `user_id`, `scene_id`, `read`,
   `last_read_post_id`) and the index (`INDEX = "unique_user_scene_read_status"`) are
-  module constants, quoted with `connection.ops.quote_name`, so later model changes cannot
+  module constants, quoted through the connection, so later model changes cannot
   alter what it does.
 - **Guards**: returns if the table is missing or lacks any of the columns (a later rename
-  owns it). Creates the index only if `has_unique_user_scene()` finds no unique
-  constraint or index on exactly `(scene_id, user_id)`; a fresh database has one from the
-  model's `Meta`.
+  owns it). `ensure_unique_index()` creates the index if backend introspection finds no
+  equivalent unique constraint or index on `(user_id, scene_id)`. A fresh database has
+  one from the model's `Meta`.
 - **Data**, in order:
   1. deletes rows whose `user_id` or `scene_id` is `NULL` (the model now cascades on
      delete, so such rows can no longer arise);
@@ -180,7 +182,8 @@ changes on a repeat run even if the definition matches. See
 keeps one request per non-null character and week. It prefers an approved request,
 then the oldest by ID. It preserves XP already awarded, keeps rows with missing
 characters or weeks, and adds the unique index if an equivalent constraint is
-absent. The migration checks the frozen table and column names before editing.
+absent. The migration checks the frozen table and column names before editing, and it
+calls `ensure_unique_index()` after its own duplicate cleanup.
 See [`test_unique_weekly_xp_request.py`](../tests/test_unique_weekly_xp_request.py).
 
 ## 0011_retire_custom_visibility

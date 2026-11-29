@@ -8,7 +8,7 @@ from unittest import mock
 
 from django.apps import apps
 from django.conf import settings
-from django.db import connection
+from django.db import connection, migrations
 from django.test import SimpleTestCase, TestCase, TransactionTestCase
 
 from tg_schema import schema
@@ -27,6 +27,48 @@ class RawSqlIdentifiersTests(SimpleTestCase):
             )
 
         self.assertEqual(statement, 'UPDATE "legacy table" SET "order" = %s WHERE "order" = %s')
+
+
+class UniqueIndexTests(TransactionTestCase):
+    def test_creates_missing_index_with_quoted_column_names(self):
+        table = "tg_schema_index_probe"
+        index = "tg_schema_index_probe_pair"
+        columns = ("select", "value")
+        with connection.cursor() as cursor:
+            cursor.execute(
+                schema.format_identifier_sql(
+                    connection,
+                    "CREATE TABLE {table} ({reserved} integer, {value} integer)",
+                    table=table,
+                    reserved="select",
+                    value="value",
+                )
+            )
+        self.addCleanup(self.drop_probe_table, table)
+
+        with connection.schema_editor(collect_sql=True) as editor:
+            self.assertTrue(schema.ensure_unique_index(editor, table, index, columns))
+            self.assertEqual(len(editor.collected_sql), 1)
+        self.assertFalse(schema.has_unique_index(connection, table, columns))
+        with connection.schema_editor() as editor:
+            self.assertTrue(schema.ensure_unique_index(editor, table, index, iter(columns)))
+        self.assertTrue(schema.has_unique_index(connection, table, columns))
+
+    def drop_probe_table(self, table):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                schema.format_identifier_sql(connection, "DROP TABLE {table}", table=table)
+            )
+
+    def test_existing_constraint_with_reordered_columns_emits_no_sql(self):
+        table = "game_userscenereadstatus"
+        with connection.schema_editor(collect_sql=True) as editor:
+            self.assertFalse(
+                schema.ensure_unique_index(
+                    editor, table, "duplicate_constraint", ("scene_id", "user_id")
+                )
+            )
+            self.assertEqual(editor.collected_sql, [])
 
 
 def local_app_import_roots():
@@ -55,14 +97,22 @@ class LiveLookupTests(TransactionTestCase):
             self.assertEqual(schema.add_missing_columns(editor, "game.Gone", ("name",)), set())
             self.assertEqual(editor.collected_sql, [])
 
-    def test_every_migration_runs_when_its_models_are_gone(self):
-        with mock.patch.object(schema.apps, "get_model", side_effect=LookupError):
+    def test_guarded_migrations_emit_no_sql_when_models_and_tables_are_missing(self):
+        with (
+            mock.patch.object(schema.apps, "get_model", side_effect=LookupError),
+            mock.patch.object(connection.introspection, "table_names", return_value=[]),
+        ):
             for path in sorted(MIGRATIONS.glob("[0-9]*.py")):
                 module = importlib.import_module(f"tg_schema.migrations.{path.stem}")
-                operation = module.Migration.operations[0]
                 with self.subTest(migration=path.stem):
+                    self.assertEqual(len(module.Migration.operations), 1)
+                    (operation,) = module.Migration.operations
+                    self.assertIsInstance(operation, migrations.RunPython)
+                    self.assertIs(operation.reverse_code, migrations.RunPython.noop)
                     with connection.schema_editor(collect_sql=True) as editor:
-                        operation.code(None, editor)
+                        with self.assertNumQueries(0):
+                            operation.code(None, editor)
+                        self.assertEqual(editor.collected_sql, [])
 
 
 class NoModelImportsTests(TestCase):

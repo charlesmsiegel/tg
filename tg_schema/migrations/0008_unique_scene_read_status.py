@@ -14,19 +14,12 @@ from functools import partial
 
 from django.db import migrations
 
-from tg_schema.schema import format_identifier_sql, table_columns, table_names
+from tg_schema.schema import ensure_unique_index, format_identifier_sql, table_columns, table_names
 
 TABLE = "game_userscenereadstatus"
 INDEX = "unique_user_scene_read_status"
-COLUMNS = {"id", "user_id", "scene_id", "read", "last_read_post_id"}
-
-
-def has_unique_user_scene(connection, cursor):
-    constraints = connection.introspection.get_constraints(cursor, TABLE)
-    return any(
-        spec["unique"] and sorted(spec["columns"]) == ["scene_id", "user_id"]
-        for spec in constraints.values()
-    )
+INDEX_COLUMNS = ("user_id", "scene_id")
+COLUMNS = {"id", "read", "last_read_post_id", *INDEX_COLUMNS}
 
 
 def make_scene_read_status_unique(apps, schema_editor):
@@ -51,10 +44,7 @@ def make_scene_read_status_unique(apps, schema_editor):
         for user_id, scene_id, keep, all_read, newest in cursor.fetchall():
             cursor.execute(update, [bool(all_read), newest, keep])
             cursor.execute(delete, [user_id, scene_id, keep])
-        if not has_unique_user_scene(connection, cursor):
-            cursor.execute(
-                sql("CREATE UNIQUE INDEX {index} ON {table} (user_id, scene_id)", index=INDEX)
-            )
+    ensure_unique_index(schema_editor, TABLE, INDEX, INDEX_COLUMNS)
 
 
 class Migration(migrations.Migration):

@@ -21,7 +21,7 @@ below look unusual.
 | New field (column) on an existing model | Yes | Yes: add the column | [`0005_story_chronicle.py`](../../tg_schema/migrations/0005_story_chronicle.py), [`0006_sheet_cover_facts.py`](../../tg_schema/migrations/0006_sheet_cover_facts.py) |
 | New field whose existing rows need computed values | Yes | Yes: add, then backfill in the same function | [`0004_scene_rolls_and_read_marker.py`](../../tg_schema/migrations/0004_scene_rolls_and_read_marker.py) |
 | Data fix on columns that already exist | No | Yes: filtered, idempotent update | [`0003_discipline_property_names.py`](../../tg_schema/migrations/0003_discipline_property_names.py), [`0007_assign_story_chronicles.py`](../../tg_schema/migrations/0007_assign_story_chronicles.py) |
-| New unique constraint or index | Yes (`Meta.constraints` / `Meta.indexes`) | Yes: clean the data, then raw SQL guarded by introspection | [`0008_unique_scene_read_status.py`](../../tg_schema/migrations/0008_unique_scene_read_status.py) |
+| New unique constraint or index | Yes (`Meta.constraints` / `Meta.indexes`) | Yes: clean the data, then use the introspection guard in `ensure_unique_index()` | [`0008_unique_scene_read_status.py`](../../tg_schema/migrations/0008_unique_scene_read_status.py) |
 | New model (new table) | Yes | Yes: create the table when it is missing (no helper exists; see [below](#a-new-table)) | none yet |
 | Renamed or removed field, model or table | Yes | Yes, when the physical schema changes | [Rename or drop a column](#rename-or-drop-a-column) |
 | Changed constraint definition | Yes | Yes, when legacy constraints need replacing | [Replace a constraint](#replace-a-constraint) |
@@ -104,8 +104,9 @@ Rules every migration follows (the first three are enforced by
    migration as `operation.code(None, editor)`.
 3. **Skip, never fail, when something is gone.** Return early when `live_model` or
    `live_field` returns `None`, or the table or a column is missing.
-   `test_every_migration_runs_when_its_models_are_gone` runs each migration with every model
-   lookup failing.
+   The [missing-schema guard](../../tg_schema/tests/test_schema_helpers.py) runs
+   each migration with failing model lookups and an empty table list. It checks
+   for zero cursor queries and an empty `schema_editor.collected_sql`.
 4. **One `RunPython` operation, `migrations.RunPython.noop` as the reverse**, and a linear
    `dependencies` entry on the previous migration.
 5. **Use the migration's connection**: `schema_editor` for DDL,
@@ -123,6 +124,8 @@ Rules every migration follows (the first three are enforced by
 | `table_names(connection)` | Set of table names in the database |
 | `table_columns(connection, table)` | Set of column names of `table` |
 | `format_identifier_sql(connection, template, **identifiers)` | A fixed SQL statement with its identifier slots quoted by the connection's backend |
+| `has_unique_index(connection, table, columns)` | Whether backend introspection finds a unique index or constraint covering exactly the requested columns in any order |
+| `ensure_unique_index(schema_editor, table, index, columns)` | Creates a unique index with backend-quoted identifiers if no equivalent constraint or index exists. Returns whether it issued DDL. |
 | `add_missing_columns(schema_editor, "app.Model", names)` | Adds each named field whose column the table lacks; skips a missing model, table or field; returns the set of names it added |
 
 #### A backfill
@@ -159,13 +162,16 @@ Follow [0008](../../tg_schema/migrations/0008_unique_scene_read_status.py):
 1. Name the table, the columns it touches and the index as module constants
    (`TABLE`, `COLUMNS`, `INDEX`), so later model changes cannot change what the migration does.
 2. Return unless `TABLE in table_names(connection)` and `COLUMNS <= table_columns(connection, TABLE)`.
-3. Interpolate only fixed, quoted identifiers. `format_identifier_sql()` quotes them
-   with `connection.ops.quote_name`. Keep row values in `%s` placeholders and pass
-   them as a separate parameter list to `execute()` or `executemany()`.
-4. Make the data valid first (0008 deletes orphan rows and merges duplicates into the oldest
-   row) and document the rule in the docstring.
-5. Create the constraint only if introspection (`connection.introspection.get_constraints`)
-   finds no equivalent one; a fresh database already has it from `Meta.constraints`.
+3. Repair the rows in the migration and document the rule in its docstring. For example,
+   0008 deletes orphan rows and merges duplicates into the oldest row. For cleanup SQL,
+   quote fixed identifiers with `format_identifier_sql()` and bind row values through
+   the parameter list of `execute()` or `executemany()`.
+4. Call `ensure_unique_index(schema_editor, table, index, columns)` with the columns that
+   need to be unique. It uses `has_unique_index(connection, table, columns)` to check the
+   backend's constraint metadata and quotes the identifiers before creating the index.
+   On SQLite, the check excludes partial indexes using `PRAGMA index_list`, since
+   those indexes cover only a subset of rows. A fresh database already has the
+   equivalent constraint from `Meta.constraints`.
 
 On a host that keeps generated migrations, the generated `AddConstraint` runs before your
 migration and fails on data your migration would have cleaned. Say so in the pull request, so
@@ -290,8 +296,15 @@ Cover every case that applies:
 | Issues no SQL when the column exists (`collect_sql=True`, `collected_sql == []`) | same modules |
 | Backfills the right rows and leaves the rest | [`test_scene_rolls_and_read_marker.py`](../../tg_schema/tests/test_scene_rolls_and_read_marker.py), [`test_assign_story_chronicles.py`](../../tg_schema/tests/test_assign_story_chronicles.py) |
 | A second run changes nothing | `test_assign_story_chronicles.py` |
-| Cleans data and adds a constraint on a legacy table | [`test_unique_scene_read_status.py`](../../tg_schema/tests/test_unique_scene_read_status.py) (rebuilds the table without the constraint first) |
+| Cleans data and adds a constraint on a legacy table | [`test_unique_scene_read_status.py`](../../tg_schema/tests/test_unique_scene_read_status.py), [`test_unique_weekly_xp_request.py`](../../tg_schema/tests/test_unique_weekly_xp_request.py) (SQLite fixtures) |
 | Skips when a column or model is renamed (patch the module constant or lookup) | `test_unique_scene_read_status.py` |
+
+The [legacy table harness](../../tg_schema/tests/legacy_sqlite.py) reads DDL from
+`sqlite_master` to rebuild and restore the table. Use
+`rebuild_without_unique_constraint()` to arrange the legacy schema, then
+`insert_row(table, **values)` to add rows using bound parameters. Tests that use
+this harness are skipped on other vendors. Running the historical migration on
+another backend requires verification of its cleanup SQL and schema operations.
 
 A data-only migration can be called with a stand-in editor,
 `migration.assign_story_chronicles(None, SimpleNamespace(connection=connection))`, as

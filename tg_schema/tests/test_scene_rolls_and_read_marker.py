@@ -9,18 +9,9 @@ from django.test import TransactionTestCase
 
 from characters.models.core.human import Human
 from game.models import Post, Scene, UserSceneReadStatus
+from tg_schema.schema import table_columns
 
 migration = importlib.import_module("tg_schema.migrations.0004_scene_rolls_and_read_marker")
-
-
-def columns(model):
-    with connection.cursor() as cursor:
-        return {
-            column.name
-            for column in connection.introspection.get_table_description(
-                cursor, model._meta.db_table
-            )
-        }
 
 
 class SceneRollsAndReadMarkerMigrationTests(TransactionTestCase):
@@ -35,14 +26,14 @@ class SceneRollsAndReadMarkerMigrationTests(TransactionTestCase):
     def restore_columns(self):
         with connection.schema_editor() as editor:
             for model, field in self.fields():
-                if field.column not in columns(model):
+                if field.column not in table_columns(connection, model._meta.db_table):
                     editor.add_field(model, field)
 
     def drop(self, model, field):
         # SQLite rebuilds the table from the live model, so drop one column at a time.
         with connection.schema_editor() as editor:
             editor.remove_field(model, field)
-        self.assertNotIn(field.column, columns(model))
+        self.assertNotIn(field.column, table_columns(connection, model._meta.db_table))
 
     def migrate(self):
         with connection.schema_editor() as editor:
@@ -54,11 +45,11 @@ class SceneRollsAndReadMarkerMigrationTests(TransactionTestCase):
             with self.subTest(column=field.column):
                 self.drop(model, field)
                 self.migrate()
-                self.assertIn(field.column, columns(model))
+                self.assertIn(field.column, table_columns(connection, model._meta.db_table))
 
     def test_existing_columns_are_left_alone(self):
         for model, field in self.fields():
-            self.assertIn(field.column, columns(model))
+            self.assertIn(field.column, table_columns(connection, model._meta.db_table))
         with connection.schema_editor(collect_sql=True) as editor:
             migration.add_scene_rolls_and_read_marker(None, editor)
             self.assertEqual(editor.collected_sql, [])

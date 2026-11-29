@@ -1,10 +1,34 @@
 """Build and restore legacy SQLite tables for guarded migration tests."""
 
 from functools import partial
+from unittest import skipUnless
 
 from django.db import connection, transaction
 
 from tg_schema.schema import format_identifier_sql
+
+sqlite_rebuild_only = skipUnless(
+    connection.vendor == "sqlite", "Legacy table reconstruction reads SQLite's sqlite_master."
+)
+sqlite_rowid_only = skipUnless(
+    connection.vendor == "sqlite", "Legacy integer primary keys rely on SQLite rowid allocation."
+)
+
+
+def insert_row(table, **values):
+    """Insert fixture values into a SQLite table and return the row ID."""
+    column_slots = {f"column_{number}": column for number, column in enumerate(values)}
+    columns = ", ".join("{" + slot + "}" for slot in column_slots)
+    placeholders = ", ".join(["%s"] * len(values))
+    statement = format_identifier_sql(
+        connection,
+        f"INSERT INTO {{table}} ({columns}) VALUES ({placeholders})",
+        table=table,
+        **column_slots,
+    )
+    with connection.cursor() as cursor:
+        cursor.execute(statement, list(values.values()))
+        return cursor.lastrowid
 
 
 def rebuild_without_unique_constraint(testcase, *, table, index, constraint_sql):

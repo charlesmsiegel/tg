@@ -9,16 +9,15 @@ from django.test import TransactionTestCase
 
 from characters.models.core.human import Human
 from game.models import Chronicle, Post, Scene, UserSceneReadStatus
-from tg_schema.schema import format_identifier_sql
-from tg_schema.tests.legacy_sqlite import rebuild_without_unique_constraint
+from tg_schema.schema import has_unique_index
+from tg_schema.tests.legacy_sqlite import (
+    insert_row,
+    rebuild_without_unique_constraint,
+    sqlite_rebuild_only,
+)
 
 migration = importlib.import_module("tg_schema.migrations.0008_unique_scene_read_status")
 CONSTRAINT_SQL = ', CONSTRAINT "unique_user_scene_read_status" UNIQUE ("user_id", "scene_id")'
-
-
-def unique_user_scene():
-    with connection.cursor() as cursor:
-        return migration.has_unique_user_scene(connection, cursor)
 
 
 class UniqueSceneReadStatusMigrationTests(TransactionTestCase):
@@ -40,24 +39,22 @@ class UniqueSceneReadStatusMigrationTests(TransactionTestCase):
         )
         # Clear fixture rows before restoring uniqueness, even if the migration failed.
         self.addCleanup(UserSceneReadStatus.objects.all().delete)
-        self.assertFalse(unique_user_scene())
+        self.assertFalse(has_unique_index(connection, migration.TABLE, migration.INDEX_COLUMNS))
 
     def insert(self, user, scene, read, marker=None):
-        with connection.cursor() as cursor:
-            cursor.execute(
-                format_identifier_sql(
-                    connection,
-                    'INSERT INTO {table} (user_id, scene_id, "read", last_read_post_id)'
-                    " VALUES (%s, %s, %s, %s)",
-                    table=migration.TABLE,
-                ),
-                [user and user.pk, scene and scene.pk, read, marker and marker.pk],
-            )
+        return insert_row(
+            migration.TABLE,
+            user_id=user and user.pk,
+            scene_id=scene and scene.pk,
+            read=read,
+            last_read_post_id=marker and marker.pk,
+        )
 
     def run_migration(self):
         with connection.schema_editor() as editor:
             migration.make_scene_read_status_unique(None, editor)
 
+    @sqlite_rebuild_only
     def test_duplicates_merge_into_one_row_then_the_pair_is_unique(self):
         self.legacy_table()
         self.insert(self.ada, self.scene, True, self.second)
@@ -71,10 +68,11 @@ class UniqueSceneReadStatusMigrationTests(TransactionTestCase):
         ada = UserSceneReadStatus.objects.get(user=self.ada, scene=self.scene)
         self.assertEqual((ada.read, ada.last_read_post), (False, self.second))
         self.assertEqual(UserSceneReadStatus.objects.count(), 3)
-        self.assertTrue(unique_user_scene())
+        self.assertTrue(has_unique_index(connection, migration.TABLE, migration.INDEX_COLUMNS))
         with self.assertRaises(IntegrityError), transaction.atomic():
             self.insert(self.ada, self.scene, True)
 
+    @sqlite_rebuild_only
     def test_rows_without_a_user_or_scene_are_deleted(self):
         self.legacy_table()
         self.insert(None, self.scene, False)
@@ -86,6 +84,7 @@ class UniqueSceneReadStatusMigrationTests(TransactionTestCase):
             [(self.bo.pk, self.scene.pk)],
         )
 
+    @sqlite_rebuild_only
     def test_cleanup_restores_the_constraint_with_unmerged_duplicates(self):
         self.legacy_table()
         self.insert(self.ada, self.scene, True)
@@ -93,10 +92,10 @@ class UniqueSceneReadStatusMigrationTests(TransactionTestCase):
 
         self.assertTrue(self.doCleanups())
 
-        self.assertTrue(unique_user_scene())
+        self.assertTrue(has_unique_index(connection, migration.TABLE, migration.INDEX_COLUMNS))
 
     def test_an_existing_unique_constraint_is_left_alone(self):
-        self.assertTrue(unique_user_scene())
+        self.assertTrue(has_unique_index(connection, migration.TABLE, migration.INDEX_COLUMNS))
         self.run_migration()
         with connection.cursor() as cursor:
             names = connection.introspection.get_constraints(cursor, migration.TABLE)
