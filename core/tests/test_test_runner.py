@@ -79,11 +79,14 @@ class PytestSettingsImportTests(SimpleTestCase):
 
             import django
             from django.apps import apps
+            from django.test.runner import DiscoverRunner
+            from django.test.utils import get_runner
 
             settings = importlib.import_module("tg.settings.test")
             assert "game.apps" not in sys.modules, "Test settings eagerly imported game.apps"
 
             django.setup()
+            assert get_runner(settings) is DiscoverRunner, settings.TEST_RUNNER
             migrations = Path(apps.get_app_config("game").path) / "migrations"
             generated = any(
                 path.is_file() and path.name != "__init__.py" for path in migrations.glob("*.py")

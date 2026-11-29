@@ -202,6 +202,7 @@ message.
 database outside `TEST_RUNNER`. Select `tg.settings.test` explicitly to apply the
 shared test migration policy and keep the `tg_schema` chain enabled. Leave
 `DJANGO_ENVIRONMENT` unset or set it to `development` in the shell or `.env`.
+The `tg.settings` package reads that environment before loading the test settings.
 
 ```bash
 pytest --ds=tg.settings.test core/tests/test_query_budgets.py

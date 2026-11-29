@@ -10,3 +10,6 @@ from .development import *  # noqa: F401, F403
 MIGRATION_MODULES = SimpleLazyObject(
     lambda: local_apps_without_migrations(BASE_DIR, apps.get_app_configs())  # noqa: F405
 )
+
+# Django's test command can use the mapping directly with these settings.
+TEST_RUNNER = "django.test.runner.DiscoverRunner"

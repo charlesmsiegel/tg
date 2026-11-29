@@ -41,7 +41,9 @@ The test database is SQLite, named by `DATABASES["default"]["TEST"]["NAME"]`
 - Django already treats apps without a migrations directory as unmigrated.
 
 The same policy is used by the explicit pytest settings
-(`pytest --ds=tg.settings.test`) and the screenshot fixture database.
+(`pytest --ds=tg.settings.test`) and the screenshot fixture database. When
+`manage.py test` explicitly selects `tg.settings.test`, Django's standard runner
+uses the migration mapping supplied by those settings.
 [Testing with pytest](../../docs/development/testing.md#pytest) ·
 [Screenshots](../../docs/getting-started/local-development.md#template-screenshots).
 
