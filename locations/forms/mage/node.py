@@ -193,6 +193,7 @@ class NodeForm(RealityZoneFormMixin, forms.ModelForm):
         node.quintessence_per_week, node.tass_per_week = self.weekly_output
         if commit:
             with transaction.atomic():
+                # Write the Node row first to serialize form saves before changing ratings.
                 node.save()
                 self.save_m2m()
                 for formset in (self.resonance_formset, self.merit_flaw_formset):

@@ -35,7 +35,8 @@ Model helpers:
   flaws whose ratings fall in the range.
 - `update_output()` reads the saved Resonance and merit/flaw rating rows, validates
   the budget and updates the base points and weekly output on the model instance.
-  Call `save()` to persist the result.
+  It raises `ValidationError` for an invalid saved budget. Call `save()` to persist
+  a successful recalculation.
 - `resonance_postprocessing()` adds two dots of "Corrupted" Resonance when the node has
   the Corrupted flaw, and one Resonance matching the Sphere of each "Sphere Attuned (…)"
   merit.
@@ -114,7 +115,9 @@ output, its Resonance and merit/flaw ratings, and its editable reality zone in o
 transaction. Recalculating from the saved rows keeps stored output consistent when
 an earlier edit changed a rating that the current submission left untouched.
 If the combined edits exceed the budget, the update rolls back and the edit page
-shows the validation error.
+shows the validation error. An older Node gets current budget and output values on
+its next valid form save. Correct any existing rating shortfall or overspend in the
+same edit.
 It reuses an existing zone without renaming it; otherwise it creates a neutrally named
 `Reality Zone`. `commit=False` returns the prepared Node with its budget and weekly
 output for the caller to save.

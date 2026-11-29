@@ -305,7 +305,9 @@ class TestNodeFormSave(TestCase):
         )
         merit = MeritFlaw.objects.create(name="Sacred Ground")
         merit.allowed_types.add(node_type)
-        rating = Number.objects.create(pk=42, value=1)
+        Number.objects.create(value=2)
+        rating = Number.objects.create(value=1)
+        self.assertNotEqual(rating.pk, rating.value)
         merit.ratings.add(rating)
         data = {
             **self._get_valid_form_data(rank=3),

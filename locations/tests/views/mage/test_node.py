@@ -79,6 +79,18 @@ class TestNodeDetailViewQueryOptimization(TestCase):
 
 
 class NodeUpdateBudgetTests(TestCase):
+    def test_outsider_cannot_view_or_submit_the_node_update_form(self):
+        owner = User.objects.create_user("node_owner")
+        outsider = User.objects.create_user("node_outsider")
+        node = Node.objects.create(name="Grove", owner=owner, description="Original")
+        self.client.force_login(outsider)
+        url = node.get_update_url()
+
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, {"description": "Changed"}).status_code, 403)
+        node.refresh_from_db()
+        self.assertEqual(node.description, "Original")
+
     def test_concurrent_rating_edit_returns_a_form_error_and_preserves_the_saved_edit(self):
         owner = User.objects.create_user("node_owner")
         node = Node.objects.create(
