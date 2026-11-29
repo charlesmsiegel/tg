@@ -332,9 +332,13 @@ offers the same checks as tags. See [Template tags](../reference/template-tags.m
 | `CHRONICLE` (default) | Signed-in users for whom the scene's chronicle is in `readable_chronicles`. |
 | `PARTICIPANTS` | Storytellers of the chronicle (`staffed_chronicles`) and owners of characters in the scene. |
 
-Staff read every scene. `SceneDetailView` has no permission mixin; the middleware's
-`can_view_scene` check guards it, and the WebSocket consumer applies the same check. See
-[Scenes and real-time chat](scenes-and-realtime.md).
+Staff read every scene. HTTP middleware protects `SceneDetailView` with
+`can_view_scene`. `SceneChatConsumer.authorize_connection()` applies the same check
+for WebSockets. Its scoped base requires an explicit `True` before handing the
+connect event to Channels, so authorization happens before group subscription.
+The route guard requires each mounted consumer to inherit the scoped connect
+event and supply its own authorization hook.
+[Live scene WebSocket](../../game/docs/websockets.md#connecting).
 
 ## Public cards and the `visibility` field
 

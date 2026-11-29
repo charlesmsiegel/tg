@@ -13,9 +13,9 @@ constraints) is in [scenes and real-time](../../docs/architecture/scenes-and-rea
 |-------|-------|--------------|
 | ASGI application | [`tg/asgi.py`](../../tg/asgi.py) (`ASGI_APPLICATION = "tg.asgi.application"`) | `ProtocolTypeRouter`: HTTP to Django, WebSocket to `AllowedHostsOriginValidator(AuthMiddlewareStack(URLRouter(game.routing.websocket_urlpatterns)))` |
 | Routing | [`game/routing.py`](../routing.py) | `ws/scene/(?P<scene_id>\d+)/$` → `SceneChatConsumer.as_asgi()` |
-| Consumer | [`game/consumers.py`](../consumers.py) | `SceneChatConsumer(AsyncWebsocketConsumer)` |
+| Consumer | [`game/consumers.py`](../consumers.py) | `SceneChatConsumer(ScopedWebsocketConsumer)` |
 | Posting and events | [`game/scene_chat.py`](../scene_chat.py) | `can_post`, `create_post`, `broadcast`, `group_name`, `post_cursor` |
-| Channel layer | `CHANNEL_LAYERS` in `tg/settings/base.py` and `production.py` | `InMemoryChannelLayer` by default; `channels_redis.core.RedisChannelLayer` on `REDIS_URL` in production |
+| Channel layer | `CHANNEL_LAYERS` in [`development.py`](../../tg/settings/development.py) and [`production.py`](../../tg/settings/production.py) | `InMemoryChannelLayer` in development and `channels_redis.core.RedisChannelLayer` on `REDIS_URL` in production |
 | Client | `htmx` with the `ws` extension, and [`game/static/game/js/scene-chat.js`](../static/game/js/scene-chat.js) | Connects, sends posts, swaps the server's HTML |
 
 `AuthMiddlewareStack` puts the session user in `scope["user"]`; the origin validator
@@ -32,20 +32,19 @@ latest window is shown. It then loads the `ws` extension and connects:
      ws-connect="/ws/scene/{{ object.pk }}/?v=2" data-ws-state="connecting">
 ```
 
-`SceneChatConsumer.connect()`:
+`ScopedWebsocketConsumer.websocket_connect()` requires an explicit `True` from
+`authorize_connection()` before passing the event to Channels and allowing group
+subscription. `SceneChatConsumer.authorize_connection()` reads the scene ID and
+checks the protocol version and scene visibility.
 
-1. Reads `scene_id` from the URL and joins nothing yet.
-2. If the query string is not `v=2` (`PROTOCOL`), accepts and closes with `4400`.
-   This ends retries from a tab loaded before the current protocol.
-3. If the scene does not exist or `can_view_scene(user, scene)` is false, accepts and
-   closes with `4403`. Missing and hidden scenes are refused alike. Anonymous users
-   can connect to `PUBLIC` scenes.
-4. Otherwise adds the channel to the group `scene_<id>` (`scene_chat.group_name`) and
-   accepts.
+1. A version other than `v=2` gets close code `4400`.
+2. A missing or hidden scene gets close code `4403`. Anonymous users can connect
+   to `PUBLIC` scenes.
+3. After authorization, `SceneChatConsumer.connect()` joins `scene_<id>` and accepts.
 
-The consumer accepts before closing on purpose: a refused handshake reaches the browser
-as `1006`, which the `ws` extension retries; a close code of the server's own is not
-retried.
+For a rejection, the scoped consumer accepts and sends the close code before
+ending the connection. The `ws` extension retries a failed handshake (`1006`),
+so the application close code prevents those retries.
 
 | Close code | Constant | Meaning | Client text |
 |------------|----------|---------|-------------|

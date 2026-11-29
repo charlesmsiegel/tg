@@ -157,7 +157,7 @@ How the site uses the cache is in [Caching](../architecture/caching.md).
 
 | Setting | Development | Production | Env var |
 |---------|-------------|------------|---------|
-| `CHANNEL_LAYERS["default"]["BACKEND"]` | `channels.layers.InMemoryChannelLayer` (from base) | `channels_redis.core.RedisChannelLayer` | none |
+| `CHANNEL_LAYERS["default"]["BACKEND"]` | `channels.layers.InMemoryChannelLayer` (from `development.py`) | `channels_redis.core.RedisChannelLayer` | none |
 | `CHANNEL_LAYERS["default"]["CONFIG"]` | none | `hosts: [REDIS_URL or "redis://127.0.0.1:6379/0"]`, `capacity: 1500`, `expiry: 10` | `REDIS_URL` |
 
 The in-memory layer works only within one process. When `REDIS_URL` is set, the cache

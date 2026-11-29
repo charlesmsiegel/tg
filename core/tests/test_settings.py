@@ -7,10 +7,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from django.conf import settings
+from django.core.checks import run_checks
 from django.core.exceptions import ImproperlyConfigured
 from django.template.backends.django import DjangoTemplates
 from django.template.loaders.cached import Loader as CachedLoader
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 
 import tg
 
@@ -28,8 +29,8 @@ PRODUCTION_ENV = {
 }
 
 
-def load_settings(env, dotenv=None):
-    """Import ``tg.settings`` afresh under ``env`` and return the new module.
+def load_settings(env, dotenv=None, *, module_name="tg.settings"):
+    """Import the settings module afresh under ``env`` and return it.
 
     ``env`` patches the process environment; a ``None`` value removes the
     variable. ``dotenv`` stands in for the ``.env`` file (so a developer's own
@@ -54,7 +55,7 @@ def load_settings(env, dotenv=None):
                     os.environ.pop(key, None)
                 else:
                     os.environ[key] = value
-            return importlib.import_module("tg.settings")
+            return importlib.import_module(module_name)
     finally:
         for name in SETTINGS_MODULES:
             sys.modules.pop(name, None)
@@ -99,6 +100,34 @@ class SettingsSecurityTest(TestCase):
             hasattr(settings, "SECURE_BROWSER_XSS_FILTER") and settings.SECURE_BROWSER_XSS_FILTER,
             "SECURE_BROWSER_XSS_FILTER should not be enabled (deprecated in Django 4.0)",
         )
+
+
+class ChannelLayerSettingsTests(SimpleTestCase):
+    def test_environment_modules_set_the_default_channel_layer(self):
+        for module_name, env, backend in (
+            (
+                "tg.settings.development",
+                {"DJANGO_ENVIRONMENT": "development"},
+                "channels.layers.InMemoryChannelLayer",
+            ),
+            ("tg.settings.production", PRODUCTION_ENV, "channels_redis.core.RedisChannelLayer"),
+        ):
+            with self.subTest(module=module_name):
+                module = load_settings(env, module_name=module_name)
+                self.assertEqual(module.CHANNEL_LAYERS["default"]["BACKEND"], backend)
+
+    def test_base_settings_leave_the_channel_layer_to_the_environment(self):
+        base = load_settings({"DJANGO_ENVIRONMENT": "development"}, module_name="tg.settings.base")
+        self.assertFalse(hasattr(base, "CHANNEL_LAYERS"))
+
+    def test_check_rejects_missing_default_channel_layer(self):
+        for layers in (
+            {},
+            {"worker": {"BACKEND": "channels.layers.InMemoryChannelLayer"}},
+            {"default": {}},
+        ):
+            with self.subTest(layers=layers), override_settings(CHANNEL_LAYERS=layers):
+                self.assertIn("game.E001", {message.id for message in run_checks()})
 
 
 class SettingsEnvironmentTest(SimpleTestCase):

@@ -51,12 +51,12 @@ Settings shared by both environments. The main groups:
 | E-mail | `EMAIL_BACKEND` (default console), `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_TIMEOUT`, `DEFAULT_FROM_EMAIL`, `SERVER_EMAIL`, all from the environment |
 | Gamelines | `GAMELINES` (code to `name`, `short`, `app_name` for `wod`, `vtm`, `wta`, `mta`, `wto`, `ctd`, `dtf`, `mtr`, `htr`, `orp`) and `GAMELINE_CHOICES` built from it |
 | Logging | Formatters, handlers writing to `logs/debug.log`, `logs/error.log`, `logs/warning.log`, and loggers for Django and each project app |
-| Channels | `CHANNEL_LAYERS` with `InMemoryChannelLayer` |
 | Tests | `TEST_RUNNER = "tg.test_runner.LocalMigrationTestRunner"` |
 | Other | `LANGUAGE_CODE = "en-us"`, `TIME_ZONE = "America/Los_Angeles"`, `USE_TZ = True`, `DEFAULT_AUTO_FIELD = BigAutoField` |
 
-`base.py` sets no `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` or `CACHES`; the environment
-modules do.
+The environment modules supply `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, `CACHES`
+and `CHANNEL_LAYERS`. Django reports `game.E001` when the default channel layer
+has no backend configured for scene chat. [Scene chat settings check](../../game/checks.py).
 
 Read gameline data from settings rather than hard-coding it:
 
@@ -79,6 +79,7 @@ gameline = models.CharField(max_length=3, choices=settings.GAMELINE_CHOICES, def
 - Logging: project loggers at `DEBUG` with the verbose console handler; SQL queries
   (`django.db.backends`) to the console only when `DJANGO_LOG_SQL=True`.
 - `CACHES`: `LocMemCache`, 5-minute default timeout, 1000 entries.
+- `CHANNEL_LAYERS`: `channels.layers.InMemoryChannelLayer` for local, single-process use.
 
 ## `production.py`
 

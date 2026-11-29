@@ -304,7 +304,7 @@ result and redirects to the scene. The page falls back to it when:
 
 The channel layer is configured by `CHANNEL_LAYERS`:
 
-- [`tg/settings/base.py`](../../tg/settings/base.py) uses
+- [`tg/settings/development.py`](../../tg/settings/development.py) uses
   `channels.layers.InMemoryChannelLayer`. It works inside a single process only, which is
   enough for `python manage.py runserver`: `daphne` is listed first in `INSTALLED_APPS`, so
   `runserver` serves the ASGI application, WebSockets included.

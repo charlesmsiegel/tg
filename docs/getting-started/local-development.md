@@ -97,7 +97,7 @@ the SQL of every query it runs.
 
 Live scene chat is the only websocket feature: `game.consumers.SceneChatConsumer` at
 `ws/scene/<scene_id>/` ([`game/routing.py`](../../game/routing.py)). In development the
-channel layer is `channels.layers.InMemoryChannelLayer` (from `base.py`), which lives
+channel layer is `channels.layers.InMemoryChannelLayer` (from `development.py`), which lives
 inside one process. That is enough for `runserver`, where every browser tab talks to the
 same process. It is not enough for anything spread over several processes: a second
 server or a `runworker` process would not see the first one's group messages. Production

@@ -40,9 +40,13 @@ matches:
    | `accounts/reset/<uidb64>/<token>/` | `password_reset_confirm` | `accounts/auth/password_reset_confirm.html` |
    | `accounts/reset/done/` | `password_reset_complete` | `accounts/auth/password_reset_complete.html` |
 
-3. `django.contrib.auth.urls`, which supplies the un-namespaced names Django's auth code
-   reverses (`login`, `logout`, `password_change`, `password_reset`...). `LOGIN_URL =
-   "login"` reverses to `/accounts/login/`, which the `accounts` include answers first.
+3. `django.contrib.auth.urls` supplies the un-namespaced names Django's auth code
+   reverses, such as `login`, `logout`, `password_change` and `password_reset`.
+   `LOGIN_URL` uses `login`. Both `reverse("login")` and `reverse("accounts:login")`
+   return `/accounts/login/`. Requests to that path resolve to
+   `accounts.views.CustomLoginView` because the `accounts` include comes first.
+   The authentication route tests pin both reversals, the resolved view, and the
+   three project reset templates. [Authentication route tests](../../accounts/tests/views/test_auth_routes.py).
 
 ## Development and runtime additions
 
