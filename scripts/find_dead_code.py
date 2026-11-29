@@ -9,6 +9,9 @@ instances and bare views, so any side effects in those methods would run.
 Importing this module has the same database side effect; run it as a script.
 The pure AST/string heuristics live in scripts/dead_code_heuristics.py, which
 has no import side effects and is unit-tested directly.
+Failed runtime probes produce counted warnings on stderr. Otherwise negative
+URL and template rows are unverified if a relevant probe could not run.
+An incomplete project import aborts the report with a nonzero exit status.
 Every row is a candidate for review, not a verdict: reflection, string-built
 names and third-party conventions can hide real uses. The symbols section is
 an explicit name-occurrence heuristic.
@@ -50,19 +53,24 @@ from django.db import models
 from django.db.migrations import Migration
 from django.template import Library
 from django.template.backends.django import get_installed_libraries
-from django.urls import NoReverseMatch, get_resolver, resolve, reverse
+from django.urls import NoReverseMatch, Resolver404, get_resolver, resolve, reverse
 from django.views import View
 from django.views.generic.base import TemplateResponseMixin
 
 from characters.forms.core.character_creation import CharacterCreationForm
-from core.create_redirects import APP_NAMES
+from characters.forms.core.group_creation import GROUP_TYPES
+from characters.models.core.human import Human, full_character_route_name
+from core.create_redirects import APP_NAMES, character_type_route_name
 from core.local_apps import project_app_configs
 from core.route_inventory import descendants, iter_patterns, walk
 from core.views.generic import DictView
+from core.views.object_type_redirect import ACTIONS, KINDS
 from scripts.dead_code_heuristics import (
+    ProbeWarnings,
     call_name,
     classify_dead_route,
     find_computed,
+    named_pattern_exists,
     object_type_seed,
     pattern_regex,
 )
@@ -90,14 +98,16 @@ INCLUDE_RE = re.compile(r"\{%\s*(include|extends)\s+(.+?)\s*%\}")
 URL_TAG_RE = re.compile(r"\{%\s*url\s+(\S+)")
 DECORATOR_SKIP = re.compile(r"register|receiver|shared_task|\.task\b")
 NOT_URL_GETTERS = {"get_success_url", "get_gameline_for_url"}
-# Actions the index views pass to core.create_redirects.resolve_object_type_url:
-# characters/views/core/__init__.py asks only for "create"; items and locations
-# ask for "create" or "list".
-INDEX_ACTIONS = {"char": {"create"}, "obj": {"create", "list"}, "loc": {"create", "list"}}
-# The character index only offers types its forms list: CharacterCreationForm drops
-# EXCLUDED_TYPES, and GroupCreationForm offers these (local list in group_creation.py).
-GROUP_FORM_TYPES = {"cabal", "pack", "motley", "group", "coterie", "circle", "conclave"}
-CHAR_NOT_OFFERED = set(CharacterCreationForm.EXCLUDED_TYPES) - GROUP_FORM_TYPES
+# Only the inherited base implementations have the fixed full-sheet route recipe.
+FULL_SHEET_ACTIONS = {
+    Human.get_full_creation_url.__func__: "create",
+    Human.get_full_update_url: "update",
+}
+# The object-type redirect view accepts the same actions for every supported kind.
+INDEX_ACTIONS = {category: ACTIONS for category, _ in KINDS.values()}
+# The character picker excludes CharacterCreationForm.EXCLUDED_TYPES, some of
+# which the group picker still offers through GROUP_TYPES.
+CHAR_NOT_OFFERED = set(CharacterCreationForm.EXCLUDED_TYPES).difference(GROUP_TYPES)
 OBJECT_TYPE_STATUS = "dynamic: object-type index (resolve_object_type_url)"
 TAG_HEADERS = ("Library", "Kind", "Name", "Defined at", "Template files using")
 TAG_HEADERS += ("Python refs (non-test)", "Python refs (tests)", "Status")
@@ -259,20 +269,28 @@ def routed_views():
     }
 
 
-def url_name_of(getter):
+def url_name_of(getter, subject, warnings):
     """Resolve what a URL getter returns back to its URL name (None if it cannot run)."""
     try:
         return resolve(urlsplit(getter()).path).view_name
-    except Exception:  # needs DB/arguments: fall back to literals
+    except Exception as exc:
+        warnings.record("url_getter", subject, exc)
         return None
 
 
-@cache
-def absolute_url_name(model):
-    return url_name_of(getattr(model(pk=1), "get_absolute_url", lambda: None))
+def absolute_url_name(model, warnings):
+    subject = f"{qualname(model)}.get_absolute_url"
+    try:
+        if not hasattr(model, "get_absolute_url"):
+            return None
+        getter = model(pk=1).get_absolute_url
+    except Exception as exc:
+        warnings.record("model_instance", subject, exc)
+        return None
+    return url_name_of(getter, subject, warnings)
 
 
-def model_url_names():
+def model_url_names(warnings, resolver):
     """Evaluate every model get_*_url() method on unsaved instances (or the class)."""
     names = set()
     for model in apps.get_models():
@@ -282,14 +300,21 @@ def model_url_names():
         for attr in dir(model):
             if not re.fullmatch(r"get_\w*url", attr) or attr in NOT_URL_GETTERS:
                 continue
-            bound = getattr(model, attr)
+            subject = f"{qualname(model)}.{attr}"
             try:
+                bound = getattr(model, attr)
                 if not inspect.ismethod(bound) and instance is None:
                     instance = model(pk=1)
                 target = bound if inspect.ismethod(bound) else getattr(instance, attr)
-            except Exception:  # model cannot be instantiated bare
+                action = FULL_SHEET_ACTIONS.get(getattr(target, "__func__", None))
+                if action and not named_pattern_exists(
+                    resolver, full_character_route_name(target.__self__, action)
+                ):
+                    continue  # The exact full-sheet name is absent from this URLconf.
+            except Exception as exc:
+                warnings.record("model_instance", subject, exc)
                 continue
-            names.add(url_name_of(target))
+            names.add(url_name_of(target, subject, warnings))
     return names - {None}
 
 
@@ -308,12 +333,14 @@ def object_type_routes():
     for (name, category, gameline), where in sorted(seeds.items()):
         config = settings.GAMELINES.get(gameline)
         namespace = "" if gameline == "wod" else f"{(config or {}).get('app_name', '?')}:"
-        for action in ("create", "list"):
+        for action in sorted(ACTIONS):
             route_name = f"{APP_NAMES.get(category, '?')}:{namespace}{action}:{name}"
             problem = ""
             if category not in APP_NAMES or config is None:
                 problem = "unsupported category/gameline"
             else:
+                if category == "char":
+                    route_name = character_type_route_name(name, gameline, action)
                 try:
                     reverse(route_name)
                 except NoReverseMatch:
@@ -329,25 +356,33 @@ def object_type_routes():
     return rows
 
 
-def section_urls():
+def section_urls(warnings):
     nontest, test = literal_files(False), literal_files(True)
-    referenced = set(nontest) | model_url_names()
+    resolver = get_resolver()
+    leaves = list(iter_patterns(resolver.url_patterns))
+    referenced = set(nontest) | model_url_names(warnings, resolver)
     for literal in nontest:
         if literal.startswith("/") and "//" not in literal:
             try:
                 referenced.add(resolve(urlsplit(literal).path).view_name)
-            except Exception:  # not a routable path
-                pass
+            except Resolver404:
+                continue  # a successfully checked path with no matching route
+            except Exception as exc:
+                warnings.record("literal_path", literal, exc)
     computed = computed_items("url")
     type_routes = object_type_routes()
     via_index = {r[0] for r in type_routes if r[6] == "yes" and not r[7].startswith(("no ", "uns"))}
-    rows, counts, dead_kinds = [], defaultdict(int), Counter()
+    rows, counts = [], Counter()
     seen = set()
     routes = defaultdict(set)  # a dead name may share its path with a live one
-    leaves = list(iter_patterns(get_resolver().url_patterns))
     for leaf in leaves:
         if leaf.name in referenced:
             routes[leaf.route].add(leaf.name)
+
+    @cache
+    def alias_target(model):
+        return absolute_url_name(model, warnings)
+
     for leaf in leaves:
         name, route = leaf.name, leaf.route
         view = audit_view(leaf.view)
@@ -367,17 +402,42 @@ def section_urls():
         else:
             status = "tests only" if name in test else "dead"
             kind = classify_dead_route(
-                view, name, route, alias_target=absolute_url_name, router_bases=(DictView,)
+                view, name, route, alias_target=alias_target, router_bases=(DictView,)
             )
-            dead_kinds[f"{status} {kind[:3]}"] += 1
-        counts[status.split(" as ")[0].split(";")[0]] += 1
         rows.append((name, route, qualname(view), status, kind))
+
+    negative = {"dead", "tests only"}
+    if any(
+        warnings.count(category) for category in ("url_getter", "model_instance", "literal_path")
+    ):
+        # An unresolved getter can link to any route. Keep positive evidence and
+        # qualify negative findings only after the last alias probe has run.
+        rows = [
+            (
+                (
+                    name,
+                    route,
+                    view,
+                    "unverified: incomplete URL evidence",
+                    kind if kind.startswith("(a)") else "-",
+                )
+                if status in negative
+                else (name, route, view, status, kind)
+            )
+            for name, route, view, status, kind in rows
+        ]
+    dead_kinds = Counter(
+        f"{status} {kind[:3]}" for _, _, _, status, kind in rows if status in negative
+    )
+    counts.update(status.split(" as ")[0].split(";")[0] for _, _, _, status, _ in rows)
     review = review_table("Computed URL names - manual review", computed, "Marks names dynamic")
     broken = [r for r in type_routes if r[7] and r[6] == "yes"]
     unrequested = [r[:6] + r[7:] for r in type_routes if r[7] and r[6] == "no"]
-    extra = f"; {len(review[2])} computed; dead/tests-only by kind: " + ", ".join(
-        f"{k}: {v}" for k, v in sorted(dead_kinds.items())
-    )
+    extra = f"; {len(review[2])} computed"
+    if dead_kinds:
+        extra += "; dead/tests-only by kind: " + ", ".join(
+            f"{k}: {v}" for k, v in sorted(dead_kinds.items())
+        )
     extra += f"; seeded object-type routes failing: {len(broken)} requested by an index view"
     extra += f" (live 404s), {len(unrequested)} never requested"
     headers = ("URL name", "Route", "View", "Status", "Dead-route kind")
@@ -415,17 +475,16 @@ def project_views():
     return views
 
 
-def import_project_modules():
-    failures = []
+def import_project_modules(warnings):
     for src in scanned():
         if src.rel.endswith(".py") and src.top in LOCAL_APPS:
             module = src.rel[:-3].replace("/", ".").removesuffix(".__init__")
             try:
                 importlib.import_module(module)
-            except Exception as exc:  # report and keep scanning
-                failures.append(f"{module}: {type(exc).__name__}")
-    if failures:
-        print(f"warning: {len(failures)} modules failed to import: {failures[:5]}", file=sys.stderr)
+            except Exception as exc:
+                warnings.record("project_import", module, exc)
+    if warnings.count("project_import"):
+        raise SystemExit(1)
 
 
 def code_ident_files(test=False, include_strings=False):
@@ -477,7 +536,7 @@ def section_views():
     return summary, [("Unrouted view classes", ("View", "Defined at", "Status"), table)]
 
 
-def view_template_names(view):
+def view_template_names(view, warnings):
     if not (isinstance(view, type) and issubclass(view, TemplateResponseMixin)):
         return []
     try:
@@ -487,7 +546,8 @@ def view_template_names(view):
         is_model = isinstance(model, type) and issubclass(model, models.Model)
         instance.object_list = model._default_manager.none() if is_model else []
         return list(instance.get_template_names())
-    except Exception:  # needs request/object state: rely on literals
+    except Exception as exc:
+        warnings.record("template_lookup", qualname(view), exc)
         return []
 
 
@@ -519,15 +579,17 @@ def template_names(local):
     return names
 
 
-def section_templates():
+def section_templates(warnings):
     templates, framework = template_names(True), set(template_names(False)) | ERROR_TEMPLATES
     nontest, test = literal_files(False), literal_files(True)
-    runtime = {name for view in routed_views() for name in view_template_names(view)}
+    failed_before = warnings.count("template_lookup")
+    runtime = {name for view in routed_views() for name in view_template_names(view, warnings)}
+    incomplete = warnings.count("template_lookup") > failed_before
     computed = computed_items("template")
     dead_view_templates = {}  # template -> first unrouted view by name (stable output)
     for cls, where, status in sorted(unrouted_views()[0], key=lambda row: row[0].__name__):
         if status.startswith("dead"):
-            for name in view_template_names(cls):
+            for name in view_template_names(cls, warnings):
                 dead_view_templates.setdefault(name, (cls.__name__, where.split(":")[0]))
     status_of, users_of = {}, {}
     for name, rel in templates.items():
@@ -556,6 +618,17 @@ def section_templates():
             else:
                 continue
             changed = True
+    if incomplete:
+        # A request-dependent routed view can select any template, including one
+        # shared with another app or reached by an include from a candidate.
+        status_of = {
+            name: (
+                status
+                if status == "possibly dynamic"
+                else "unverified: incomplete template evidence"
+            )
+            for name, status in status_of.items()
+        }
     rows = [(name, templates[name], status) for name, status in status_of.items()]
     counts = Counter(
         re.sub(r"unrouted \w+", "unrouted view", status) for status in status_of.values()
@@ -707,19 +780,27 @@ def emit(section, summary, tables, fmt):
         print()
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sections = sorted(SECTIONS)
     parser.add_argument("--section", choices=sections, action="append", help="repeatable")
     parser.add_argument("--format", choices=("md", "tsv"), default="md")
-    args = parser.parse_args()
-    SOURCES.extend(load_sources())
-    import_project_modules()  # unrouted views/symbols must be loaded to be found
-    if args.format == "md":
-        print("# Dead code report\n\nCandidates only; see each section's summary and statuses.\n")
-    for section in args.section or SECTIONS:
-        summary, tables = SECTIONS[section]()
-        emit(section, summary, tables, args.format)
+    args = parser.parse_args(argv)
+    SOURCES[:] = load_sources()
+    warnings = ProbeWarnings()
+    try:
+        import_project_modules(warnings)  # unrouted views/symbols must be loaded to be found
+        if args.format == "md":
+            print(
+                "# Dead code report\n\nCandidates only; see each section's summary and statuses.\n"
+            )
+        for section in args.section or SECTIONS:
+            report = SECTIONS[section]
+            summary, tables = report(warnings) if section in {"urls", "templates"} else report()
+            emit(section, summary, tables, args.format)
+    finally:
+        for line in warnings.lines():
+            print(line, file=sys.stderr)
 
 
 if __name__ == "__main__":

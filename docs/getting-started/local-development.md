@@ -167,6 +167,12 @@ module docstring. Run them from the repository root.
 | `scripts/inventory_model_routes.py` | Print a read-only inventory of item and location routes. |
 | `scripts/find_duplicate_chargen_views.py [--output PATH]` | Report character-creation view families and groups with identical or similarly shaped methods. Runs without Django. |
 
+The dead-code report counts failed runtime probes by category on stderr. It marks
+otherwise negative URL and template rows `unverified` when a failed probe could
+reach them. It checks the fixed names used by inherited full-sheet character URL
+getters against the mounted URL configuration, so absent names are verified misses.
+Project import failures stop the report before it emits candidate rows.
+
 ### Template screenshots
 
 Use a new or empty output directory for each capture. The command seeds a throwaway
