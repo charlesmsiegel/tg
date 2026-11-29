@@ -46,8 +46,9 @@ Plain `Form` for awarding scene XP; used by `ProfileView` (to render) and
 - Fields: one optional `BooleanField` per player character in the scene
   (`scene.characters.player_characters()`), named `character_<character pk>` and labeled
   with the character's name. Characters sharing a name have independent checkboxes.
-- The hidden `award_version` field distinguishes ID-based submissions from tabs
-  opened before the field names changed. An older submission leaves the award pending.
+- The required hidden `award_version` field distinguishes ID-based submissions from
+  tabs opened before the field names changed. A missing or invalid version leaves
+  the award pending and prompts the user to select characters and try again.
 - `clean()` maps the checkboxes to the player characters loaded during construction
   and returns their boolean values without another lookup.
 - `save()` calls `scene.award_xp(cleaned_data)`: 1 XP to each ticked character, then the

@@ -105,6 +105,11 @@ for images, of `IMAGE_MODEL_MAP` (`character`, `location`, `item`). Any other va
 | `WeeklyXPApprovalView` | `require_spending_approver(user, character)`: `APPROVE` on the character, and no self-approval of an owned player character | Loads the request for `(character, week)` (a pending one first; 404 if none) and calls `WeeklyXPRequestForm.st_save()`, which runs `WeeklyXPRequest.approve()` and adds its XP. An already approved request is reported, not re-applied. | `?tab=experience` |
 | `MarkSceneReadView` | Any logged-in user who can read the scene (`game.security.can_view_scene`, else 404) | Creates the user's `UserSceneReadStatus` row if missing and marks the scene read through its latest post | Caller's profile |
 
+When a bound form is invalid, the scene XP award, freebie award, weekly XP request
+and weekly XP approval views flash the form's field and non-field errors as escaped
+text and redirect to the destination above. The errors tell the user what to correct
+before submitting again.
+
 `ObjectApprovalView` checks scope at two points on purpose: the view checks the
 chronicle and gameline before calling the service, and `ApprovalService.approve_object`
 checks `Permission.APPROVE` and the `Sub` status again under a row lock, so a request

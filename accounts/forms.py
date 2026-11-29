@@ -101,7 +101,13 @@ class SceneXP(forms.Form):
     """Form for awarding XP to characters in a scene."""
 
     # A tab rendered before the switch to character IDs must reload before awarding XP.
-    award_version = forms.ChoiceField(choices=[("1", "1")], initial="1", widget=forms.HiddenInput)
+    _STALE_FORM_ERROR = "The scene XP form has changed. Select characters and try again."
+    award_version = forms.ChoiceField(
+        choices=[("1", "1")],
+        initial="1",
+        widget=forms.HiddenInput,
+        error_messages={"required": _STALE_FORM_ERROR, "invalid_choice": _STALE_FORM_ERROR},
+    )
 
     def __init__(self, *args, **kwargs):
         self.scene = kwargs.pop("scene")
