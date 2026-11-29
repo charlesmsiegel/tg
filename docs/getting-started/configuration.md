@@ -97,7 +97,7 @@ Read in `production.py`; ignored in development.
 | `DB_ENGINE` | `django.db.backends.sqlite3` | Production backend module. See [Database deployment](../operations/deployment.md#database). |
 | `DB_NAME` | none | Required database name for a non-SQLite backend. |
 | `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | empty | Optional connection parameters for a non-SQLite backend. |
-| `DB_SSLMODE` | driver default | PostgreSQL connection TLS mode. |
+| `DB_SSLMODE` | `require` when unset or blank | PostgreSQL only. Use `verify-full` for a remote server. See [PostgreSQL deployment](../operations/deployment.md#postgresql). |
 | `DB_CONN_MAX_AGE` | `600` | `CONN_MAX_AGE` for the selected database, in seconds (integer). |
 | `ADMIN_EMAILS` | empty | Comma-separated addresses, each plain (`a@example.com`) or named (`Jane Doe <jane@example.com>`). Builds `ADMINS` (a plain address is named `Admin`), who receive error email from Django's request handling and the project loggers. `MANAGERS` is the same list. |
 

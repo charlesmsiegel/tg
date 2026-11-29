@@ -349,8 +349,14 @@ class ProductionSettingsTest(SimpleTestCase):
         self.assertIsNone(default.get("TEST", {}).get("NAME"))
 
     def test_server_database_options_are_optional_and_backend_specific(self):
-        for backend, sslmode in (("postgresql", None), ("mysql", "verify-full")):
-            with self.subTest(backend=backend):
+        cases = (
+            ("postgresql", None, "require"),
+            ("postgresql", " ", "require"),
+            ("postgresql_psycopg2", None, "require"),
+            ("mysql", "verify-full", None),
+        )
+        for backend, sslmode, expected_sslmode in cases:
+            with self.subTest(backend=backend, sslmode=sslmode):
                 module = load_settings(
                     {
                         **PRODUCTION_ENV,
@@ -363,7 +369,7 @@ class ProductionSettingsTest(SimpleTestCase):
                 self.assertEqual(default["ENGINE"], f"django.db.backends.{backend}")
                 for field in ("USER", "PASSWORD", "HOST", "PORT"):
                     self.assertEqual(default[field], "")
-                self.assertNotIn("sslmode", default.get("OPTIONS", {}))
+                self.assertEqual(default.get("OPTIONS", {}).get("sslmode"), expected_sslmode)
 
     def test_empty_database_engine_raises(self):
         for value in ("", " "):

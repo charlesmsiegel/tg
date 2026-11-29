@@ -108,8 +108,11 @@ else:
         "PORT": os.environ.get("DB_PORT", ""),
         "ATOMIC_REQUESTS": _sqlite["ATOMIC_REQUESTS"],
     }
-    _sslmode = os.environ.get("DB_SSLMODE", "").strip()
-    if _database_engine == "django.db.backends.postgresql" and _sslmode:
+    if _database_engine in (
+        "django.db.backends.postgresql",
+        "django.db.backends.postgresql_psycopg2",
+    ):
+        _sslmode = os.environ.get("DB_SSLMODE", "").strip() or "require"
         _database["OPTIONS"] = {"sslmode": _sslmode}
 
 _database["CONN_MAX_AGE"] = env_int("DB_CONN_MAX_AGE", 600)

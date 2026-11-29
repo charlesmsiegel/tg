@@ -195,6 +195,9 @@ parsed, not stored in `media/`.
 | Redis password | Inside `REDIS_URL`. |
 | Database password | `DB_PASSWORD` when the production backend requires a password. |
 
+For a remote PostgreSQL connection, set `DB_SSLMODE=verify-full` and configure the
+certificate trust and hostname as described in [Deployment](deployment.md#postgresql).
+
 `.env`, `tg/secrets.py`, `local_settings.py`, `db.sqlite3` and `*.log` are gitignored. Keep
 `.env` readable only by the account that runs the server. Logs can contain user names and
 exception details; treat `logs/` as sensitive. Never run `reset_demo_data` on a real

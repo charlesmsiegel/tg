@@ -90,7 +90,7 @@ directories.
 | `DATABASES["default"]["NAME"]` | `BASE_DIR / "db.sqlite3"` | same on SQLite. Otherwise required from env | `DB_NAME` |
 | `DATABASES["default"]["TEST"]["NAME"]` | `BASE_DIR / "db_test.sqlite3"` | same on SQLite. Other backends use Django's test database naming | none |
 | Database `USER`, `PASSWORD`, `HOST`, `PORT` | Django defaults | env for non-SQLite, default empty | `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` |
-| Database `OPTIONS["sslmode"]` | Django default | env for PostgreSQL if supplied | `DB_SSLMODE` |
+| Database `OPTIONS["sslmode"]` | Django default | PostgreSQL only, env or `require` when unset or blank | `DB_SSLMODE` |
 | `DATABASES["default"]["ATOMIC_REQUESTS"]` | `True` wraps each view in a transaction | same | none |
 | `DATABASES["default"]["CONN_MAX_AGE"]` | Django default (`0`) | `600` | `DB_CONN_MAX_AGE` |
 

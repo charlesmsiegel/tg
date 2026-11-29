@@ -109,8 +109,9 @@ gameline = models.CharField(
   `SESSION_COOKIE_AGE` (default two weeks), `SESSION_EXPIRE_AT_BROWSER_CLOSE`.
 - Database defaults to the base SQLite configuration. `DB_ENGINE` selects a production
   backend. A non-SQLite backend requires `DB_NAME` and accepts `DB_USER`, `DB_PASSWORD`,
-  `DB_HOST`, and `DB_PORT`. PostgreSQL can also use `DB_SSLMODE` and requires the optional
-  Psycopg driver. Production keeps `ATOMIC_REQUESTS = True` and takes `CONN_MAX_AGE` from
+  `DB_HOST`, and `DB_PORT`. PostgreSQL also gets `DB_SSLMODE` (`require` when unset or
+  blank) and requires the optional Psycopg driver. Other backends get the common
+  connection fields. Production keeps `ATOMIC_REQUESTS = True` and takes `CONN_MAX_AGE` from
   `DB_CONN_MAX_AGE` (default 600). See [Deployment](../../docs/operations/deployment.md#database).
 - Static files: `ManifestStaticFilesStorage` (content-hashed names; run `collectstatic`).
 - Cache: Redis through `django_redis` at `REDIS_URL` (default
@@ -143,7 +144,7 @@ and write its files. See [Logging and monitoring](../../docs/operations/logging-
 | `DB_ENGINE` | production | `django.db.backends.sqlite3` |
 | `DB_NAME` | production for non-SQLite | required |
 | `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | production for non-SQLite | empty |
-| `DB_SSLMODE` | production for PostgreSQL | driver default |
+| `DB_SSLMODE` | production for PostgreSQL | `require` when unset or blank |
 | `DJANGO_LOG_SQL` | development | `False` |
 
 Use `1`, `true`, `yes`, or `on` to enable a boolean setting and `0`, `false`, `no`, or `off`

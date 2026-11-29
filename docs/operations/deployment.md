@@ -110,7 +110,7 @@ Production reads the following variables.
 | `DB_ENGINE` | `production.py` | No | `django.db.backends.sqlite3` | Dotted path to the Django database backend. |
 | `DB_NAME` | `production.py` | For non-SQLite | none | A blank or missing database name raises `ImproperlyConfigured`. |
 | `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | `production.py` | No | empty | Connection parameters for a non-SQLite backend. |
-| `DB_SSLMODE` | `production.py` | No | driver default | PostgreSQL connection TLS mode. |
+| `DB_SSLMODE` | `production.py` | No | `require` when unset or blank | PostgreSQL connection TLS mode. |
 | `DB_CONN_MAX_AGE` | `production.py` | No | `600` | Persistent connection lifetime in seconds for the selected backend. |
 | `EMAIL_BACKEND` | `base.py` | Yes, for mail | console backend | Neither `base.py` nor `production.py` changes the default, so without this variable password-reset mail is printed to the server's stdout. |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_TIMEOUT` | `base.py` | For SMTP | `localhost`, `25`, `False`, `False`, empty, empty, `30` | SMTP connection settings. |
@@ -145,9 +145,13 @@ commands must run on the same host and use the same database file. See
 
 Set `DB_ENGINE=django.db.backends.postgresql` and `DB_NAME` in the production environment
 or `.env`. Set `DB_USER`, `DB_PASSWORD`, `DB_HOST`, and `DB_PORT` as needed for your database
-connection. Set `DB_SSLMODE` if you want to pass an explicit `sslmode` to the driver.
-The commented PostgreSQL example in [`.env.example`](../../.env.example) shows these
-variables together.
+connection. The commented PostgreSQL example in [`.env.example`](../../.env.example) shows
+these variables together.
+
+PostgreSQL gets `sslmode=require` when `DB_SSLMODE` is unset or blank. For a remote server,
+set `DB_SSLMODE=verify-full`, use the certificate's hostname as `DB_HOST`, and configure
+a trusted CA file for libpq through `PGSSLROOTCERT`. This verifies the certificate chain
+and the server hostname. [PostgreSQL libpq TLS settings](https://www.postgresql.org/docs/current/libpq-ssl.html)
 
 Django 5.2 supports PostgreSQL 14 and later. Install the optional Psycopg driver in the
 virtual environment that runs Daphne and Django management commands.
@@ -159,6 +163,12 @@ python -m pip install "psycopg[binary]>=3.1.8"
 
 See [Psycopg installation](https://www.psycopg.org/psycopg3/docs/basic/install.html) for
 platform-specific installation options.
+
+### Other Django database backends
+
+Other non-SQLite backends receive the common fields `DB_NAME`, `DB_USER`, `DB_PASSWORD`,
+`DB_HOST`, and `DB_PORT`. `DB_SSLMODE` applies only to PostgreSQL. Install the selected
+backend's driver and verify the migration chain for that backend before deployment.
 
 ### Rehearse PostgreSQL migrations
 
