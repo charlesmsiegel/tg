@@ -30,7 +30,7 @@ one; [Listing every route](#listing-every-route) shows how to print the full tab
 
 Added at run time:
 
-- `__chained_select__/` (name `__chained_select_ajax__`, view `widgets.views.auto_chained_ajax_view`)
+- `__chained_select__/` (name `__chained_select_ajax__`, view `widgets.views.chained_select_options`)
   is inserted at the front of `tg.urls.urlpatterns` by `WidgetsConfig.ready()`
   ([`widgets/apps.py`](../../widgets/apps.py)). It answers the chained-select widgets' option
   requests.

@@ -11,7 +11,7 @@ from django.apps import AppConfig
 from django.conf import settings
 from django.urls import path
 
-from .views import auto_chained_ajax_view
+from .views import chained_select_options
 
 
 class WidgetsConfig(AppConfig):
@@ -40,7 +40,7 @@ class WidgetsConfig(AppConfig):
                     0,
                     path(
                         "__chained_select__/",
-                        auto_chained_ajax_view,
+                        chained_select_options,
                         name="__chained_select_ajax__",
                     ),
                 )

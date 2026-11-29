@@ -128,6 +128,8 @@ event (see [chained selects](chained-selects.md#htmx-mode)).
 [`mixins/create_or_select.py`](../mixins/create_or_select.py),
 [`widgets/create_or_select.py`](../widgets/create_or_select.py). For a ModelForm that
 either picks an existing object or creates a new one (an effect, an artifact, a chantry).
+Use `select_or_create` for the toggle. Forms with more than one toggle can use
+distinct names such as `select_or_create_rote` and `select_or_create_effect`.
 
 ```python
 # items/forms/mage/sorcerer_artifact.py (abridged)
@@ -179,11 +181,11 @@ the same value with or without JavaScript.
 
 `DotRatingInput(*, minimum=0, maximum=5, label="", alpine=True, attrs=None)`:
 
-- `alpine=True`: the markup is driven by the Alpine component `tgDots` (defined in
-  `characters/static/characters/js/chargen-components.js`), and the widget declares no
-  media. Use it only on pages that load Alpine (the interactive chargen pages).
-- `alpine=False`: the markup carries `data-dot-rating` and the widget declares
-  `widgets/dot_rating.js`, which works on any page.
+- With `alpine=True`, the characters chargen shell loads the Alpine component
+  `tgDots` from `characters/static/characters/js/chargen-components.js`. The widget
+  uses that component on interactive chargen pages.
+- With `alpine=False`, the widget declares `widgets/dot_rating.js` through Django
+  Media. The widgets app's `window.TGDots` driver initializes the `data-dot-rating` markup.
 
 `label` (default: the field name in title case) labels the button group; `minimum` and
 `maximum` bound the rating. The chargen views swap bounded number fields to this widget
@@ -241,7 +243,7 @@ For hand-built markup, the library also has `{% formset_script %}` (register the
 manager's media), `{% formset_container prefix empty_form_id=None animate=False %}`
 (container data attributes), `{% formset_add_btn prefix label="Add" **attrs %}` and
 `{% formset_form_wrapper %}` (the `data-formset-form` attribute). The Mage wonder form
-templates in `items` use these. `widgets.widgets.render_formset_manager_script()` returns
+templates in `items` use these. `widgets.widgets.formset_manager_script_tag()` returns
 the manager's `<script>` tag for code that needs it outside a template.
 
 ## Filterable lists
@@ -256,10 +258,10 @@ filter for a server-rendered list, configured entirely with data attributes (lis
 {% filterable_list_script %}
 ```
 
-The tag registers `widgets/filterable.js` for `{% page_media %}` and outputs nothing.
-`render_filterable_list_script()` returns the `<script>` tag directly. The characters
-reference list shells (`characters/tl/reference_list.html`, `characters/tl/ref2_list.html`)
-use it.
+The characters reference list shells (`characters/tl/reference_list.html` and
+`characters/tl/ref2_list.html`) use the tag to register `widgets/filterable.js` for
+`{% page_media %}`. For Python callers, `filterable_list_script_tag()` returns the
+standalone `<script>` tag.
 
 ## Helpers
 

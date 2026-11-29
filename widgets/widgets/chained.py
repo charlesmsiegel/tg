@@ -10,7 +10,7 @@ import json
 from django import forms
 from django.utils.safestring import mark_safe
 
-from widgets.utils import config_script
+from ..utils import config_script
 
 
 class ChainedSelect(forms.Select):

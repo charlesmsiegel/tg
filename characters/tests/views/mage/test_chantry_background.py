@@ -48,12 +48,15 @@ class ChantryBackgroundStepMixin:
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Chantry Background")
         self.assertContains(response, 'name="existing_chantry"')
+        self.assertContains(response, 'name="select_or_create"')
+        self.assertContains(response, 'data-create-or-select-container="select_or_create"', count=2)
+        self.assertNotContains(response, 'name="create_new"')
         self.assertNotContains(response, 'name="total_points"')
 
     def test_create_makes_unfinished_player_owned_chantry(self):
         response = self.client.post(
             self.url,
-            {"create_new": "on", "name": "House of Winds", "description": "Windy"},
+            {"select_or_create": "on", "name": "House of Winds", "description": "Windy"},
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, self.character.get_absolute_url())
@@ -97,7 +100,7 @@ class ChantryBackgroundStepMixin:
         self.character.refresh_from_db()
         self.assertEqual(self.character.creation_status, self.chantry_step + 1)
 
-    def test_create_without_name_is_form_error(self):
+    def test_legacy_create_without_name_is_form_error(self):
         response = self.client.post(self.url, {"create_new": "on", "name": ""})
         self.assertEqual(response.status_code, 200)
         self.assertIn("name", response.context["form"].errors)

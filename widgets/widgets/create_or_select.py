@@ -1,32 +1,25 @@
-"""
-Create or Select Widget for Django
-
-A checkbox widget declaring JavaScript through Django Media to switch between
-"select existing" and "create new" modes.
-
-Declares its JavaScript through Django Media.
-Include {{ form.media }} when rendering standalone fragments.
-"""
+"""Checkbox and browser media for forms that can select or create an object."""
 
 from django import forms
 
 
 class CreateOrSelectWidget(forms.CheckboxInput):
     """
-    A checkbox widget that toggles visibility between select and create containers.
+    Show the create fields when checked and the existing-object select otherwise.
 
-    Declares its JavaScript through Django Media.
+    Spread pages load the toggle script through Django Media and page_media.
     Include {{ form.media }} when rendering standalone fragments.
 
     Usage in template:
-        <div data-create-or-select-container="{{ form.field_name.name }}" data-create-or-select-mode="select">
+        <div data-create-or-select-container="{{ form.field_name.html_name }}" data-create-or-select-mode="select">
             {{ form.select_field }}
         </div>
-        <div data-create-or-select-container="{{ form.field_name.name }}" data-create-or-select-mode="create">
+        <div data-create-or-select-container="{{ form.field_name.html_name }}" data-create-or-select-mode="create">
             {{ form.create_fields }}
         </div>
 
-    Or use the simpler template tags provided by this module.
+    Use the same group value as the checkbox. By default it uses the full
+    HTML field name, which includes any form prefix.
     """
 
     class Media:

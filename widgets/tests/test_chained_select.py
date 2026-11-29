@@ -10,7 +10,7 @@ from widgets import (
     ChainedModelChoiceField,
     ChainedSelect,
     ChainedSelectMixin,
-    auto_chained_ajax_view,
+    chained_select_options,
 )
 
 
@@ -310,4 +310,4 @@ class TestWidgetsImports(TestCase):
         self.assertIsNotNone(ChainedModelChoiceField)
         self.assertIsNotNone(ChainedSelect)
         self.assertIsNotNone(ChainedSelectMixin)
-        self.assertIsNotNone(auto_chained_ajax_view)
+        self.assertIsNotNone(chained_select_options)

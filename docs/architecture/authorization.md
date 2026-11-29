@@ -93,7 +93,7 @@ permission-controlled `object` (see [Templates](#permissions-in-templates)).
 | `GAME` | Signed in, else 401; `game.views.SceneDetailView` and `SceneListView` also allow anonymous `GET`/`HEAD`. | `game` views. The middleware's game-detail check (above) still applies. |
 | `OBJECT_CREATE` | Signed in, else 401. | Create views for player objects; `prepare_created_object` sets owner and status. |
 | `ACTION` | `POST` only (else `405`), signed in (else 401). | `core.actions.ObjectActionView` subclasses; the action checks its object. |
-| `WIDGET` | Signed in, else JSON `401`. | `widgets.views.auto_chained_ajax_view`. |
+| `WIDGET` | Signed in, else JSON `401`. | `widgets.views.chained_select_options`. |
 | `STAFF_WRITE` | Signed in (else 401) and `is_staff`/`is_superuser` (else `PermissionDenied`). | Create and update views for reference data. |
 | `OBJECT_LIST` | Non-staff `GET`/`HEAD` are answered with the public card list (`render_public_object_list`); the view itself only runs for staff and for other methods. | List views of player objects. |
 | `OBJECT_DETAIL` | `VIEW_FULL` on the object runs the view; otherwise `GET`/`HEAD` get a visibility-admitted public card, and hidden objects or other methods get a `404`. | Detail views of player objects. |

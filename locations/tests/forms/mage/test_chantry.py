@@ -12,6 +12,8 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.http import QueryDict
+from django.template.loader import render_to_string
 from django.test import TestCase
 
 from characters.models.core.background_block import Background
@@ -442,7 +444,8 @@ class TestChantrySelectOrCreateFormBasics(TestChantrySelectOrCreateFormSetup):
         """The form offers create/select and basics, but no points field."""
         form = ChantrySelectOrCreateForm(character=self.character, points=3)
 
-        self.assertIn("create_new", form.fields)
+        self.assertIn("select_or_create", form.fields)
+        self.assertNotIn("create_new", form.fields)
         self.assertIn("existing_chantry", form.fields)
         self.assertIn("name", form.fields)
         self.assertIn("description", form.fields)
@@ -579,15 +582,44 @@ class TestChantrySelectOrCreateFormValidation(TestChantrySelectOrCreateFormSetup
         self.assertFalse(form.is_valid())
         self.assertIn("name", form.errors)
 
-    def test_valid_create_new_with_valid_data(self):
-        """Test that creating new with valid data is valid."""
+    def test_prefixed_checkbox_renders_and_binds_both_post_spellings(self):
+        for checkbox in ("select_or_create", "create_new"):
+            with self.subTest(checkbox=checkbox):
+                data = QueryDict(f"chantry-{checkbox}=on&chantry-name=New+Chantry")
+                form = ChantrySelectOrCreateForm(
+                    data, prefix="chantry", character=self.character, points=10
+                )
+
+                self.assertTrue(form.is_valid(), form.errors)
+                self.assertTrue(form.is_creating())
+                self.assertIs(form.cleaned_data["select_or_create"], True)
+                self.assertEqual(set(data), {f"chantry-{checkbox}", "chantry-name"})
+
+                html = render_to_string(
+                    "locations/mage/chantry/select_or_create_form.html",
+                    {"form": form, "current_background": {"rating": 10}},
+                )
+                self.assertIn('name="chantry-select_or_create"', html)
+                self.assertIn('data-create-or-select-group="chantry-select_or_create"', html)
+                self.assertEqual(
+                    html.count('data-create-or-select-container="chantry-select_or_create"'), 2
+                )
+                self.assertNotIn('name="chantry-create_new"', html)
+
+    def test_canonical_checkbox_wins_over_legacy_value(self):
         form = ChantrySelectOrCreateForm(
-            data={"create_new": "on", "name": "New Chantry", "description": "Test"},
+            QueryDict(
+                f"chantry-select_or_create=false&chantry-create_new=on"
+                f"&chantry-existing_chantry={self.own_draft.pk}"
+            ),
+            prefix="chantry",
             character=self.character,
             points=10,
         )
 
-        self.assertTrue(form.is_valid())
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertFalse(form.is_creating())
+        self.assertEqual(form.get_selected_object(), self.own_draft)
 
 
 class TestChantrySelectOrCreateFormSave(TestChantrySelectOrCreateFormSetup):
@@ -627,7 +659,7 @@ class TestChantrySelectOrCreateFormSave(TestChantrySelectOrCreateFormSetup):
         initial_count = Chantry.objects.count()
 
         form = ChantrySelectOrCreateForm(
-            data={"create_new": "on", "name": "Created Chantry", "description": "New"},
+            data={"select_or_create": "on", "name": "Created Chantry", "description": "New"},
             character=self.character,
             points=15,
         )
@@ -745,7 +777,7 @@ class TestChantrySelectOrCreateFormChronicleLess(TestCase):
 class TestChantrySelectOrCreateFormTypeGrants(TestChantrySelectOrCreateFormSetup):
     def test_creating_library_type_grants_free_library_dots(self):
         form = ChantrySelectOrCreateForm(
-            data={"create_new": "on", "name": "Stacks", "chantry_type": "library"},
+            data={"select_or_create": "on", "name": "Stacks", "chantry_type": "library"},
             character=self.character,
             points=4,
         )

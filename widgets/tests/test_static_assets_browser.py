@@ -30,8 +30,8 @@ from widgets import ChainedChoiceField, ChainedSelectMixin
 from widgets.mixins.conditional import ConditionalFieldsMixin
 from widgets.widgets.chained import ChainedSelect
 from widgets.widgets.create_or_select import CreateOrSelectWidget
-from widgets.widgets.filterable import render_filterable_list_script
-from widgets.widgets.formset_manager import render_formset_manager_script
+from widgets.widgets.filterable import filterable_list_script_tag
+from widgets.widgets.formset_manager import formset_manager_script_tag
 from widgets.widgets.metadata_select import OptionMetadataSelect
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -265,7 +265,7 @@ class StaticAssetsBrowserTests(SimpleTestCase):
               <button data-formset-remove="items">Remove</button></div></template>
             <button id="add" data-formset-add="items">Add</button>
             """
-            + render_formset_manager_script(),
+            + formset_manager_script_tag(),
             """
             get('add').click();
             get('add').click();
@@ -296,7 +296,7 @@ class StaticAssetsBrowserTests(SimpleTestCase):
               <button data-formset-remove="items">Remove</button></div></template>
             <button id="add" data-formset-add="items">Add</button>
             """
-            + render_formset_manager_script(),
+            + formset_manager_script_tag(),
             """
             get('delete').click();
             get('add').click();
@@ -329,7 +329,7 @@ class StaticAssetsBrowserTests(SimpleTestCase):
             <div data-filterable-list="names"><div id="alpha" data-filterable-item data-name="Alpha">Alpha</div>
             <div id="beta" data-filterable-item data-name="Beta">Beta</div></div>
             """
-            + render_filterable_list_script(),
+            + filterable_list_script_tag(),
             """
             check(visible('alpha') && visible('beta'), 'initial items visible');
             change('search', 'ALP');
@@ -356,7 +356,7 @@ class StaticAssetsBrowserTests(SimpleTestCase):
               <tr id="mage" data-filterable-item data-lines="mta" data-kind="flaw"><td>B</td></tr>
             </tbody></table>
             """
-            + render_filterable_list_script(),
+            + filterable_list_script_tag(),
             """
             check(get('count').textContent === '2 of 2 shown', 'initial count');
             check(!visible('empty'), 'hidden empty state stays hidden');

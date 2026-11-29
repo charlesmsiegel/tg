@@ -101,9 +101,10 @@ in [chantries](chantries.md).
 #### `ChantrySelectOrCreateForm`
 
 Constructor: `ChantrySelectOrCreateForm(data, character=<Human>, points=<int>)`.
-`create_new` toggles between joining `existing_chantry` and creating a chantry from
-`name` and the chantry detail fields. All fields are optional; creating requires a
-name, joining requires a selection.
+`select_or_create` toggles between joining `existing_chantry` and creating a chantry
+from `name` and the chantry detail fields. Creating requires a name. Joining requires
+a selection. A legacy POST with `create_new` still works when the canonical field
+is absent, including when a form prefix is in use.
 
 - The chantries offered are `joinable_chantries(character)`: unfinished (`Un`) or
   returned (`Rev`) chantries that the character's player owns or that already list

@@ -831,7 +831,7 @@ core.views.newsitem.NewsItemUpdateView
     ),
     "WIDGET": frozenset(
         """
-widgets.views.auto_chained_ajax_view
+widgets.views.chained_select_options
     """.split()
     ),
 }

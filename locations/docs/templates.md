@@ -99,7 +99,7 @@ Extends `core/tl_base.html`. The cover uses the registry's `list_title` and
 | `mage/chantry/tl/steps.html` | The step list on the wizard cover |
 | `mage/chantry/form.html` | Direct storyteller form; must render every field in `DIRECT_FORM_FIELDS`, since an omitted field is blanked on save |
 | `mage/chantry/detail.html`, `tl/members.html`, `tl/integrated_effects.html`, `tl/effect_rows.html` | Chantry page: personnel, effects |
-| `mage/chantry/select_or_create_form.html` | Chantry step of the Mage-family character wizards (`ChantrySelectOrCreateForm`); keep the `data-create-or-select-container` blocks and their initial `d-none` |
+| `mage/chantry/select_or_create_form.html` | Chantry step of the Mage-family character wizards (`ChantrySelectOrCreateForm`); both `data-create-or-select-container` attributes use the bound `select_or_create.html_name`; the create block starts hidden |
 
 The wizard and form includes read `object_perms.can_chargen` (added to template
 contexts by the authorization middleware) to decide whether to show the form.
