@@ -71,6 +71,9 @@ An XP handler computes the cost (see [Costs and rules](costs-and-rules.md)) and 
 trait_value=...)`, which deducts the XP and creates a `Pending`
 `game.models.XPSpendingRequest`. The trait does not change yet.
 
+The merit/flaw handler checks the requested rating against the catalogue before
+charging XP or filing a request.
+
 A storyteller decides the request through `game.spending_approval.decide_spending_request()`
 (called by `XPRequestApproveView` / `XPRequestRejectView` and the approval pages). It locks
 the request and the character, then calls:
@@ -86,6 +89,10 @@ the request and the character, then calls:
   request paid for; on success it writes that value rather than adding a dot.
 - `service.deny(request, denier)`: refunds the cost and marks the request `Denied`.
 
+If a paid merit/flaw request has a rating outside the current catalogue,
+approval fails and leaves the trait unchanged. The request stays `Pending` and
+the XP remains reserved. Denying the request refunds the original cost.
+
 Player-facing XP spending goes through `game.xp_spend` and `game.forms.XPSpendForm`, and
 through `MageXPSpendView` for the Mage sheet.
 
@@ -99,6 +106,10 @@ as `new-background`, a raise of one the character already had as `background`. `
 marks the record approved (through an applier when one exists). The chargen freebie step
 calls the service from `FreebieSpendingView.form_valid()` and advances once `freebies`
 reaches 0.
+
+If the merit/flaw manager refuses a rating, the spend returns `success=False`
+and leaves the rating, record history and freebie pool unchanged. This also
+prevents an invalid flaw rating from granting freebies.
 
 `deny()` runs three writes in one transaction, in this order: it calls the applier with
 `deny=True` to **revert** the trait, then **refunds** the cost to `freebies`, then

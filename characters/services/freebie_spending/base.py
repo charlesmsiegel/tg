@@ -850,8 +850,14 @@ class HumanFreebieSpendingService(FreebieSpendingService):
                 error="Not enough freebies",
             )
 
-        # Add the merit/flaw
-        self.character.add_mf(example, rating)
+        if not self.character.add_mf(example, rating):
+            return FreebieSpendResult(
+                success=False,
+                trait=trait,
+                cost=cost,
+                message="",
+                error=f"Invalid rating for {trait}.",
+            )
 
         # Record and deduct (for flaws, this adds freebies)
         self._record_spending(trait, "meritflaw", rating, cost)

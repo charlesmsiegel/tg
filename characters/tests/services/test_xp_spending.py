@@ -2,13 +2,13 @@
 
 from django.apps import apps
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 
 from characters.models.core.ability_block import Ability
 from characters.models.core.attribute_block import Attribute
 from characters.models.core.background_block import Background, BackgroundRating
 from characters.models.core.human import Human
-from characters.models.core.merit_flaw_block import MeritFlaw
+from characters.models.core.merit_flaw_block import MeritFlaw, MeritFlawRating
 from characters.models.mage.focus import Practice, Tenet
 from characters.models.mage.mage import Mage, PracticeRating
 from characters.models.mage.sphere import Sphere
@@ -24,6 +24,7 @@ from characters.services.xp_spending import (
     XPSpendResult,
 )
 from game.models import Chronicle, ObjectType, XPSpendingRequest
+from game.spending_approval import SpendingDecisionError, decide_spending_request
 
 
 class TestXPSpendResult(TestCase):
@@ -210,7 +211,8 @@ class TestMageXPSpendingServiceMeritFlaw(TestCase):
         self.user = User.objects.create_user(
             username="testuser", email="test@test.com", password="password"
         )
-        self.chronicle = Chronicle.objects.create(name="Test Chronicle")
+        self.approver = User.objects.create_user(username="storyteller")
+        self.chronicle = Chronicle.objects.create(name="Test Chronicle", head_st=self.approver)
         self.mage = Mage.objects.create(
             name="Test Mage",
             owner=self.user,
@@ -227,7 +229,7 @@ class TestMageXPSpendingServiceMeritFlaw(TestCase):
             max_rating=3,
         )
         self.acute_sense.ratings.create(value=1)
-        self.acute_sense.ratings.create(value=2)
+        self.two_dots = self.acute_sense.ratings.create(value=2)
         self.acute_sense.ratings.create(value=3)
         self.acute_sense.allowed_types.add(mage_type)
 
@@ -239,6 +241,87 @@ class TestMageXPSpendingServiceMeritFlaw(TestCase):
         self.assertTrue(result.success)
         self.assertEqual(result.trait, "Acute Senses")
         self.assertEqual(result.cost, 6)  # (2 - 0) * 3 = 6
+        request = XPSpendingRequest.objects.get(character=self.mage)
+        self.assertEqual((request.trait_value, request.cost, request.approved), (2, 6, "Pending"))
+        self.mage.refresh_from_db()
+        self.assertEqual(self.mage.xp, 44)
+
+    def test_refused_rating_does_not_create_request_or_deduct_xp(self):
+        result = MageXPSpendingService(self.mage).spend("MeritFlaw", self.acute_sense, value=4)
+
+        self.assertFalse(result.success)
+        self.assertEqual(result.error, "Invalid rating for Acute Senses.")
+        self.assertFalse(XPSpendingRequest.objects.filter(character=self.mage).exists())
+        self.mage.refresh_from_db()
+        self.assertEqual(self.mage.xp, 50)
+
+    def _paid_request_for_removed_rating(self):
+        self.assertTrue(self.mage.add_mf(self.acute_sense, 1))
+        result = MageXPSpendingService(self.mage).spend("MeritFlaw", self.acute_sense, value=2)
+        self.assertTrue(result.success, result.error)
+        self.assertEqual(result.cost, 3)
+        request = XPSpendingRequest.objects.get(character=self.mage)
+        self.acute_sense.ratings.remove(self.two_dots)
+        return request
+
+    def _assert_request_unchanged(self, request):
+        request.refresh_from_db()
+        self.mage.refresh_from_db()
+        self.assertEqual(request.approved, "Pending")
+        self.assertIsNone(request.approved_by_id)
+        self.assertIsNone(request.approved_at)
+        self.assertEqual(self.mage.xp, 47)
+        self.assertEqual(self.mage.mf_rating(self.acute_sense), 1)
+
+    def test_direct_approval_refuses_paid_request_for_removed_rating(self):
+        request = self._paid_request_for_removed_rating()
+
+        result = MageXPSpendingService(self.mage).apply(request, self.approver)
+
+        self.assertFalse(result.success)
+        self.assertEqual(result.error, "Invalid rating for Acute Senses.")
+        self._assert_request_unchanged(request)
+
+    def test_refused_decision_leaves_paid_request_pending_and_refundable(self):
+        request = self._paid_request_for_removed_rating()
+
+        with self.assertRaisesMessage(SpendingDecisionError, "Invalid rating for Acute Senses."):
+            decide_spending_request(
+                XPSpendingRequest, self.mage, request.pk, self.approver, "approve"
+            )
+
+        self._assert_request_unchanged(request)
+        result = decide_spending_request(
+            XPSpendingRequest, self.mage, request.pk, self.approver, "deny"
+        )
+        self.assertTrue(result.success, result.error)
+        request.refresh_from_db()
+        self.mage.refresh_from_db()
+        self.assertEqual(request.approved, "Denied")
+        self.assertEqual(self.mage.xp, 50)
+        self.assertEqual(self.mage.mf_rating(self.acute_sense), 1)
+
+
+class TestMeritFlawApprovalAtomicity(TransactionTestCase):
+    def test_rating_constraint_failure_does_not_leave_a_new_rating_row(self):
+        character = Human.objects.create(name="Subject", xp=50)
+        approver = User.objects.create_user(username="storyteller")
+        merit = MeritFlaw.objects.create(name="Out-of-range catalogue entry")
+        merit.add_rating(11)
+        request = character.spend_xp(
+            trait_display=merit.name, category="meritflaw", trait_value=11, cost=33
+        )
+
+        result = XPSpendingServiceFactory.get_service(character).apply(request, approver)
+
+        self.assertFalse(result.success)
+        self.assertFalse(MeritFlawRating.objects.filter(character=character, mf=merit).exists())
+        request.refresh_from_db()
+        character.refresh_from_db()
+        self.assertEqual(request.approved, "Pending")
+        self.assertIsNone(request.approved_by_id)
+        self.assertIsNone(request.approved_at)
+        self.assertEqual(character.xp, 17)
 
 
 class TestMageXPSpendingServiceSpheres(TestCase):
