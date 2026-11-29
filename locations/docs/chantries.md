@@ -48,19 +48,26 @@ cleanup handlers are called.
 
 ### `ChantryBackgroundRating`
 
-One purchased background. It inherits `bg` (FK `characters.Background`), `rating`
-(0–10), `note`, `url` and `complete` from `core.models.BaseBackgroundRating`, and adds:
+One purchased background. It inherits `bg` (FK `characters.Background`), `rating`,
+`note`, `url` and `complete` from `core.models.BaseBackgroundRating`. A database
+check constrains `rating` to 0 through 5 inclusive. The model adds these fields.
 
 | Field | Meaning |
 |-------|---------|
 | `chantry` | FK `Chantry`, related name `backgrounds` |
 | `display_alt_name` | Show the background's alternate name |
-| `linked_location`, `linked_character` | The object created for this rating in the wizard: a Node, Library or Sanctum (a location), or an Allies NPC (a character) |
+| `linked_location`, `linked_character` | Optional links to the object created for this rating in the wizard. A database check allows at most one link. |
 
 Read and write the link through the `linked_object` property. The getter returns the
-concrete (polymorphic) instance or `None`; the setter accepts a `LocationModel`, a
-`CharacterModel` or `None` and raises `TypeError` for anything else. Two foreign keys
-are needed because `core.Model` is abstract, so there is no single table to point at.
+concrete (polymorphic) instance or `None`. The setter accepts a `LocationModel`
+(Node, Library or Sanctum), a `CharacterModel` (an Allies NPC), or `None` and raises
+`TypeError` for anything else. The two foreign keys point to separate polymorphic
+tables.
+
+On a recognized legacy schema,
+[migration 0016](../../tg_schema/docs/migrations.md#0016_chantry_background_rating_checks)
+clamps ratings to 0–5. When both links are set, it keeps the location link and
+clears the character link. Both linked objects remain in the database.
 
 ## Point rules
 

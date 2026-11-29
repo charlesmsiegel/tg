@@ -1,4 +1,6 @@
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 
 from characters.models.core.background_block import Background
@@ -97,6 +99,26 @@ class TestChantry(TestCase):
             property_name=property_name, defaults={"name": property_name.title()}
         )
         return ChantryBackgroundRating.objects.create(chantry=chantry, bg=bg, rating=rating)
+
+    def test_chantry_rating_above_five_raises_validation_error(self):
+        rating = self._rate(self.chantry, "allies", 5)
+        rating.rating = 6
+
+        with self.assertRaises(ValidationError) as invalid:
+            rating.save(update_fields=["rating"])
+
+        self.assertIn("rating", invalid.exception.message_dict)
+        rating.refresh_from_db()
+        self.assertEqual(rating.rating, 5)
+
+    def test_database_rejects_chantry_rating_above_five(self):
+        rating = self._rate(self.chantry, "allies", 0)
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ChantryBackgroundRating.objects.filter(pk=rating.pk).update(rating=6)
+
+        rating.refresh_from_db()
+        self.assertEqual(rating.rating, 0)
 
     def test_background_properties_read_chantry_ratings(self):
         """U24: background ratings come from ChantryBackgroundRating, not character ratings."""

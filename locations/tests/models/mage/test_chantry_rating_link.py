@@ -1,5 +1,7 @@
 """ChantryBackgroundRating.linked_object: one link across two polymorphic trees."""
 
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 
 from characters.models.core.background_block import Background
@@ -45,6 +47,66 @@ class TestChantryRatingLinkedObject(TestCase):
         self.assertIsNone(self.rating.linked_character)
         self.rating.linked_object = None
         self.assertIsNone(self.rating.linked_location)
+
+    def test_full_clean_and_save_reject_two_links(self):
+        self.rating.linked_location = Node.objects.create(name="Spring", rank=2)
+        self.rating.linked_character = Human.objects.create(name="Ally")
+
+        for operation in (self.rating.full_clean, self.rating.save):
+            with self.subTest(operation=operation.__name__):
+                with self.assertRaises(ValidationError):
+                    operation()
+
+        self.rating.refresh_from_db()
+        self.assertIsNone(self.rating.linked_object)
+
+    def test_database_rejects_two_links(self):
+        node = Node.objects.create(name="Spring", rank=2)
+        ally = Human.objects.create(name="Ally")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ChantryBackgroundRating.objects.filter(pk=self.rating.pk).update(
+                linked_location=node, linked_character=ally
+            )
+
+        self.rating.refresh_from_db()
+        self.assertIsNone(self.rating.linked_object)
+
+    def test_partial_link_save_validates_against_the_persisted_other_link(self):
+        self.rating.linked_object = Human.objects.create(name="Ally")
+        self.rating.save()
+        self.rating.linked_object = Node.objects.create(name="Spring", rank=2)
+
+        with self.assertRaises(ValidationError):
+            self.rating.save(update_fields=["linked_location_id"])
+
+        self.rating.refresh_from_db()
+        self.assertIsNotNone(self.rating.linked_character_id)
+        self.assertIsNone(self.rating.linked_location_id)
+
+    def test_unrelated_partial_save_ignores_unsaved_links_and_rating(self):
+        self.rating.linked_location = Node.objects.create(name="Spring", rank=2)
+        self.rating.linked_character = Human.objects.create(name="Ally")
+        self.rating.rating = 6
+        self.rating.note = "Keep the note"
+
+        self.rating.save(update_fields=["note"])
+
+        self.rating.refresh_from_db()
+        self.assertEqual(self.rating.note, "Keep the note")
+        self.assertEqual(self.rating.rating, 2)
+        self.assertIsNone(self.rating.linked_object)
+
+    def test_deferred_note_save_leaves_unloaded_fields_unloaded(self):
+        rating = ChantryBackgroundRating.objects.only("note").get(pk=self.rating.pk)
+        deferred = rating.get_deferred_fields()
+        rating.note = "Keep the note"
+
+        with self.assertNumQueries(1):
+            rating.save()
+
+        self.assertEqual(rating.get_deferred_fields(), deferred)
+        self.rating.refresh_from_db()
+        self.assertEqual(self.rating.note, "Keep the note")
 
     def test_rejects_other_objects(self):
         with self.assertRaises(TypeError):

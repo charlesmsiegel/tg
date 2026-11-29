@@ -54,6 +54,7 @@ stays quiet when a column already exists.
 | `0013_mummy_title_seed_key` | `characters.MummyTitle` | Column and unique index |
 | `0014_dynasty_seed_key` | `characters.Dynasty` | Column and unique index |
 | `0015_ritual_lore_keys` | `characters.Ritual` and `characters.Lore` | Data |
+| `0016_chantry_background_rating_checks` | `locations.ChantryBackgroundRating` | Data and check constraints |
 
 ## 0001_scene_visibility
 
@@ -273,6 +274,51 @@ formats, reruns, dangling IDs and missing schema.
 This data conversion cannot recover requirements the old DPG loader never saved.
 Reload the ritual catalogue after migration as described in
 [seed data](../../docs/getting-started/seed-data.md#repairing-existing-demon-ritual-data).
+
+## 0016_chantry_background_rating_checks
+
+[`0016_chantry_background_rating_checks.py`](../migrations/0016_chantry_background_rating_checks.py)
+enforces an inclusive rating range of 0–5 and at most one linked object on
+`locations.ChantryBackgroundRating`. On recognized legacy schemas, ratings below 0
+become 0 and ratings above 5 become 5. When a row has both links, the repair keeps
+`linked_location` and clears `linked_character`. It preserves the rating row
+and both linked objects.
+
+SQLite applies the new checks in one guarded table rebuild. PostgreSQL replaces
+the old check by name after verifying its definition. When `0016` applies the
+checks directly, both paths preserve a custom predicate under the legacy name.
+Reversing the migration keeps the repairs and new checks. See
+[`test_chantry_background_rating_checks.py`](../tests/test_chantry_background_rating_checks.py)
+for the SQLite migration tests and mocked PostgreSQL statement-order tests.
+
+### Clean legacy data before host-generated migrations
+
+An affected host can have a generated `locations` migration that adds the checks
+before `tg_schema.0016` runs. Existing out-of-range ratings or rows with both links
+can make that migration fail. For an affected pre-0016 database, back it up, stop
+writers, and pull the release before running this data-only repair. Run the command
+from the deployed virtual environment with the settings for the database you intend
+to upgrade.
+
+The repair can clamp an existing `rating` column on schemas that predate
+[migration 0002](#0002_chantry_rating_linked_object). It repairs dual links when
+both linked-object columns exist.
+
+```bash
+python manage.py shell <<'PY'
+from importlib import import_module
+
+from django.db import connection
+
+repair_chantry_background_ratings = import_module(
+    "tg_schema.migrations.0016_chantry_background_rating_checks"
+).repair_chantry_background_ratings
+with connection.schema_editor() as editor:
+    repair_chantry_background_ratings(editor)
+PY
+```
+
+Then run `python manage.py makemigrations` and `python manage.py migrate` as usual.
 
 ## See also
 
