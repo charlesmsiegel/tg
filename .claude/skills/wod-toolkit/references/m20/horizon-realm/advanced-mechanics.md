@@ -182,7 +182,7 @@ Cosmology 2: 2 pts
 Enigmas 3: 3 pts
 Total: 40 build pts
 
-Result: Can perceive threats, communicate needs, understand 
+Result: Can perceive threats, communicate needs, understand
 Umbral geography. Cannot cast magic but extremely aware.
 ```
 

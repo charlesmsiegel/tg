@@ -104,27 +104,27 @@ class Article(models.Model):
     class Status(models.TextChoices):
         DRAFT = 'draft', 'Draft'
         PUBLISHED = 'published', 'Published'
-    
+
     status = models.CharField(max_length=20, choices=Status.choices)
-    
+
     # Don't use null=True on string fields
     title = models.CharField(max_length=200)
     subtitle = models.CharField(max_length=200, blank=True, default='')
-    
+
     # Use db_index for frequent lookups
     slug = models.SlugField(db_index=True)
-    
+
     # Always set related_name
     author = models.ForeignKey(User, related_name='articles', on_delete=models.CASCADE)
-    
+
     # Auto timestamps
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    
+
     class Meta:
         ordering = ['-created_at']
         indexes = [models.Index(fields=['status', 'created_at'])]
-    
+
     def __str__(self):
         return self.title
 ```
@@ -141,7 +141,7 @@ class Order(models.Model):
 class OrderQuerySet(models.QuerySet):
     def active(self):
         return self.filter(status='active')
-    
+
     def for_customer(self, customer):
         return self.filter(customer=customer)
 

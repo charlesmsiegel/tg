@@ -30,9 +30,9 @@ A cross-reference of all 75+ interconnections between the 24 characters in Faces
    targeting                          disrupting
         │                                   │
    [Mickey]◄──────tracking──────[Jacob Mullen]     [Clutz]
-        │                                   
-   witness│                                  
-        │                                   
+        │
+   witness│
+        │
    [Yoshi'e Wiibaru]──────network──────[Hyeonmyeong Sunim]
         │                                   │
     helped│                              student│

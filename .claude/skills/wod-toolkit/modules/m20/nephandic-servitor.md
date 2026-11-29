@@ -118,7 +118,7 @@ Former accountant possessed by a Despair Bane
 Attributes: Str 3, Dex 2, Sta 4, Cha 4, Man 4, App 2, Per 3, Int 3, Wits 3
 Abilities: Finance 4, Subterfuge 4, Empathy 3 (sensing weakness)
 
-Powers: 
+Powers:
 - Aura of Despair (those nearby roll Willpower or suffer -2 dice)
 - Immunity (bashing)
 - Mind Control (suggestion only)
@@ -200,7 +200,7 @@ Rage: 2
 Gnosis: 7
 Essence: 18
 
-Charms: 
+Charms:
 - Sin Sense (detect guilt, shame, moral weakness)
 - Temptation Whisper (suggest sinful actions, +2 diff to resist)
 - Feed (gain Essence from witnessing sin)

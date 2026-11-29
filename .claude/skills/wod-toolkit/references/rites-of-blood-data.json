@@ -402,7 +402,7 @@
       "system": "Loudly invoke Hell, touch target (may need Dex + Brawl). Contested Willpower rolls (difficulty 8). Success removes Willpower equal to successes from victim. Victim reduced to zero becomes zombie-like automaton.",
       "willpower_recovery": {
         "1": "3 Willpower per day's rest",
-        "2": "2 Willpower per day's rest", 
+        "2": "2 Willpower per day's rest",
         "3": "1 Willpower per day's rest",
         "4": "1 Willpower per week's rest",
         "5": "1 Willpower per two weeks' rest"

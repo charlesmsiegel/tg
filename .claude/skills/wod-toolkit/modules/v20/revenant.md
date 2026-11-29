@@ -200,7 +200,7 @@ Revenants are mortals from family lineages engineered through blood magic to nat
 ### Rafastio — The Proud Witches
 **Patron Clan**: Tal'Mahe'Ra (Independent)
 **Disciplines**: Animalism, Auspex, Thaumaturgy
-**Weakness**: 
+**Weakness**:
 - Discipline difficulty +2 during new moon
 - Discipline difficulty +1 during waxing/waning
 - Discipline difficulty -1 during full moon

@@ -19,121 +19,153 @@ class Finding(NamedTuple):
     description: str
     symbol: str = ""
 
+
 # Naming conventions
 NAMING_PATTERNS = {
-    "class": re.compile(r'^[A-Z][a-zA-Z0-9]*$'),  # PascalCase
-    "function": re.compile(r'^[a-z_][a-z0-9_]*$'),  # snake_case
-    "constant": re.compile(r'^[A-Z][A-Z0-9_]*$'),  # UPPER_SNAKE_CASE
-    "variable": re.compile(r'^[a-z_][a-z0-9_]*$'),  # snake_case
+    "class": re.compile(r"^[A-Z][a-zA-Z0-9]*$"),  # PascalCase
+    "function": re.compile(r"^[a-z_][a-z0-9_]*$"),  # snake_case
+    "constant": re.compile(r"^[A-Z][A-Z0-9_]*$"),  # UPPER_SNAKE_CASE
+    "variable": re.compile(r"^[a-z_][a-z0-9_]*$"),  # snake_case
 }
 
 # Common abbreviations that are too cryptic
-CRYPTIC_NAMES = {'x', 'y', 'z', 'a', 'b', 'c', 'i', 'j', 'k', 'n', 'm', 'tmp', 'temp', 'foo', 'bar', 'baz', 'qux'}
+CRYPTIC_NAMES = {
+    "x",
+    "y",
+    "z",
+    "a",
+    "b",
+    "c",
+    "i",
+    "j",
+    "k",
+    "n",
+    "m",
+    "tmp",
+    "temp",
+    "foo",
+    "bar",
+    "baz",
+    "qux",
+}
 # ...but allow in specific contexts (loop vars, coordinates, math)
-ALLOWED_SHORT_NAMES = {'i', 'j', 'k', 'n', 'x', 'y', 'z', '_'}
+ALLOWED_SHORT_NAMES = {"i", "j", "k", "n", "x", "y", "z", "_"}
+
 
 def check_docstrings(filepath: Path) -> list[Finding]:
     """Check for missing docstrings."""
     findings = []
     try:
-        content = filepath.read_text(encoding='utf-8', errors='ignore')
+        content = filepath.read_text(encoding="utf-8", errors="ignore")
         tree = ast.parse(content)
     except Exception:
         return findings
 
     # Check module docstring
     if not ast.get_docstring(tree):
-        findings.append(Finding(
-            file=str(filepath),
-            line=1,
-            issue="missing_module_docstring",
-            severity="low",
-            description="Module missing docstring"
-        ))
+        findings.append(
+            Finding(
+                file=str(filepath),
+                line=1,
+                issue="missing_module_docstring",
+                severity="low",
+                description="Module missing docstring",
+            )
+        )
 
     for node in ast.walk(tree):
         # Check class docstrings
         if isinstance(node, ast.ClassDef):
             if not ast.get_docstring(node):
-                findings.append(Finding(
-                    file=str(filepath),
-                    line=node.lineno,
-                    issue="missing_class_docstring",
-                    severity="medium",
-                    description=f"Class '{node.name}' missing docstring",
-                    symbol=node.name
-                ))
+                findings.append(
+                    Finding(
+                        file=str(filepath),
+                        line=node.lineno,
+                        issue="missing_class_docstring",
+                        severity="medium",
+                        description=f"Class '{node.name}' missing docstring",
+                        symbol=node.name,
+                    )
+                )
 
         # Check function docstrings (only public functions)
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            if node.name.startswith('_') and not node.name.startswith('__'):
+            if node.name.startswith("_") and not node.name.startswith("__"):
                 continue  # Skip private functions
-            if node.name.startswith('test_'):
+            if node.name.startswith("test_"):
                 continue  # Skip test functions
 
             if not ast.get_docstring(node):
                 # Only flag if function has arguments or is complex
-                has_args = len(node.args.args) > 1 or (len(node.args.args) == 1 and node.args.args[0].arg != 'self')
+                has_args = len(node.args.args) > 1 or (
+                    len(node.args.args) == 1 and node.args.args[0].arg != "self"
+                )
                 is_complex = len(node.body) > 3
 
                 if has_args or is_complex:
-                    findings.append(Finding(
-                        file=str(filepath),
-                        line=node.lineno,
-                        issue="missing_function_docstring",
-                        severity="medium",
-                        description=f"Function '{node.name}' missing docstring",
-                        symbol=node.name
-                    ))
+                    findings.append(
+                        Finding(
+                            file=str(filepath),
+                            line=node.lineno,
+                            issue="missing_function_docstring",
+                            severity="medium",
+                            description=f"Function '{node.name}' missing docstring",
+                            symbol=node.name,
+                        )
+                    )
 
     return findings
+
 
 def check_type_hints(filepath: Path) -> list[Finding]:
     """Check for missing type hints."""
     findings = []
     try:
-        content = filepath.read_text(encoding='utf-8', errors='ignore')
+        content = filepath.read_text(encoding="utf-8", errors="ignore")
         tree = ast.parse(content)
     except Exception:
         return findings
 
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            if node.name.startswith('_') and not node.name.startswith('__'):
+            if node.name.startswith("_") and not node.name.startswith("__"):
                 continue
-            if node.name.startswith('test_'):
+            if node.name.startswith("test_"):
                 continue
 
             missing_hints = []
 
             # Check return type
-            if node.returns is None and node.name != '__init__':
+            if node.returns is None and node.name != "__init__":
                 missing_hints.append("return type")
 
             # Check argument types
             for arg in node.args.args:
-                if arg.arg in ('self', 'cls'):
+                if arg.arg in ("self", "cls"):
                     continue
                 if arg.annotation is None:
                     missing_hints.append(f"'{arg.arg}'")
 
             if missing_hints:
-                findings.append(Finding(
-                    file=str(filepath),
-                    line=node.lineno,
-                    issue="missing_type_hints",
-                    severity="low",
-                    description=f"Function '{node.name}' missing type hints for: {', '.join(missing_hints)}",
-                    symbol=node.name
-                ))
+                findings.append(
+                    Finding(
+                        file=str(filepath),
+                        line=node.lineno,
+                        issue="missing_type_hints",
+                        severity="low",
+                        description=f"Function '{node.name}' missing type hints for: {', '.join(missing_hints)}",
+                        symbol=node.name,
+                    )
+                )
 
     return findings
+
 
 def check_naming(filepath: Path) -> list[Finding]:
     """Check for naming convention violations."""
     findings = []
     try:
-        content = filepath.read_text(encoding='utf-8', errors='ignore')
+        content = filepath.read_text(encoding="utf-8", errors="ignore")
         tree = ast.parse(content)
     except Exception:
         return findings
@@ -142,39 +174,45 @@ def check_naming(filepath: Path) -> list[Finding]:
         # Check class names
         if isinstance(node, ast.ClassDef):
             if not NAMING_PATTERNS["class"].match(node.name):
-                findings.append(Finding(
-                    file=str(filepath),
-                    line=node.lineno,
-                    issue="bad_class_name",
-                    severity="medium",
-                    description=f"Class '{node.name}' should use PascalCase",
-                    symbol=node.name
-                ))
+                findings.append(
+                    Finding(
+                        file=str(filepath),
+                        line=node.lineno,
+                        issue="bad_class_name",
+                        severity="medium",
+                        description=f"Class '{node.name}' should use PascalCase",
+                        symbol=node.name,
+                    )
+                )
 
         # Check function names
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            if node.name.startswith('__') and node.name.endswith('__'):
+            if node.name.startswith("__") and node.name.endswith("__"):
                 continue  # Dunder methods
             if not NAMING_PATTERNS["function"].match(node.name):
-                findings.append(Finding(
-                    file=str(filepath),
-                    line=node.lineno,
-                    issue="bad_function_name",
-                    severity="medium",
-                    description=f"Function '{node.name}' should use snake_case",
-                    symbol=node.name
-                ))
+                findings.append(
+                    Finding(
+                        file=str(filepath),
+                        line=node.lineno,
+                        issue="bad_function_name",
+                        severity="medium",
+                        description=f"Function '{node.name}' should use snake_case",
+                        symbol=node.name,
+                    )
+                )
 
             # Check for overly short function names
             if len(node.name) < 3 and node.name not in ALLOWED_SHORT_NAMES:
-                findings.append(Finding(
-                    file=str(filepath),
-                    line=node.lineno,
-                    issue="cryptic_function_name",
-                    severity="medium",
-                    description=f"Function '{node.name}' is too cryptic - use descriptive name",
-                    symbol=node.name
-                ))
+                findings.append(
+                    Finding(
+                        file=str(filepath),
+                        line=node.lineno,
+                        issue="cryptic_function_name",
+                        severity="medium",
+                        description=f"Function '{node.name}' is too cryptic - use descriptive name",
+                        symbol=node.name,
+                    )
+                )
 
         # Check for cryptic variable names in assignments (excluding loop vars)
         if isinstance(node, ast.Assign):
@@ -182,14 +220,16 @@ def check_naming(filepath: Path) -> list[Finding]:
                 if isinstance(target, ast.Name):
                     name = target.id
                     if name in CRYPTIC_NAMES and name not in ALLOWED_SHORT_NAMES:
-                        findings.append(Finding(
-                            file=str(filepath),
-                            line=node.lineno,
-                            issue="cryptic_variable_name",
-                            severity="low",
-                            description=f"Variable '{name}' is too cryptic - use descriptive name",
-                            symbol=name
-                        ))
+                        findings.append(
+                            Finding(
+                                file=str(filepath),
+                                line=node.lineno,
+                                issue="cryptic_variable_name",
+                                severity="low",
+                                description=f"Variable '{name}' is too cryptic - use descriptive name",
+                                symbol=name,
+                            )
+                        )
 
         # Check module-level constants (UPPER_CASE)
         if isinstance(node, ast.Assign):
@@ -199,22 +239,25 @@ def check_naming(filepath: Path) -> list[Finding]:
                     name = target.id
                     # If it looks like a constant (all caps) but isn't proper format
                     if name.isupper() and not NAMING_PATTERNS["constant"].match(name):
-                        findings.append(Finding(
-                            file=str(filepath),
-                            line=node.lineno,
-                            issue="bad_constant_name",
-                            severity="low",
-                            description=f"Constant '{name}' should use UPPER_SNAKE_CASE",
-                            symbol=name
-                        ))
+                        findings.append(
+                            Finding(
+                                file=str(filepath),
+                                line=node.lineno,
+                                issue="bad_constant_name",
+                                severity="low",
+                                description=f"Constant '{name}' should use UPPER_SNAKE_CASE",
+                                symbol=name,
+                            )
+                        )
 
     return findings
+
 
 def check_complexity_indicators(filepath: Path) -> list[Finding]:
     """Check for maintainability issues that indicate complexity."""
     findings = []
     try:
-        content = filepath.read_text(encoding='utf-8', errors='ignore')
+        content = filepath.read_text(encoding="utf-8", errors="ignore")
         tree = ast.parse(content)
         lines = content.splitlines()
     except Exception:
@@ -223,51 +266,58 @@ def check_complexity_indicators(filepath: Path) -> list[Finding]:
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             # Check function length
-            end_line = getattr(node, 'end_lineno', node.lineno + len(node.body))
+            end_line = getattr(node, "end_lineno", node.lineno + len(node.body))
             func_length = end_line - node.lineno
 
             if func_length > 50:
-                findings.append(Finding(
-                    file=str(filepath),
-                    line=node.lineno,
-                    issue="long_function",
-                    severity="medium",
-                    description=f"Function '{node.name}' is {func_length} lines - consider splitting",
-                    symbol=node.name
-                ))
+                findings.append(
+                    Finding(
+                        file=str(filepath),
+                        line=node.lineno,
+                        issue="long_function",
+                        severity="medium",
+                        description=f"Function '{node.name}' is {func_length} lines - consider splitting",
+                        symbol=node.name,
+                    )
+                )
 
             # Check argument count
             total_args = (
-                len(node.args.args) +
-                len(node.args.kwonlyargs) +
-                (1 if node.args.vararg else 0) +
-                (1 if node.args.kwarg else 0)
+                len(node.args.args)
+                + len(node.args.kwonlyargs)
+                + (1 if node.args.vararg else 0)
+                + (1 if node.args.kwarg else 0)
             )
             # Exclude 'self' and 'cls'
-            if node.args.args and node.args.args[0].arg in ('self', 'cls'):
+            if node.args.args and node.args.args[0].arg in ("self", "cls"):
                 total_args -= 1
 
             if total_args > 5:
-                findings.append(Finding(
-                    file=str(filepath),
-                    line=node.lineno,
-                    issue="too_many_arguments",
-                    severity="medium",
-                    description=f"Function '{node.name}' has {total_args} arguments - consider using a config object",
-                    symbol=node.name
-                ))
+                findings.append(
+                    Finding(
+                        file=str(filepath),
+                        line=node.lineno,
+                        issue="too_many_arguments",
+                        severity="medium",
+                        description=f"Function '{node.name}' has {total_args} arguments - consider using a config object",
+                        symbol=node.name,
+                    )
+                )
 
     # Check file length
     if len(lines) > 500:
-        findings.append(Finding(
-            file=str(filepath),
-            line=1,
-            issue="long_file",
-            severity="low",
-            description=f"File is {len(lines)} lines - consider splitting into modules"
-        ))
+        findings.append(
+            Finding(
+                file=str(filepath),
+                line=1,
+                issue="long_file",
+                severity="low",
+                description=f"File is {len(lines)} lines - consider splitting into modules",
+            )
+        )
 
     return findings
+
 
 def scan_file(filepath: Path) -> list[Finding]:
     """Run all maintainability checks on a file."""
@@ -278,17 +328,28 @@ def scan_file(filepath: Path) -> list[Finding]:
     findings.extend(check_complexity_indicators(filepath))
     return findings
 
+
 def scan_directory(path: Path, exclude_dirs: set[str]) -> list[Finding]:
     """Scan directory for maintainability issues."""
     findings = []
-    exclude_dirs = exclude_dirs | {'.git', '__pycache__', '.venv', 'venv', 'node_modules', '.tox', 'build', 'dist'}
+    exclude_dirs = exclude_dirs | {
+        ".git",
+        "__pycache__",
+        ".venv",
+        "venv",
+        "node_modules",
+        ".tox",
+        "build",
+        "dist",
+    }
 
-    for filepath in path.rglob('*.py'):
+    for filepath in path.rglob("*.py"):
         if any(excluded in filepath.parts for excluded in exclude_dirs):
             continue
         findings.extend(scan_file(filepath))
 
     return findings
+
 
 def format_text(findings: list[Finding]) -> str:
     """Format findings as human-readable text."""
@@ -337,7 +398,8 @@ def format_text(findings: list[Finding]) -> str:
 
     output.append(f"\n📊 Summary: {len(findings)} maintainability issues found")
 
-    return '\n'.join(output)
+    return "\n".join(output)
+
 
 def main():
     parser = argparse.ArgumentParser(description="Find maintainability issues")
@@ -360,9 +422,19 @@ def main():
     # Filter by check type
     if args.check != "all":
         check_mapping = {
-            "docstrings": ["missing_module_docstring", "missing_class_docstring", "missing_function_docstring"],
+            "docstrings": [
+                "missing_module_docstring",
+                "missing_class_docstring",
+                "missing_function_docstring",
+            ],
             "types": ["missing_type_hints"],
-            "naming": ["bad_class_name", "bad_function_name", "cryptic_function_name", "cryptic_variable_name", "bad_constant_name"],
+            "naming": [
+                "bad_class_name",
+                "bad_function_name",
+                "cryptic_function_name",
+                "cryptic_variable_name",
+                "bad_constant_name",
+            ],
         }
         allowed_issues = check_mapping.get(args.check, [])
         findings = [f for f in findings if f.issue in allowed_issues]
@@ -371,6 +443,7 @@ def main():
         print(json.dumps([f._asdict() for f in findings], indent=2))
     else:
         print(format_text(findings))
+
 
 if __name__ == "__main__":
     main()

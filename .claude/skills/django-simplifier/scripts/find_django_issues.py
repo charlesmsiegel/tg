@@ -31,11 +31,19 @@ class DjangoDetector(ast.NodeVisitor):
         self.in_loop = False
         self.current_function = None
 
-    def _add(self, line: int, issue_type: str, desc: str, suggestion: str, severity: str = "medium"):
-        self.issues.append(DjangoIssue(
-            file=self.filename, line=line, issue_type=issue_type,
-            description=desc, suggestion=suggestion, severity=severity
-        ))
+    def _add(
+        self, line: int, issue_type: str, desc: str, suggestion: str, severity: str = "medium"
+    ):
+        self.issues.append(
+            DjangoIssue(
+                file=self.filename,
+                line=line,
+                issue_type=issue_type,
+                description=desc,
+                suggestion=suggestion,
+                severity=severity,
+            )
+        )
 
     def visit_For(self, node: ast.For):
         old = self.in_loop
@@ -54,13 +62,17 @@ class DjangoDetector(ast.NodeVisitor):
         self.current_function = node.name
 
         # Fat view detection
-        if hasattr(node, 'end_lineno') and node.end_lineno:
+        if hasattr(node, "end_lineno") and node.end_lineno:
             lines = node.end_lineno - node.lineno
             if lines > 100:
-                if any(arg.arg == 'request' for arg in node.args.args):
-                    self._add(node.lineno, "fat_view",
+                if any(arg.arg == "request" for arg in node.args.args):
+                    self._add(
+                        node.lineno,
+                        "fat_view",
                         f"View {node.name} is {lines} lines - too complex",
-                        "Extract business logic to services/models", "high")
+                        "Extract business logic to services/models",
+                        "high",
+                    )
 
         self.generic_visit(node)
         self.current_function = old
@@ -70,83 +82,117 @@ class DjangoDetector(ast.NodeVisitor):
             attr = node.func.attr
 
             # save() in loop
-            if attr == 'save' and self.in_loop:
-                self._add(node.lineno, "save_in_loop",
+            if attr == "save" and self.in_loop:
+                self._add(
+                    node.lineno,
+                    "save_in_loop",
                     ".save() inside loop causes N writes",
-                    "Use bulk_update() or bulk_create()", "high")
+                    "Use bulk_update() or bulk_create()",
+                    "high",
+                )
 
             # delete() in loop
-            if attr == 'delete' and self.in_loop:
-                self._add(node.lineno, "delete_in_loop",
+            if attr == "delete" and self.in_loop:
+                self._add(
+                    node.lineno,
+                    "delete_in_loop",
                     ".delete() inside loop",
-                    "Use QuerySet.filter().delete()", "high")
+                    "Use QuerySet.filter().delete()",
+                    "high",
+                )
 
             # create() in loop
-            if attr == 'create' and self.in_loop:
-                self._add(node.lineno, "create_in_loop",
+            if attr == "create" and self.in_loop:
+                self._add(
+                    node.lineno,
+                    "create_in_loop",
                     ".create() inside loop causes N inserts",
-                    "Collect and use bulk_create()", "high")
+                    "Collect and use bulk_create()",
+                    "high",
+                )
 
             # N+1 risk
-            if attr == 'all':
-                self._add(node.lineno, "n_plus_one_risk",
+            if attr == "all":
+                self._add(
+                    node.lineno,
+                    "n_plus_one_risk",
                     "QuerySet.all() - ensure related objects are prefetched",
-                    "Use select_related() or prefetch_related()", "low")
+                    "Use select_related() or prefetch_related()",
+                    "low",
+                )
 
             # Hardcoded URLs
-            if attr in ('redirect', 'HttpResponseRedirect'):
+            if attr in ("redirect", "HttpResponseRedirect"):
                 if node.args:
                     arg = node.args[0]
                     if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-                        if arg.value.startswith('/'):
-                            self._add(node.lineno, "hardcoded_url",
+                        if arg.value.startswith("/"):
+                            self._add(
+                                node.lineno,
+                                "hardcoded_url",
                                 f"Hardcoded URL: {arg.value}",
-                                "Use reverse() with URL name", "medium")
+                                "Use reverse() with URL name",
+                                "medium",
+                            )
 
             # .get() without try/except
-            if attr == 'get':
+            if attr == "get":
                 if isinstance(node.func.value, ast.Attribute):
-                    if node.func.value.attr == 'objects':
-                        self._add(node.lineno, "unhandled_doesnotexist",
+                    if node.func.value.attr == "objects":
+                        self._add(
+                            node.lineno,
+                            "unhandled_doesnotexist",
                             ".get() may raise DoesNotExist",
-                            "Use get_object_or_404() or try/except", "low")
+                            "Use get_object_or_404() or try/except",
+                            "low",
+                        )
 
         self.generic_visit(node)
 
     def visit_Attribute(self, node: ast.Attribute):
         if self.in_loop:
             if isinstance(node.value, ast.Attribute):
-                if node.value.attr.endswith('_set') or node.attr in ('all', 'filter', 'exclude'):
-                    self._add(node.lineno, "query_in_loop",
+                if node.value.attr.endswith("_set") or node.attr in ("all", "filter", "exclude"):
+                    self._add(
+                        node.lineno,
+                        "query_in_loop",
                         f"QuerySet access (.{node.attr}) in loop - potential N+1",
-                        "Use prefetch_related() before the loop", "high")
+                        "Use prefetch_related() before the loop",
+                        "high",
+                    )
         self.generic_visit(node)
 
 
 def check_template(filepath: Path) -> list[DjangoIssue]:
     issues = []
     try:
-        content = filepath.read_text(encoding='utf-8', errors='replace')
+        content = filepath.read_text(encoding="utf-8", errors="replace")
         lines = content.splitlines()
 
         for i, line in enumerate(lines, 1):
-            if '.objects.' in line:
-                issues.append(DjangoIssue(
-                    file=str(filepath), line=i,
-                    issue_type="template_query",
-                    description="Database query in template",
-                    suggestion="Move query to view, pass in context",
-                    severity="high"
-                ))
+            if ".objects." in line:
+                issues.append(
+                    DjangoIssue(
+                        file=str(filepath),
+                        line=i,
+                        issue_type="template_query",
+                        description="Database query in template",
+                        suggestion="Move query to view, pass in context",
+                        severity="high",
+                    )
+                )
 
-            if line.count('{%') > 3:
-                issues.append(DjangoIssue(
-                    file=str(filepath), line=i,
-                    issue_type="template_logic",
-                    description="Complex logic in template",
-                    suggestion="Move logic to view or template tag",
-                    severity="medium"
-                ))
+            if line.count("{%") > 3:
+                issues.append(
+                    DjangoIssue(
+                        file=str(filepath),
+                        line=i,
+                        issue_type="template_logic",
+                        description="Complex logic in template",
+                        suggestion="Move logic to view or template tag",
+                        severity="medium",
+                    )
+                )
     except Exception:
         pass
     return issues
@@ -154,8 +200,8 @@ def check_template(filepath: Path) -> list[DjangoIssue]:
 
 def analyze_file(filepath: Path) -> list[DjangoIssue]:
     try:
-        source = filepath.read_text(encoding='utf-8', errors='replace')
-        if 'django' not in source.lower() and 'models' not in source:
+        source = filepath.read_text(encoding="utf-8", errors="replace")
+        if "django" not in source.lower() and "models" not in source:
             return []
 
         tree = ast.parse(source, filename=str(filepath))
@@ -169,40 +215,40 @@ def analyze_file(filepath: Path) -> list[DjangoIssue]:
 
 def find_files(path: Path) -> Iterator[tuple[Path, str]]:
     if path.is_file():
-        if path.suffix == '.py':
-            yield path, 'python'
-        elif path.suffix == '.html':
-            yield path, 'template'
+        if path.suffix == ".py":
+            yield path, "python"
+        elif path.suffix == ".html":
+            yield path, "template"
     elif path.is_dir():
-        for p in path.rglob('*.py'):
-            if '.venv' not in p.parts and 'node_modules' not in p.parts:
-                yield p, 'python'
-        for p in path.rglob('*.html'):
-            if '.venv' not in p.parts and 'templates' in p.parts:
-                yield p, 'template'
+        for p in path.rglob("*.py"):
+            if ".venv" not in p.parts and "node_modules" not in p.parts:
+                yield p, "python"
+        for p in path.rglob("*.html"):
+            if ".venv" not in p.parts and "templates" in p.parts:
+                yield p, "template"
 
 
 def main():
     parser = argparse.ArgumentParser(description="Detect Django issues")
-    parser.add_argument('path', nargs='?', default='.', help='File or directory')
-    parser.add_argument('--format', choices=['text', 'json'], default='text')
-    parser.add_argument('--min-severity', choices=['low', 'medium', 'high'], default='low')
+    parser.add_argument("path", nargs="?", default=".", help="File or directory")
+    parser.add_argument("--format", choices=["text", "json"], default="text")
+    parser.add_argument("--min-severity", choices=["low", "medium", "high"], default="low")
 
     args = parser.parse_args()
-    severity_order = {'low': 0, 'medium': 1, 'high': 2}
+    severity_order = {"low": 0, "medium": 1, "high": 2}
     min_sev = severity_order[args.min_severity]
 
     all_issues = []
     for filepath, ftype in find_files(Path(args.path)):
-        if ftype == 'python':
+        if ftype == "python":
             all_issues.extend(analyze_file(filepath))
         else:
             all_issues.extend(check_template(filepath))
 
     all_issues = [i for i in all_issues if severity_order[i.severity] >= min_sev]
-    all_issues.sort(key=lambda x: (x.severity != 'high', x.severity != 'medium', x.file, x.line))
+    all_issues.sort(key=lambda x: (x.severity != "high", x.severity != "medium", x.file, x.line))
 
-    if args.format == 'json':
+    if args.format == "json":
         print(json.dumps([asdict(i) for i in all_issues], indent=2))
     else:
         if not all_issues:
@@ -219,7 +265,7 @@ def main():
             print(f"  {t}: {c}")
         print()
 
-        severity_icons = {'high': '🔴', 'medium': '🟡', 'low': '🟢'}
+        severity_icons = {"high": "🔴", "medium": "🟡", "low": "🟢"}
         for issue in all_issues:
             icon = severity_icons[issue.severity]
             print(f"{icon} [{issue.severity.upper()}] {issue.file}:{issue.line}")
@@ -227,5 +273,5 @@ def main():
             print(f"   → {issue.suggestion}\n")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

@@ -69,7 +69,7 @@ Create sacred space for magical working.
 #### Haruspicy (Level 2)
 Divination through animal entrails.
 
-**Requirements**: 
+**Requirements**:
 - Sanctified space
 - Animal sacrifice (poultry = 1 blood point; sheep+ = 2 blood points; human = Degeneration roll)
 - Personal item from subject
@@ -111,7 +111,7 @@ Effigy for observation and sensation (not damage like Baleful Doll).
 #### Skinwalker's Belt (Level 5)
 Transform into animal whose pelt was ritually prepared.
 
-**Requirements**: 
+**Requirements**:
 - Ritually sacrifice animal (mouse to bear size)
 - In Sanctified Temple space
 - Cure pelt 3 nights in brine + caster's blood (1 point for <human size, 3 for human size, 5 for >human size)
@@ -256,7 +256,7 @@ Create or modify digital identity.
 
 ### In Camarilla Territories
 
-**Political Reality**: 
+**Political Reality**:
 - Tremere want monopoly on blood magic
 - But attacking Anarch practitioners causes backlash
 - Tremere seen as assholes for trying to suppress magic
@@ -272,7 +272,7 @@ Create or modify digital identity.
 
 **Advantages**: No Tremere interference
 
-**Dangers**: 
+**Dangers**:
 - Rival Anarch sorcerers free to act on rivalries
 - Paranoid Anarchs suspicious of all blood magic
 - Four antagonistic schools create confusion

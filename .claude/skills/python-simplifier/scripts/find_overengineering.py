@@ -38,7 +38,7 @@ class ProjectAnalyzer:
 
     def analyze_file(self, filepath: Path):
         try:
-            source = filepath.read_text(encoding='utf-8', errors='replace')
+            source = filepath.read_text(encoding="utf-8", errors="replace")
             tree = ast.parse(source, filename=str(filepath))
             visitor = ClassCollector(str(filepath), source.splitlines(), self)
             visitor.visit(tree)
@@ -50,73 +50,91 @@ class ProjectAnalyzer:
         for base, subclasses in self.implementations.items():
             if base in self.abstract_classes and len(subclasses) == 1:
                 info = self.classes.get(base, {})
-                self.issues.append(OverEngineeringIssue(
-                    file=info.get('file', '?'), line=info.get('line', 0),
-                    issue_type="single_implementation",
-                    name=base,
-                    description=f"Abstract class {base} has only one implementation: {subclasses[0]}",
-                    suggestion="Merge abstract and implementation or wait until you need abstraction",
-                    severity="medium"
-                ))
+                self.issues.append(
+                    OverEngineeringIssue(
+                        file=info.get("file", "?"),
+                        line=info.get("line", 0),
+                        issue_type="single_implementation",
+                        name=base,
+                        description=f"Abstract class {base} has only one implementation: {subclasses[0]}",
+                        suggestion="Merge abstract and implementation or wait until you need abstraction",
+                        severity="medium",
+                    )
+                )
 
         # Unused abstract classes
         for cls in self.abstract_classes:
             if cls not in self.implementations or len(self.implementations[cls]) == 0:
                 info = self.classes.get(cls, {})
-                self.issues.append(OverEngineeringIssue(
-                    file=info.get('file', '?'), line=info.get('line', 0),
-                    issue_type="unused_abstraction",
-                    name=cls,
-                    description=f"Abstract class {cls} has no implementations",
-                    suggestion="Remove unused abstraction (YAGNI)",
-                    severity="high"
-                ))
+                self.issues.append(
+                    OverEngineeringIssue(
+                        file=info.get("file", "?"),
+                        line=info.get("line", 0),
+                        issue_type="unused_abstraction",
+                        name=cls,
+                        description=f"Abstract class {cls} has no implementations",
+                        suggestion="Remove unused abstraction (YAGNI)",
+                        severity="high",
+                    )
+                )
 
         # Unnecessary factories
         for name, file, line in self.factory_classes:
-            self.issues.append(OverEngineeringIssue(
-                file=file, line=line,
-                issue_type="unnecessary_factory",
-                name=name,
-                description=f"Factory class {name} may be unnecessary",
-                suggestion="Use direct instantiation unless you need runtime polymorphism",
-                severity="low"
-            ))
+            self.issues.append(
+                OverEngineeringIssue(
+                    file=file,
+                    line=line,
+                    issue_type="unnecessary_factory",
+                    name=name,
+                    description=f"Factory class {name} may be unnecessary",
+                    suggestion="Use direct instantiation unless you need runtime polymorphism",
+                    severity="low",
+                )
+            )
 
         # Unnecessary builders
         for name, file, line in self.builder_classes:
             info = self.classes.get(name, {})
-            if len(info.get('methods', [])) < 5:
-                self.issues.append(OverEngineeringIssue(
-                    file=file, line=line,
-                    issue_type="unnecessary_builder",
-                    name=name,
-                    description=f"Builder {name} may be over-engineering for simple object",
-                    suggestion="Use dataclass with defaults or simple constructor",
-                    severity="low"
-                ))
+            if len(info.get("methods", [])) < 5:
+                self.issues.append(
+                    OverEngineeringIssue(
+                        file=file,
+                        line=line,
+                        issue_type="unnecessary_builder",
+                        name=name,
+                        description=f"Builder {name} may be over-engineering for simple object",
+                        suggestion="Use dataclass with defaults or simple constructor",
+                        severity="low",
+                    )
+                )
 
         # Thin wrappers
         for name, file, line, wrapped in self.thin_wrappers:
-            self.issues.append(OverEngineeringIssue(
-                file=file, line=line,
-                issue_type="thin_wrapper",
-                name=name,
-                description=f"Class {name} is a thin wrapper around {wrapped}",
-                suggestion="Use the wrapped class directly unless abstraction is needed",
-                severity="low"
-            ))
+            self.issues.append(
+                OverEngineeringIssue(
+                    file=file,
+                    line=line,
+                    issue_type="thin_wrapper",
+                    name=name,
+                    description=f"Class {name} is a thin wrapper around {wrapped}",
+                    suggestion="Use the wrapped class directly unless abstraction is needed",
+                    severity="low",
+                )
+            )
 
         # Premature strategy pattern
         for name, file, line in self.strategy_classes:
-            self.issues.append(OverEngineeringIssue(
-                file=file, line=line,
-                issue_type="premature_strategy",
-                name=name,
-                description=f"Strategy interface {name} may be premature",
-                suggestion="Implement strategies when you have multiple, not before",
-                severity="low"
-            ))
+            self.issues.append(
+                OverEngineeringIssue(
+                    file=file,
+                    line=line,
+                    issue_type="premature_strategy",
+                    name=name,
+                    description=f"Strategy interface {name} may be premature",
+                    suggestion="Implement strategies when you have multiple, not before",
+                    severity="low",
+                )
+            )
 
 
 class ClassCollector(ast.NodeVisitor):
@@ -133,24 +151,31 @@ class ClassCollector(ast.NodeVisitor):
             elif isinstance(base, ast.Attribute):
                 bases.append(base.attr)
 
-        methods = [n.name for n in node.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        methods = [
+            n.name for n in node.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+        ]
 
         is_abstract = False
         for base in bases:
-            if 'ABC' in base or 'Abstract' in base:
+            if "ABC" in base or "Abstract" in base:
                 is_abstract = True
 
         for item in node.body:
             if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 for decorator in item.decorator_list:
-                    if isinstance(decorator, ast.Name) and decorator.id == 'abstractmethod':
+                    if isinstance(decorator, ast.Name) and decorator.id == "abstractmethod":
                         is_abstract = True
-                    elif isinstance(decorator, ast.Attribute) and decorator.attr == 'abstractmethod':
+                    elif (
+                        isinstance(decorator, ast.Attribute) and decorator.attr == "abstractmethod"
+                    ):
                         is_abstract = True
 
         self.analyzer.classes[node.name] = {
-            'bases': bases, 'methods': methods,
-            'file': self.filename, 'line': node.lineno, 'is_abstract': is_abstract
+            "bases": bases,
+            "methods": methods,
+            "file": self.filename,
+            "line": node.lineno,
+            "is_abstract": is_abstract,
         }
 
         if is_abstract:
@@ -160,17 +185,17 @@ class ClassCollector(ast.NodeVisitor):
             self.analyzer.implementations[base].append(node.name)
 
         # Factory pattern
-        if 'Factory' in node.name or any('create' in m.lower() for m in methods):
-            create_methods = [m for m in methods if 'create' in m.lower()]
+        if "Factory" in node.name or any("create" in m.lower() for m in methods):
+            create_methods = [m for m in methods if "create" in m.lower()]
             if create_methods and len(methods) <= 3:
                 self.analyzer.factory_classes.append((node.name, self.filename, node.lineno))
 
         # Builder pattern
-        if 'Builder' in node.name:
+        if "Builder" in node.name:
             self.analyzer.builder_classes.append((node.name, self.filename, node.lineno))
 
         # Strategy pattern
-        if is_abstract and len(methods) == 1 and ('Strategy' in node.name or 'Policy' in node.name):
+        if is_abstract and len(methods) == 1 and ("Strategy" in node.name or "Policy" in node.name):
             self.analyzer.strategy_classes.append((node.name, self.filename, node.lineno))
 
         # Thin wrapper detection
@@ -181,7 +206,7 @@ class ClassCollector(ast.NodeVisitor):
     def _check_thin_wrapper(self, node: ast.ClassDef):
         init_method = None
         for item in node.body:
-            if isinstance(item, ast.FunctionDef) and item.name == '__init__':
+            if isinstance(item, ast.FunctionDef) and item.name == "__init__":
                 init_method = item
                 break
 
@@ -193,12 +218,16 @@ class ClassCollector(ast.NodeVisitor):
             if isinstance(stmt, ast.Assign):
                 for target in stmt.targets:
                     if isinstance(target, ast.Attribute):
-                        if isinstance(target.value, ast.Name) and target.value.id == 'self':
+                        if isinstance(target.value, ast.Name) and target.value.id == "self":
                             stored_attrs.append(target.attr)
 
         if len(stored_attrs) == 1:
             wrapped_attr = stored_attrs[0]
-            methods = [n for n in node.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name != '__init__']
+            methods = [
+                n
+                for n in node.body
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name != "__init__"
+            ]
 
             if methods:
                 delegate_count = 0
@@ -211,22 +240,28 @@ class ClassCollector(ast.NodeVisitor):
                                     break
 
                 if delegate_count >= len(methods) * 0.7 and len(methods) > 1:
-                    self.analyzer.thin_wrappers.append((node.name, self.filename, node.lineno, wrapped_attr))
+                    self.analyzer.thin_wrappers.append(
+                        (node.name, self.filename, node.lineno, wrapped_attr)
+                    )
 
 
 def find_python_files(path: Path) -> Iterator[Path]:
-    if path.is_file() and path.suffix == '.py':
+    if path.is_file() and path.suffix == ".py":
         yield path
     elif path.is_dir():
-        for p in path.rglob('*.py'):
-            if '.venv' not in p.parts and 'node_modules' not in p.parts and '__pycache__' not in p.parts:
+        for p in path.rglob("*.py"):
+            if (
+                ".venv" not in p.parts
+                and "node_modules" not in p.parts
+                and "__pycache__" not in p.parts
+            ):
                 yield p
 
 
 def main():
     parser = argparse.ArgumentParser(description="Detect over-engineering patterns")
-    parser.add_argument('path', nargs='?', default='.', help='File or directory')
-    parser.add_argument('--format', choices=['text', 'json'], default='text')
+    parser.add_argument("path", nargs="?", default=".", help="File or directory")
+    parser.add_argument("--format", choices=["text", "json"], default="text")
 
     args = parser.parse_args()
 
@@ -236,23 +271,30 @@ def main():
     analyzer.detect_issues()
 
     issues = analyzer.issues
-    issues.sort(key=lambda x: (x.severity != 'high', x.severity != 'medium', x.file, x.line))
+    issues.sort(key=lambda x: (x.severity != "high", x.severity != "medium", x.file, x.line))
 
-    if args.format == 'json':
-        print(json.dumps({
-            'issues': [asdict(i) for i in issues],
-            'stats': {
-                'total_classes': len(analyzer.classes),
-                'abstract_classes': len(analyzer.abstract_classes)
-            }
-        }, indent=2))
+    if args.format == "json":
+        print(
+            json.dumps(
+                {
+                    "issues": [asdict(i) for i in issues],
+                    "stats": {
+                        "total_classes": len(analyzer.classes),
+                        "abstract_classes": len(analyzer.abstract_classes),
+                    },
+                },
+                indent=2,
+            )
+        )
     else:
         if not issues:
             print("✅ No over-engineering issues found!")
-            print(f"\nStats: {len(analyzer.classes)} classes, {len(analyzer.abstract_classes)} abstract")
+            print(
+                f"\nStats: {len(analyzer.classes)} classes, {len(analyzer.abstract_classes)} abstract"
+            )
             return
 
-        severity_icons = {'high': '🔴', 'medium': '🟡', 'low': '🟢'}
+        severity_icons = {"high": "🔴", "medium": "🟡", "low": "🟢"}
         by_type = defaultdict(int)
         for issue in issues:
             by_type[issue.issue_type] += 1
@@ -271,5 +313,5 @@ def main():
             print(f"   → {issue.suggestion}\n")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

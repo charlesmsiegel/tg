@@ -26,7 +26,7 @@ Details the 8 Nephandic factions from Book of the Fallen. These are NOT equivale
 
 **Common Spheres:** Spirit, Prime, Mind
 
-**Paradigms:** 
+**Paradigms:**
 - All Power Comes from Sin
 - We are Stormtroopers of the Abyss
 - A World of Gods and Monsters

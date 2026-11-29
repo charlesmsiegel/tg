@@ -35,7 +35,9 @@ class ClassAnalyzer(ast.NodeVisitor):
         self.class_methods: dict[str, list[str]] = defaultdict(list)
         self.class_attributes: dict[str, set[str]] = defaultdict(set)
         self.method_accesses_self: dict[str, set[str]] = defaultdict(set)
-        self.method_accesses_other: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+        self.method_accesses_other: dict[str, dict[str, int]] = defaultdict(
+            lambda: defaultdict(int)
+        )
         self.method_calls: dict[str, list[str]] = defaultdict(list)
 
     def visit_ClassDef(self, node: ast.ClassDef):
@@ -43,12 +45,12 @@ class ClassAnalyzer(ast.NodeVisitor):
         self.current_class = node.name
 
         for item in node.body:
-            if isinstance(item, ast.FunctionDef) and item.name == '__init__':
+            if isinstance(item, ast.FunctionDef) and item.name == "__init__":
                 for stmt in ast.walk(item):
                     if isinstance(stmt, ast.Assign):
                         for target in stmt.targets:
                             if isinstance(target, ast.Attribute):
-                                if isinstance(target.value, ast.Name) and target.value.id == 'self':
+                                if isinstance(target.value, ast.Name) and target.value.id == "self":
                                     self.class_attributes[node.name].add(target.attr)
 
         self.generic_visit(node)
@@ -68,7 +70,7 @@ class ClassAnalyzer(ast.NodeVisitor):
     def visit_Attribute(self, node: ast.Attribute):
         if self.current_method:
             if isinstance(node.value, ast.Name):
-                if node.value.id == 'self':
+                if node.value.id == "self":
                     self.method_accesses_self[self.current_method].add(node.attr)
                 else:
                     self.method_accesses_other[self.current_method][node.value.id] += 1
@@ -115,14 +117,18 @@ class ClassAnalyzer(ast.NodeVisitor):
 
         lcom = max(0, pairs_not_sharing - pairs_sharing)
         if lcom > len(methods):
-            self.issues.append(CouplingIssue(
-                file=self.filename, line=node.lineno,
-                issue_type="low_cohesion", name=class_name,
-                description=f"Class has low cohesion (LCOM={lcom})",
-                metric_value=lcom,
-                suggestion="Methods don't share attributes - consider splitting class",
-                severity="medium" if lcom < len(methods) * 2 else "high"
-            ))
+            self.issues.append(
+                CouplingIssue(
+                    file=self.filename,
+                    line=node.lineno,
+                    issue_type="low_cohesion",
+                    name=class_name,
+                    description=f"Class has low cohesion (LCOM={lcom})",
+                    metric_value=lcom,
+                    suggestion="Methods don't share attributes - consider splitting class",
+                    severity="medium" if lcom < len(methods) * 2 else "high",
+                )
+            )
 
         # Feature Envy
         for method in methods:
@@ -132,35 +138,41 @@ class ClassAnalyzer(ast.NodeVisitor):
 
             for other_obj, count in other_accesses.items():
                 if count > self_accesses and count >= 3:
-                    self.issues.append(CouplingIssue(
-                        file=self.filename, line=node.lineno,
-                        issue_type="feature_envy",
-                        name=f"{class_name}.{method}",
-                        description=f"Method accesses '{other_obj}' ({count}x) more than self ({self_accesses}x)",
-                        metric_value=count,
-                        suggestion=f"Consider moving method to {other_obj}'s class",
-                        severity="medium"
-                    ))
+                    self.issues.append(
+                        CouplingIssue(
+                            file=self.filename,
+                            line=node.lineno,
+                            issue_type="feature_envy",
+                            name=f"{class_name}.{method}",
+                            description=f"Method accesses '{other_obj}' ({count}x) more than self ({self_accesses}x)",
+                            metric_value=count,
+                            suggestion=f"Consider moving method to {other_obj}'s class",
+                            severity="medium",
+                        )
+                    )
 
         # Message Chains
         for method in methods:
             full_name = f"{class_name}.{method}"
-            chains = [c for c in self.method_calls.get(full_name, []) if c.startswith('chain_')]
+            chains = [c for c in self.method_calls.get(full_name, []) if c.startswith("chain_")]
             if chains:
-                max_chain = max(int(c.split('_')[1]) for c in chains)
+                max_chain = max(int(c.split("_")[1]) for c in chains)
                 if max_chain >= 4:
-                    self.issues.append(CouplingIssue(
-                        file=self.filename, line=node.lineno,
-                        issue_type="message_chain",
-                        name=f"{class_name}.{method}",
-                        description=f"Long message chain (depth={max_chain})",
-                        metric_value=max_chain,
-                        suggestion="Add delegate method or restructure",
-                        severity="low" if max_chain < 5 else "medium"
-                    ))
+                    self.issues.append(
+                        CouplingIssue(
+                            file=self.filename,
+                            line=node.lineno,
+                            issue_type="message_chain",
+                            name=f"{class_name}.{method}",
+                            description=f"Long message chain (depth={max_chain})",
+                            metric_value=max_chain,
+                            suggestion="Add delegate method or restructure",
+                            severity="low" if max_chain < 5 else "medium",
+                        )
+                    )
 
         # Middle Man
-        non_dunder_methods = [m for m in methods if not m.startswith('_')]
+        non_dunder_methods = [m for m in methods if not m.startswith("_")]
         if non_dunder_methods:
             total_delegation = sum(
                 sum(self.method_accesses_other.get(f"{class_name}.{m}", {}).values())
@@ -172,19 +184,23 @@ class ClassAnalyzer(ast.NodeVisitor):
             )
 
             if total_delegation > total_self * 3 and total_delegation > 5:
-                self.issues.append(CouplingIssue(
-                    file=self.filename, line=node.lineno,
-                    issue_type="middle_man", name=class_name,
-                    description=f"Class mostly delegates ({total_delegation} vs {total_self} self accesses)",
-                    metric_value=total_delegation,
-                    suggestion="Remove middle man and call delegate directly",
-                    severity="low"
-                ))
+                self.issues.append(
+                    CouplingIssue(
+                        file=self.filename,
+                        line=node.lineno,
+                        issue_type="middle_man",
+                        name=class_name,
+                        description=f"Class mostly delegates ({total_delegation} vs {total_self} self accesses)",
+                        metric_value=total_delegation,
+                        suggestion="Remove middle man and call delegate directly",
+                        severity="low",
+                    )
+                )
 
 
 def analyze_file(filepath: Path) -> list[CouplingIssue]:
     try:
-        source = filepath.read_text(encoding='utf-8', errors='replace')
+        source = filepath.read_text(encoding="utf-8", errors="replace")
         tree = ast.parse(source, filename=str(filepath))
         lines = source.splitlines()
         analyzer = ClassAnalyzer(str(filepath), lines)
@@ -195,18 +211,22 @@ def analyze_file(filepath: Path) -> list[CouplingIssue]:
 
 
 def find_python_files(path: Path) -> Iterator[Path]:
-    if path.is_file() and path.suffix == '.py':
+    if path.is_file() and path.suffix == ".py":
         yield path
     elif path.is_dir():
-        for p in path.rglob('*.py'):
-            if '.venv' not in p.parts and 'node_modules' not in p.parts and '__pycache__' not in p.parts:
+        for p in path.rglob("*.py"):
+            if (
+                ".venv" not in p.parts
+                and "node_modules" not in p.parts
+                and "__pycache__" not in p.parts
+            ):
                 yield p
 
 
 def main():
     parser = argparse.ArgumentParser(description="Analyze class coupling and cohesion")
-    parser.add_argument('path', nargs='?', default='.', help='File or directory')
-    parser.add_argument('--format', choices=['text', 'json'], default='text')
+    parser.add_argument("path", nargs="?", default=".", help="File or directory")
+    parser.add_argument("--format", choices=["text", "json"], default="text")
 
     args = parser.parse_args()
 
@@ -214,9 +234,9 @@ def main():
     for filepath in find_python_files(Path(args.path)):
         all_issues.extend(analyze_file(filepath))
 
-    all_issues.sort(key=lambda x: (x.severity != 'high', x.severity != 'medium', x.file, x.line))
+    all_issues.sort(key=lambda x: (x.severity != "high", x.severity != "medium", x.file, x.line))
 
-    if args.format == 'json':
+    if args.format == "json":
         print(json.dumps([asdict(i) for i in all_issues], indent=2))
     else:
         if not all_issues:
@@ -233,7 +253,7 @@ def main():
             print(f"  {t}: {c}")
         print()
 
-        severity_icons = {'high': '🔴', 'medium': '🟡', 'low': '🟢'}
+        severity_icons = {"high": "🔴", "medium": "🟡", "low": "🟢"}
 
         for issue in all_issues:
             icon = severity_icons[issue.severity]
@@ -243,5 +263,5 @@ def main():
             print(f"   → {issue.suggestion}\n")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

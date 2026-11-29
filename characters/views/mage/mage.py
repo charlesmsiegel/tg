@@ -289,8 +289,8 @@ class MageSpheresView(ChargenStepMixin, SpecialUserMixin, UpdateView):
         for faction in (self.object.affiliation, self.object.faction, self.object.subfaction):
             if faction is not None:
                 preferred.update(faction.affinities.values_list("pk", flat=True))
-        affinity.label_from_instance = (
-            lambda sphere: f"{sphere.name} (preferred)" if sphere.pk in preferred else sphere.name
+        affinity.label_from_instance = lambda sphere: (
+            f"{sphere.name} (preferred)" if sphere.pk in preferred else sphere.name
         )
         affinity.widget.attrs["data-sphere-map"] = json.dumps(
             {str(sphere.pk): sphere.property_name for sphere in affinity.queryset}

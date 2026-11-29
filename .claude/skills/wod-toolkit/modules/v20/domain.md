@@ -192,7 +192,7 @@ Special domains where violence is forbidden:
 **Feeding Quality**: [Assessment]
 
 ### Assets
-**Properties**: 
+**Properties**:
 - [List significant locations]
 
 **Influence**:

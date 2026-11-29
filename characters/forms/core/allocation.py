@@ -22,7 +22,9 @@ class AllocationFormMixin:
     values and always ranks groups from their dots, as Mage creation does.
     """
 
-    def __init__(self, *args, allocation_rules=(), extra_clean=None, infer_priority=False, **kwargs):
+    def __init__(
+        self, *args, allocation_rules=(), extra_clean=None, infer_priority=False, **kwargs
+    ):
         self.allocation_rules = tuple(allocation_rules)
         self.extra_clean = extra_clean
         self.infer_priority = infer_priority

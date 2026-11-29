@@ -19,6 +19,7 @@ class Finding(NamedTuple):
     description: str
     symbol: str = ""  # Function/class name
 
+
 def find_test_directory(project_path: Path) -> Path | None:
     """Find the test directory in a project."""
     candidates = ["tests", "test", "spec", "specs"]
@@ -28,53 +29,66 @@ def find_test_directory(project_path: Path) -> Path | None:
             return test_dir
     return None
 
+
 def get_source_modules(project_path: Path, exclude_dirs: set[str]) -> dict[str, Path]:
     """Get mapping of module names to their paths."""
     modules = {}
-    exclude_dirs = exclude_dirs | {'.git', '__pycache__', '.venv', 'venv', 'node_modules',
-                                    '.tox', 'build', 'dist', 'tests', 'test'}
+    exclude_dirs = exclude_dirs | {
+        ".git",
+        "__pycache__",
+        ".venv",
+        "venv",
+        "node_modules",
+        ".tox",
+        "build",
+        "dist",
+        "tests",
+        "test",
+    }
 
-    for filepath in project_path.rglob('*.py'):
+    for filepath in project_path.rglob("*.py"):
         if any(excluded in filepath.parts for excluded in exclude_dirs):
             continue
-        if filepath.name.startswith('test_') or filepath.name.endswith('_test.py'):
+        if filepath.name.startswith("test_") or filepath.name.endswith("_test.py"):
             continue
 
         # Get module name from path
         rel_path = filepath.relative_to(project_path)
-        module_name = str(rel_path.with_suffix('')).replace('/', '.').replace('\\', '.')
+        module_name = str(rel_path.with_suffix("")).replace("/", ".").replace("\\", ".")
         modules[module_name] = filepath
 
     return modules
+
 
 def get_tested_modules(test_dir: Path) -> set[str]:
     """Extract module names that appear to be tested."""
     tested = set()
 
-    for test_file in test_dir.rglob('*.py'):
-        if test_file.name.startswith('test_'):
+    for test_file in test_dir.rglob("*.py"):
+        if test_file.name.startswith("test_"):
             # test_foo.py likely tests foo
             module_name = test_file.stem[5:]  # Remove 'test_' prefix
             tested.add(module_name)
-        elif test_file.name.endswith('_test.py'):
+        elif test_file.name.endswith("_test.py"):
             module_name = test_file.stem[:-5]  # Remove '_test' suffix
             tested.add(module_name)
 
         # Also check imports in test files
         try:
-            content = test_file.read_text(encoding='utf-8', errors='ignore')
+            content = test_file.read_text(encoding="utf-8", errors="ignore")
             tree = ast.parse(content)
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
                     for alias in node.names:
-                        tested.add(alias.name.split('.')[0])
+                        tested.add(alias.name.split(".")[0])
                 elif isinstance(node, ast.ImportFrom):
                     if node.module:
-                        tested.add(node.module.split('.')[0])
+                        tested.add(node.module.split(".")[0])
         except Exception:
             continue
 
     return tested
+
 
 def find_untested_modules(project_path: Path, exclude_dirs: set[str]) -> list[Finding]:
     """Find modules without corresponding test files."""
@@ -82,13 +96,15 @@ def find_untested_modules(project_path: Path, exclude_dirs: set[str]) -> list[Fi
     test_dir = find_test_directory(project_path)
 
     if not test_dir:
-        findings.append(Finding(
-            file=str(project_path),
-            line=0,
-            issue="no_test_directory",
-            severity="high",
-            description="No test directory found (expected: tests/ or test/)"
-        ))
+        findings.append(
+            Finding(
+                file=str(project_path),
+                line=0,
+                issue="no_test_directory",
+                severity="high",
+                description="No test directory found (expected: tests/ or test/)",
+            )
+        )
         return findings
 
     source_modules = get_source_modules(project_path, exclude_dirs)
@@ -96,25 +112,28 @@ def find_untested_modules(project_path: Path, exclude_dirs: set[str]) -> list[Fi
 
     for module_name, filepath in source_modules.items():
         # Check if any part of module path appears in tested modules
-        parts = module_name.split('.')
+        parts = module_name.split(".")
         is_tested = any(part in tested_modules for part in parts)
 
-        if not is_tested and filepath.name not in ('__init__.py', 'setup.py', 'conftest.py'):
-            findings.append(Finding(
-                file=str(filepath),
-                line=1,
-                issue="untested_module",
-                severity="medium",
-                description=f"No test file found for module '{module_name}'"
-            ))
+        if not is_tested and filepath.name not in ("__init__.py", "setup.py", "conftest.py"):
+            findings.append(
+                Finding(
+                    file=str(filepath),
+                    line=1,
+                    issue="untested_module",
+                    severity="medium",
+                    description=f"No test file found for module '{module_name}'",
+                )
+            )
 
     return findings
+
 
 def find_untested_functions(filepath: Path) -> list[Finding]:
     """Find public functions/methods without tests (heuristic)."""
     findings = []
     try:
-        content = filepath.read_text(encoding='utf-8', errors='ignore')
+        content = filepath.read_text(encoding="utf-8", errors="ignore")
         tree = ast.parse(content)
     except Exception:
         return findings
@@ -122,25 +141,32 @@ def find_untested_functions(filepath: Path) -> list[Finding]:
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             # Skip private functions, test functions, and dunder methods
-            if node.name.startswith('_') and not node.name.startswith('__'):
+            if node.name.startswith("_") and not node.name.startswith("__"):
                 continue
-            if node.name.startswith('test_'):
+            if node.name.startswith("test_"):
                 continue
 
             # Check if function is complex enough to warrant testing
-            complexity = sum(1 for _ in ast.walk(node) if isinstance(_, (ast.If, ast.For, ast.While, ast.Try, ast.With)))
+            complexity = sum(
+                1
+                for _ in ast.walk(node)
+                if isinstance(_, (ast.If, ast.For, ast.While, ast.Try, ast.With))
+            )
 
             if complexity >= 2:  # Has some control flow
-                findings.append(Finding(
-                    file=str(filepath),
-                    line=node.lineno,
-                    issue="complex_untested_function",
-                    severity="low",
-                    description=f"Function '{node.name}' has {complexity} control flow statements - ensure it's tested",
-                    symbol=node.name
-                ))
+                findings.append(
+                    Finding(
+                        file=str(filepath),
+                        line=node.lineno,
+                        issue="complex_untested_function",
+                        severity="low",
+                        description=f"Function '{node.name}' has {complexity} control flow statements - ensure it's tested",
+                        symbol=node.name,
+                    )
+                )
 
     return findings
+
 
 def run_coverage_report(project_path: Path) -> list[Finding]:
     """Run pytest-cov and parse results."""
@@ -148,20 +174,19 @@ def run_coverage_report(project_path: Path) -> list[Finding]:
 
     # Try to run coverage
     cmd = [
-        sys.executable, "-m", "pytest",
+        sys.executable,
+        "-m",
+        "pytest",
         "--cov=" + str(project_path),
         "--cov-report=json",
-        "-q", "--no-header",
-        str(project_path)
+        "-q",
+        "--no-header",
+        str(project_path),
     ]
 
     try:
         result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=120,
-            cwd=str(project_path)
+            cmd, capture_output=True, text=True, timeout=120, cwd=str(project_path)
         )
 
         cov_file = project_path / "coverage.json"
@@ -173,30 +198,35 @@ def run_coverage_report(project_path: Path) -> list[Finding]:
                 missing_lines = file_data.get("missing_lines", [])
 
                 if coverage_pct < 50:
-                    findings.append(Finding(
-                        file=filename,
-                        line=missing_lines[0] if missing_lines else 1,
-                        issue="low_coverage",
-                        severity="high" if coverage_pct < 20 else "medium",
-                        description=f"Only {coverage_pct:.0f}% code coverage ({len(missing_lines)} uncovered lines)"
-                    ))
+                    findings.append(
+                        Finding(
+                            file=filename,
+                            line=missing_lines[0] if missing_lines else 1,
+                            issue="low_coverage",
+                            severity="high" if coverage_pct < 20 else "medium",
+                            description=f"Only {coverage_pct:.0f}% code coverage ({len(missing_lines)} uncovered lines)",
+                        )
+                    )
 
             cov_file.unlink()  # Clean up
 
     except subprocess.TimeoutExpired:
-        findings.append(Finding(
-            file=str(project_path),
-            line=0,
-            issue="coverage_timeout",
-            severity="low",
-            description="Coverage analysis timed out - tests may be slow or hanging"
-        ))
+        findings.append(
+            Finding(
+                file=str(project_path),
+                line=0,
+                issue="coverage_timeout",
+                severity="low",
+                description="Coverage analysis timed out - tests may be slow or hanging",
+            )
+        )
     except FileNotFoundError:
         pass  # pytest not installed
     except Exception:
         pass  # Coverage analysis failed
 
     return findings
+
 
 def check_test_quality(project_path: Path) -> list[Finding]:
     """Check for test quality issues."""
@@ -206,12 +236,12 @@ def check_test_quality(project_path: Path) -> list[Finding]:
     if not test_dir:
         return findings
 
-    for test_file in test_dir.rglob('*.py'):
-        if not (test_file.name.startswith('test_') or test_file.name.endswith('_test.py')):
+    for test_file in test_dir.rglob("*.py"):
+        if not (test_file.name.startswith("test_") or test_file.name.endswith("_test.py")):
             continue
 
         try:
-            content = test_file.read_text(encoding='utf-8', errors='ignore')
+            content = test_file.read_text(encoding="utf-8", errors="ignore")
             tree = ast.parse(content)
         except Exception:
             continue
@@ -220,7 +250,7 @@ def check_test_quality(project_path: Path) -> list[Finding]:
         has_assertions = False
 
         for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef) and node.name.startswith('test_'):
+            if isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
                 test_count += 1
 
                 # Check for assertions in test
@@ -229,35 +259,40 @@ def check_test_quality(project_path: Path) -> list[Finding]:
                         has_assertions = True
                     if isinstance(child, ast.Call):
                         if isinstance(child.func, ast.Attribute):
-                            if child.func.attr.startswith('assert'):
+                            if child.func.attr.startswith("assert"):
                                 has_assertions = True
 
                 # Check for empty tests
                 body_nodes = [n for n in node.body if not isinstance(n, (ast.Pass, ast.Expr))]
                 if len(body_nodes) == 0:
-                    findings.append(Finding(
-                        file=str(test_file),
-                        line=node.lineno,
-                        issue="empty_test",
-                        severity="medium",
-                        description=f"Test '{node.name}' appears to be empty or placeholder"
-                    ))
+                    findings.append(
+                        Finding(
+                            file=str(test_file),
+                            line=node.lineno,
+                            issue="empty_test",
+                            severity="medium",
+                            description=f"Test '{node.name}' appears to be empty or placeholder",
+                        )
+                    )
 
         if test_count == 0:
-            findings.append(Finding(
-                file=str(test_file),
-                line=1,
-                issue="no_tests_in_file",
-                severity="medium",
-                description="Test file contains no test functions"
-            ))
+            findings.append(
+                Finding(
+                    file=str(test_file),
+                    line=1,
+                    issue="no_tests_in_file",
+                    severity="medium",
+                    description="Test file contains no test functions",
+                )
+            )
 
     return findings
+
 
 def scan_directory(path: Path, exclude_dirs: set[str], run_coverage: bool = False) -> list[Finding]:
     """Run all test coverage checks."""
     findings = []
-    exclude_dirs = exclude_dirs | {'.git', '__pycache__', '.venv', 'venv', 'node_modules'}
+    exclude_dirs = exclude_dirs | {".git", "__pycache__", ".venv", "venv", "node_modules"}
 
     findings.extend(find_untested_modules(path, exclude_dirs))
     findings.extend(check_test_quality(path))
@@ -271,6 +306,7 @@ def scan_directory(path: Path, exclude_dirs: set[str], run_coverage: bool = Fals
         findings.extend(find_untested_functions(filepath))
 
     return findings
+
 
 def format_text(findings: list[Finding]) -> str:
     """Format findings as human-readable text."""
@@ -313,7 +349,8 @@ def format_text(findings: list[Finding]) -> str:
 
     output.append(f"\n📊 Summary: {len(findings)} testing gaps found")
 
-    return '\n'.join(output)
+    return "\n".join(output)
+
 
 def main():
     parser = argparse.ArgumentParser(description="Analyze test coverage gaps")
@@ -341,6 +378,7 @@ def main():
 
     if any(f.severity == "high" for f in findings):
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()

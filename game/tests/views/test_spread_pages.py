@@ -67,9 +67,7 @@ class ChronicleTabsTest(TestCase):
         for tab in ("characters", "items", "locations"):
             with self.subTest(tab=tab):
                 response = self.get(self.st, f"?tab={tab}")
-                self.assertContains(
-                    response, f'name="chronicle" value="{self.chronicle.pk}"'
-                )
+                self.assertContains(response, f'name="chronicle" value="{self.chronicle.pk}"')
 
     def test_unknown_line_falls_back_to_the_first_group(self):
         response = self.get(self.st, "?tab=characters&line=zzz")

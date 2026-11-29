@@ -131,7 +131,7 @@ The Shadow receives **10 freebie points** (base 7, minimum).
 | Character → Shadow | -1 character freebie, +1 Shadow freebie |
 | Shadow → Character | -1 Shadow freebie, +1 character freebie |
 
-**Limits**: 
+**Limits**:
 - Shadow freebies: minimum 0, maximum 17 (7 + 10 traded)
 - Character freebies: minimum 5 (15 - 10 traded), maximum 22 (15 + 7)
 

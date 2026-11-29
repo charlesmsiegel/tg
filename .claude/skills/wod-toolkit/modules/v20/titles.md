@@ -21,7 +21,7 @@ Titles can be purchased as a Background (1-5 dots) or granted through roleplay.
 
 **Status Benefit**: Tie Status Background to title. Lose title = lose Status.
 
-**Titles as Status Bonuses**: 
+**Titles as Status Bonuses**:
 - Spend 1 Willpower
 - Add title point value to Status dice pools for scene
 - Failure = appear sycophantic or overbearing
