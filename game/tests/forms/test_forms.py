@@ -7,8 +7,12 @@ from django.test import TestCase
 from django.utils.timezone import now
 
 from characters.models.core.human import Human
+from core.constants import GameLine
 from game.forms import (
     AddCharForm,
+    ChronicleCharacterCreationForm,
+    ChronicleItemCreationForm,
+    ChronicleLocationCreationForm,
     JournalEntryForm,
     PostForm,
     SceneCreationForm,
@@ -21,6 +25,7 @@ from game.models import (
     Gameline,
     Journal,
     JournalEntry,
+    ObjectType,
     Post,
     Scene,
     STRelationship,
@@ -28,6 +33,32 @@ from game.models import (
     WeeklyXPRequest,
 )
 from locations.models.core import LocationModel
+
+
+class ChronicleObjectCreationFormsTests(TestCase):
+    def test_character_exclusions_apply_only_to_character_choices(self):
+        storyteller = User.objects.create_user("head-st")
+        chronicle = Chronicle.objects.create(name="Chronicle", head_st=storyteller)
+        for category in ("char", "loc", "obj"):
+            ObjectType.objects.create(name="cabal", type=category, gameline=GameLine.MTA)
+        ObjectType.objects.create(name="mage", type="char", gameline=GameLine.MTA)
+
+        cases = (
+            (ChronicleCharacterCreationForm, "char_type", {"mage": "Mage"}, False),
+            (ChronicleLocationCreationForm, "loc_type", {"cabal": "Cabal"}, True),
+            (ChronicleItemCreationForm, "item_type", {"cabal": "Cabal"}, True),
+        )
+        for form_class, field_name, choices, allowed in cases:
+            with self.subTest(form=form_class):
+                form = form_class(chronicle=chronicle, user=storyteller)
+                self.assertEqual(dict(form.fields[field_name].choices_map[GameLine.MTA]), choices)
+
+                bound = form_class(
+                    {"gameline": GameLine.MTA, field_name: "cabal"},
+                    chronicle=chronicle,
+                    user=storyteller,
+                )
+                self.assertEqual(bound.is_valid(), allowed, bound.errors)
 
 
 class TestSceneCreationForm(TestCase):

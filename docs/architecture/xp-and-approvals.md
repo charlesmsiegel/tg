@@ -242,19 +242,17 @@ exactly that amount. Players cannot edit their requests.
 `Permission.SPEND_XP` on the character (an owner has it only while the character is `App`)
 and, through `OwnerRequiredMixin`, that the user owns the character or is staff.
 
-- The form is `XPSpendForm` (or `MageXPSpendForm` for a Mage) from
-  [`game/forms.py`](../../game/forms.py): trait type, trait and, for a merit or flaw, the
-  rating. It offers only the rated trait types in `XP_SPEND_TRAIT_TYPES`; the choices come
-  from the character's own XP form, which knows what the character can raise and afford.
+- [`game.forms.xp_spend_form_class(character)`](../../game/forms.py) combines the sheet
+  form from the [characters XP registry](../../characters/docs/forms.md#xp-forms) with the
+  Spend XP fields for trait type, trait and merit or flaw rating. It offers only the rated
+  trait types in `XP_SPEND_TRAIT_TYPES`, using the sheet form's choices for the character.
 - Each select carries `hx-get` to the same URL. A GET with a selection re-renders
   `game/xp_spending_request/_spend_fields.html` (fragment kind `xp-spend`) with the next
   select's options and a preview. Without JavaScript, the "Preview" button posts the
   selection back (`preview` in the POST data) and the full page shows the same preview.
-- [`game/xp_spend.py`](../../game/xp_spend.py) `preview()` computes the preview by running
-  the character's real service `spend()` inside a transaction that is always rolled back,
-  so the page shows exactly what the spend would charge. It returns a `SpendPreview`
-  (current and new rating, cost, XP left, a pricing note, dot states) or a `SpendRefusal`
-  carrying the service's error.
+- [`game/xp_spend.py`](../../game/xp_spend.py) `preview()` calls the character
+  service's read-only `quote()`. It returns a `SpendPreview` (current and new rating,
+  cost, XP left, a pricing note, dot states) or a `SpendRefusal` carrying the service's error.
 - A real POST calls `xp_spend.spend()`, which spends through
   `XPSpendingServiceFactory.locked()`, flashes "Requested ... A Storyteller will review
   it." and redirects back to the page.

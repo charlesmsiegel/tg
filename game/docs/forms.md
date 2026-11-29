@@ -87,7 +87,8 @@ elements and allowed object types are edited in the Django admin.
 that submit to `core:object_type_redirect`, which forwards to the chosen type's creation
 page; they are never saved.
 
-- Constructor: `(data=None, *, chronicle, user)`.
+- Constructor: `(data=None, *, chronicle, user)`. The base sets the choices for the
+  declared type field and rebuilds its chain.
 - Fields: `gameline` and a chained type field (`char_type`, `loc_type` or
   `item_type`), both `widgets.ChainedChoiceField`. Because all three forms share one
   page, `rebuild_chains()` gives each its own chain name and field ids
@@ -161,11 +162,11 @@ profile's `accounts/includes/xp_weekly_rows.html`.
 
 ### XP spend forms
 
-The Spend XP page (`XPSpendingRequestCreateView`) uses `XPSpendForm` or
-`MageXPSpendForm`, chosen by `xp_spend_form_class(character)` (`MageXPSpendForm` for a
-`characters.models.mage.mage.Mage`). Each combines `XPSpendFormMixin` with the
-character's own XP form, `characters.forms.core.xp.XPForm` or
-`characters.forms.mage.xp.MageXPForm`, which knows the traits the character may raise.
+The Spend XP page (`XPSpendingRequestCreateView`) calls
+`xp_spend_form_class(character)`. It combines `XPSpendFormMixin` with the sheet form
+selected by [the characters XP form registry](../../characters/docs/forms.md#xp-forms)
+and reuses the resulting type per sheet form class. The registry selects
+`MageXPForm` for Mage characters and `XPForm` by default.
 
 `XPSpendFormMixin`:
 

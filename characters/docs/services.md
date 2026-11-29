@@ -100,8 +100,8 @@ If a paid merit/flaw request has a rating outside the current catalogue,
 approval fails and leaves the trait unchanged. The request stays `Pending` and
 the XP remains reserved. Denying the request refunds the original cost.
 
-Player-facing XP spending goes through `game.xp_spend` and `game.forms.XPSpendForm`, and
-through `MageXPSpendView` for the Mage sheet.
+The Spend XP page uses `game.xp_spend` with the form selected by
+`game.forms.xp_spend_form_class(character)`. The Mage sheet uses `MageXPSpendView`.
 
 ### Freebies: spend immediately, record, reverse on denial
 
