@@ -1,8 +1,9 @@
 import datetime
 import math
 import random
+from copy import copy
 
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
 
 from characters.models.core.ability_block import Ability
@@ -12,6 +13,7 @@ from characters.models.mage.focus import Instrument, Practice
 from characters.models.mage.resonance import Resonance
 from characters.models.mage.rote import Rote
 from characters.models.mage.sphere import Sphere
+from core.constants import CharacterStatus
 from core.models import Language, Noun
 from core.utils import weighted_choice
 from items.models.core.material import Material
@@ -25,6 +27,8 @@ class Grimoire(Wonder):
     # Name a generated grimoire carries until random_name() replaces it: the
     # book must be saved (and so validated) before its spheres exist to name it.
     PLACEHOLDER_NAME = "Untitled Grimoire"
+    # A generated book spends two background points per rank.
+    MAX_GENERATED_RANK = 5
 
     abilities = models.ManyToManyField(Ability, blank=True)
     spheres = models.ManyToManyField(Sphere, blank=True)
@@ -59,25 +63,23 @@ class Grimoire(Wonder):
         verbose_name_plural = "Grimoires"
 
     def set_abilities(self, abilities):
-        for ability in abilities:
-            if not isinstance(ability, Ability):
-                return False
-            self.abilities.add(ability)
-        return True
+        abilities = tuple(abilities)
+        if any(not isinstance(ability, Ability) for ability in abilities):
+            raise TypeError("Grimoire abilities must be Ability instances")
+        if abilities:
+            self.abilities.add(*abilities)
 
     def has_abilities(self):
         return self.abilities.exists()
 
     def set_date_written(self, date_written):
         self.date_written = date_written
-        return True
 
     def has_date_written(self):
         return self.date_written != -5000
 
     def set_faction(self, faction):
         self.faction = faction
-        return True
 
     def has_faction(self):
         return self.faction is not None
@@ -85,21 +87,18 @@ class Grimoire(Wonder):
     def set_focus(self, practices, instruments):
         self.practices.set(practices)
         self.instruments.set(instruments)
-        return True
 
     def has_focus(self):
         return self.practices.exists() and self.instruments.exists()
 
     def set_language(self, language):
         self.language = language
-        return True
 
     def has_language(self):
         return self.language is not None
 
     def set_length(self, length):
         self.length = length
-        return True
 
     def has_length(self):
         return self.length != 0
@@ -107,30 +106,32 @@ class Grimoire(Wonder):
     def set_materials(self, cover_material, inner_material):
         self.cover_material = cover_material
         self.inner_material = inner_material
-        return True
 
     def has_materials(self):
         return self.cover_material is not None and self.inner_material is not None
 
     def set_medium(self, medium):
         self.medium = medium
-        return True
 
     def has_medium(self):
         return self.medium is not None
 
     def set_rank(self, rank):
-        rank = min(5, rank)
-        rank = max(1, rank)
+        if (
+            isinstance(rank, bool)
+            or not isinstance(rank, int)
+            or not 1 <= rank <= self.MAX_GENERATED_RANK
+        ):
+            raise ValueError(
+                f"Grimoire rank must be an integer from 1 to {self.MAX_GENERATED_RANK}"
+            )
         self.rank = rank
-        return True
 
     def has_rank(self):
         return self.rank != 0
 
     def set_rotes(self, rotes):
         self.rotes.set(rotes)
-        return True
 
     def has_rotes(self):
         tot = (
@@ -144,18 +145,17 @@ class Grimoire(Wonder):
         return tot == self.rank + 3
 
     def set_spheres(self, spheres):
-        for sphere in spheres:
-            if not isinstance(sphere, Sphere):
-                return False
-            self.spheres.add(sphere)
-        return True
+        spheres = tuple(spheres)
+        if any(not isinstance(sphere, Sphere) for sphere in spheres):
+            raise TypeError("Grimoire spheres must be Sphere instances")
+        if spheres:
+            self.spheres.add(*spheres)
 
     def has_spheres(self):
         return self.spheres.exists()
 
     def set_is_primer(self, is_primer):
         self.is_primer = is_primer
-        return True
 
     def random_abilities(self, abilities=None):
         if not self.practices.exists():
@@ -241,16 +241,15 @@ class Grimoire(Wonder):
 
     def random_language(self, language=None):
         if language is None:
+            weights = {}
             if self.faction is not None:
-                if self.faction.languages.exists():
-                    languages = self.faction.languages.all()
-                    language = weighted_choice({x: x.frequency for x in languages})
-                else:
-                    languages = Language.objects.all()
-                    language = weighted_choice({x: x.frequency for x in languages})
-            else:
-                languages = Language.objects.all()
-                language = weighted_choice({x: x.frequency for x in languages})
+                weights = {
+                    candidate: candidate.frequency for candidate in self.faction.languages.all()
+                }
+            if not weights:
+                weights = {candidate: candidate.frequency for candidate in Language.objects.all()}
+            if weights:
+                language = weighted_choice(weights)
         self.set_language(language)
 
     def random_length(self, length=None):
@@ -258,15 +257,17 @@ class Grimoire(Wonder):
             length = int(200 * (random.random() + random.random()) + 50)
             if self.is_primer:
                 length += 50
-            if self.medium is not None:
-                if self.medium.length_modifier_type == "/":
-                    length /= self.medium.length_modifier
-                elif self.medium.length_modifier_type == "+":
-                    length += self.medium.length_modifier
-                elif self.medium.length_modifier_type == "*":
-                    length *= self.medium.length_modifier
-                elif self.medium.length_modifier_type == "-":
-                    length -= self.medium.length_modifier
+            if self.medium is not None and self.medium.length_modifier is not None:
+                modifier = self.medium.length_modifier
+                match self.medium.length_modifier_type:
+                    case "/" if modifier != 0:
+                        length /= modifier
+                    case "+":
+                        length += modifier
+                    case "*":
+                        length *= modifier
+                    case "-":
+                        length -= modifier
             length = int(length)
         self.set_length(length)
 
@@ -307,7 +308,7 @@ class Grimoire(Wonder):
         if rank is None:
             roll = 1 / random.random()
             roll = int(math.log(roll, 10))
-            rank = max(min(roll, 5), 1)
+            rank = max(min(roll, self.MAX_GENERATED_RANK), 1)
         self.set_rank(rank)
 
     def random_rotes(self, rotes=None):
@@ -388,26 +389,32 @@ class Grimoire(Wonder):
     def random_name(self):
         if self.has_name() and self.name != self.PLACEHOLDER_NAME:
             return False
-        name = ""
-        # A small vocabulary runs out of unused names, so stop rolling after a few tries
-        # and number the last roll instead of looping forever.
+        spheres = list(self.spheres.all())
+        name = f"Grimoire {self.pk}"
+        # Stop rolling once the small vocabulary is exhausted and number the last roll.
         for _ in range(20):
-            sphere = random.choice(self.spheres.all())
-            noun = Noun.objects.order_by("?").first().name.title()
-            noun2 = Noun.objects.order_by("?").first().name.title()
+            sphere = random.choice(spheres)
+            noun = Noun.objects.order_by("?").first()
+            if noun is None:
+                name = f"Grimoire {self.pk}"
+                break
+            noun2 = Noun.objects.order_by("?").first()
             resonance = (
-                Resonance.objects.filter(Q(**{sphere.property_name: True}))
-                .order_by("?")
-                .first()
-                .name.title()
+                Resonance.objects.filter(**{sphere.property_name: True}).order_by("?").first()
             )
+            if noun2 is None or resonance is None:
+                name = f"Grimoire {self.pk}"
+                break
+            noun, noun2 = noun.name.title(), noun2.name.title()
+            resonance = resonance.name.title()
             sphere = str(sphere).title()
             forms = [
                 f"Book of {resonance} {noun}",
                 f"{resonance} {sphere} Grimoire",
-                f"{resonance} {self.medium} of {sphere}",
                 f"{noun} of {resonance} {noun2}",
             ]
+            if self.medium is not None:
+                forms.insert(2, f"{resonance} {self.medium} of {sphere}")
             name = random.choice(forms)
             if not Grimoire.objects.filter(name=name).exists():
                 return self.set_name(name)
@@ -434,20 +441,35 @@ class Grimoire(Wonder):
         spheres=None,
         rotes=None,
     ):
-        self.update_status("Sub")
-        self.random_rank(rank)
-        self.background_cost = 2 * self.rank
-        self.quintessence_max = 5 * self.rank
-        self.random_is_primer(is_primer)
-        self.random_faction(faction)
-        self.random_medium(medium)
-        self.random_material(cover_material, inner_material)
-        self.random_length(length)
-        self.random_focus(practices, instruments)
-        self.random_date_written(date_written)
-        self.random_abilities(abilities)
-        self.random_language(language)
-        self.random_spheres(spheres)
-        self.random_rotes(rotes)
-        self.random_name()
-        self.save()
+        """Generate and submit a saved grimoire in a single transaction."""
+        # Database rollback does not restore the caller's pending fields or
+        # relation caches, which Django mutates during saves and related writes.
+        original = self.__dict__.copy()
+        original["_state"] = copy(self._state)
+        original["_state"].fields_cache = self._state.fields_cache.copy()
+        if "_prefetched_objects_cache" in original:
+            original["_prefetched_objects_cache"] = original["_prefetched_objects_cache"].copy()
+
+        try:
+            with transaction.atomic():
+                self.random_rank(rank)
+                self.background_cost = 2 * self.rank
+                self.quintessence_max = 5 * self.rank
+                self.random_is_primer(is_primer)
+                self.random_faction(faction)
+                self.random_medium(medium)
+                self.random_material(cover_material, inner_material)
+                self.random_length(length)
+                self.random_focus(practices, instruments)
+                self.random_date_written(date_written)
+                self.random_abilities(abilities)
+                self.random_language(language)
+                self.random_spheres(spheres)
+                self.random_rotes(rotes)
+                self.random_name()
+                self.update_status(CharacterStatus.SUBMITTED)
+                self.save()
+        except Exception:
+            self.__dict__.clear()
+            self.__dict__.update(original)
+            raise

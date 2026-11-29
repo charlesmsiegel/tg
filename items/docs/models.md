@@ -195,21 +195,34 @@ A `Grimoire` is a Wonder that is a book of magical teaching.
 view renders the same rule as a contents strip; see
 [views and URLs](views-and-urls.md#custom-views).
 
-`set_rank()` clamps the rank to 1–5, although the field allows 0–10.
+The setters defined by `Grimoire` return `None` on success. `set_rank()` accepts
+integers from 1 to 5 for generation and raises `ValueError` outside that range or for a
+non-integer. The inherited Wonder field still stores ranks from 0 to 10.
+`set_abilities()` and `set_spheres()` validate every supplied object before
+adding any relations and raise `TypeError` if an object has the wrong type.
 
-**Random generation.** `Grimoire.random(**overrides)` fills every property and saves.
-Each keyword argument (`rank`, `is_primer`, `faction`, `practices`, `instruments`,
-`date_written`, `medium`, `cover_material`, `inner_material`, `length`, `language`,
-`abilities`, `spheres`, `rotes`) fixes that property; the rest are rolled by the
-matching `random_*` method, in this order: rank, primer flag, faction, medium,
-materials, length, focus (practices and instruments), date, abilities, language,
-spheres, rotes, name. It sets `status` to `Sub`, `background_cost = 2 * rank` and
-`quintessence_max = 5 * rank`. The date falls between the faction's `founded` year and
-now, or within the last 100 years when the faction has none. `random_rotes()` creates new
-`Rote` rows from matching `Effect`s and calls `Rote.random(book=self)` on each (status
-`Sub`); when the book has more Spheres, practices or Abilities than its rank allows, it
-drops extras of that kind. `locations.Library.random_book()` uses this to stock libraries;
-it saves the unnamed book without validation first, and `random()` names it.
+**Random generation.** Call `Grimoire.random(**overrides)` on a saved book. It
+generates and persists the book, its relations and any new Rotes in one
+transaction. It sets the book's status to `Sub` immediately before the final
+validated save. An exception rolls back the generation writes and restores
+the state of the book instance supplied by the caller.
+
+The generator uses supplied overrides and rolls the remaining values in order.
+It chooses rank, primer flag, faction, medium, materials, length, focus
+(practices and instruments), date, abilities, language, spheres, rotes, and name.
+It sets `background_cost = 2 * rank` and `quintessence_max = 5 * rank`. The date
+falls between the faction's `founded` year and now when that year is current or
+earlier. Otherwise it falls within the last 100 years.
+`random_rotes()` creates Rotes from matching Effects
+and calls `Rote.random(book=self)` on them. It drops excess Spheres, practices or
+Abilities to fit the book's rank.
+
+If nouns or matching Resonance are unavailable, a book needing a name gets
+`Grimoire <pk>` with a numeric suffix when needed to avoid a duplicate.
+A missing medium omits the medium-based name option.
+A missing medium modifier or a zero divisor leaves the generated page count
+unchanged. Libraries stock books through
+[`Library.random_book()`](../../locations/docs/models.md#library).
 
 ### `SorcererArtifact`
 

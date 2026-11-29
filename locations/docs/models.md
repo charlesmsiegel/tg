@@ -137,12 +137,15 @@ Fields: `rank` (default 1), `faction` (FK `characters.MageFaction`), `books` (M2
 
 - `add_book(grimoire)` adds and saves; `num_books()` counts books.
 - `set_rank(rank)` saves.
-- `increase_rank(book=None)` raises `rank` by one and adds `book`, or a random book
-  when `book` is `None` or already held.
-- `random_book()` creates a `Grimoire` owned by the library's owner and chronicle
-  (and held by `owned_by`, when set), rolls a rank between 1 and the library's rank,
-  picks the library's faction or, half the time, one of its child factions, calls
-  `Grimoire.random()` and adds the book.
+- `increase_rank(book=None)` raises `rank` by one and adds `book`, or generates
+  a book when `book` is `None` or already held. The rank change and attachment
+  run in a transaction. A failure also restores the rank on the library instance.
+- `random_book()` saves a valid placeholder `Grimoire` with the library's owner
+  and chronicle, and gives it the library's holder when set. It rolls a rank
+  between 1 and the library's rank, then caps the result at 5. It uses the
+  library's faction or, half the time when available, one of its child factions.
+  The placeholder, [book generation](../../items/docs/models.md#grimoire), and
+  attachment to the library run in one transaction.
 
 `Chantry.chantry_library` points at a `Library` (reverse accessor `chantry`).
 
