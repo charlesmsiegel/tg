@@ -1,13 +1,13 @@
+from functools import cache
+
 from django import forms
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 
-from characters.forms.core.xp import XPForm
-from characters.forms.mage.xp import MageXPForm
+from characters.forms.xp import xp_form_class
 from characters.models.core import CharacterModel
-from characters.models.mage.mage import Mage
 from core.constants import GameLine, XPApprovalStatus
 from core.create_redirects import creatable_character_types
 from core.permissions import PermissionManager
@@ -101,12 +101,22 @@ class ChronicleObjectCreationFormBase(ChainedSelectMixin, forms.Form):
         "Mummy: the Resurrection": GameLine.MTR,
     }
 
-    # Subclasses must define these
+    # Each subclass declares its category and type field.
     object_type_code = None  # 'char', 'loc', or 'obj'
     type_field_name = None  # 'char_type', 'loc_type', or 'item_type'
+    EXCLUDED_TYPES = ()
 
     gameline = ChainedChoiceField(choices=[], label="Game Line")
-    # type field is added dynamically in subclasses
+
+    def __init__(self, *args, **kwargs):
+        chronicle = kwargs.pop("chronicle")
+        user = kwargs.pop("user")
+        super().__init__(*args, **kwargs)
+
+        gameline_choices, choices_map = self._build_choices(chronicle, user, self.EXCLUDED_TYPES)
+        self.fields["gameline"].choices = gameline_choices
+        self.fields[self.type_field_name].choices_map = choices_map
+        self.rebuild_chains()
 
     def rebuild_chains(self):
         if not self.is_bound and not self.initial.get("gameline"):
@@ -327,19 +337,6 @@ class ChronicleCharacterCreationForm(ChronicleObjectCreationFormBase):
         "shadow_archetype",
     ]
 
-    def __init__(self, *args, **kwargs):
-        chronicle = kwargs.pop("chronicle")
-        user = kwargs.pop("user")
-        super().__init__(*args, **kwargs)
-
-        gameline_choices, choices_map = self._build_choices(chronicle, user, self.EXCLUDED_TYPES)
-
-        self.fields["gameline"].choices = gameline_choices
-        self.fields["char_type"].choices_map = choices_map
-
-        # Re-run chain setup after choices are configured
-        self.rebuild_chains()
-
 
 class ChronicleLocationCreationForm(ChronicleObjectCreationFormBase):
     """Location creation form filtered by chronicle's allowed_objects and ST gamelines."""
@@ -353,19 +350,6 @@ class ChronicleLocationCreationForm(ChronicleObjectCreationFormBase):
         label="Location Type",
     )
 
-    def __init__(self, *args, **kwargs):
-        chronicle = kwargs.pop("chronicle")
-        user = kwargs.pop("user")
-        super().__init__(*args, **kwargs)
-
-        gameline_choices, choices_map = self._build_choices(chronicle, user)
-
-        self.fields["gameline"].choices = gameline_choices
-        self.fields["loc_type"].choices_map = choices_map
-
-        # Re-run chain setup after choices are configured
-        self.rebuild_chains()
-
 
 class ChronicleItemCreationForm(ChronicleObjectCreationFormBase):
     """Item creation form filtered by chronicle's allowed_objects and ST gamelines."""
@@ -378,19 +362,6 @@ class ChronicleItemCreationForm(ChronicleObjectCreationFormBase):
         choices_map={},
         label="Item Type",
     )
-
-    def __init__(self, *args, **kwargs):
-        chronicle = kwargs.pop("chronicle")
-        user = kwargs.pop("user")
-        super().__init__(*args, **kwargs)
-
-        gameline_choices, choices_map = self._build_choices(chronicle, user)
-
-        self.fields["gameline"].choices = gameline_choices
-        self.fields["item_type"].choices_map = choices_map
-
-        # Re-run chain setup after choices are configured
-        self.rebuild_chains()
 
 
 class AddCharForm(forms.Form):
@@ -742,16 +713,17 @@ class XPSpendFormMixin:
         return value
 
 
-class XPSpendForm(XPSpendFormMixin, XPForm):
-    pass
-
-
-class MageXPSpendForm(XPSpendFormMixin, MageXPForm):
-    pass
+@cache
+def _spend_form_class(base_form):
+    return type(
+        f"{base_form.__name__.removesuffix('Form')}SpendForm",
+        (XPSpendFormMixin, base_form),
+        {"__module__": __name__},
+    )
 
 
 def xp_spend_form_class(character):
-    return MageXPSpendForm if isinstance(character, Mage) else XPSpendForm
+    return _spend_form_class(xp_form_class(character))
 
 
 class XPSpendingRequestApprovalForm(forms.ModelForm):

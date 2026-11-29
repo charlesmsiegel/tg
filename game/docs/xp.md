@@ -158,10 +158,9 @@ example, value, note)` prices the trait, deducts the cost and files a pending re
   (owner or staff). For an owner without a storyteller role, `SPEND_XP` holds only
   while the character's status is `App` (see
   [authorization](../../docs/architecture/authorization.md)).
-- **Form.** `game.forms.xp_spend_form_class(character)` returns `MageXPSpendForm` for
-  a `Mage` and `XPSpendForm` otherwise. Both wrap the character's own XP form
-  (`characters.forms.core.xp.XPForm` or `characters.forms.mage.xp.MageXPForm`) with
-  `XPSpendFormMixin`, which offers the trait types in `XP_SPEND_TRAIT_TYPES`
+- **Form.** `game.forms.xp_spend_form_class(character)` wraps the sheet form selected
+  by the characters XP form registry with `XPSpendFormMixin`. The mixin offers the
+  trait types in `XP_SPEND_TRAIT_TYPES`
   (Attribute, Ability, Background, Willpower, MeritFlaw, Sphere, Arete, Practice) and
   builds only the chosen type's traits and, for a merit or flaw, its ratings. See
   [forms](forms.md#xp-spend-forms).

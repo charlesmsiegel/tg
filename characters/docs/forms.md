@@ -152,10 +152,15 @@ Merit and flaw choices in the chained forms are filtered by
 (from `XP_CATEGORY_CHOICES`, minus categories the character cannot use or afford),
 `example`, `value`, `note`, `pooled` and `image_field`. `MageXPForm`
 ([`forms/mage/xp.py`](../forms/mage/xp.py)) adds Mage categories and cost helpers for
-Spheres, practices and Arete. Both are bases for the XP spend forms in `game.forms`
-(`XPSpendForm`, `MageXPSpendForm`); `MageXPForm` is also served directly by
-`MageXPSpendView` (`characters:mage:spend_xp`). The request and approval flow is in
+Spheres, practices and Arete. `MageXPSpendView` (`characters:mage:spend_xp`)
+also serves `MageXPForm` directly. The request and approval flow is in
 [XP, freebies and approvals](../../docs/architecture/xp-and-approvals.md).
+
+The Spend XP page selects a base through
+[`characters.forms.xp.xp_form_class`](../forms/xp.py). The registry dispatches on the
+character model and inherits registrations through its bases. It defaults to
+`XPForm` and registers `MageXPForm` for `Mage`. To add a sheet form, register a
+function that returns the form class with `@xp_form_class.register(CharacterClass)`.
 
 ## Creation pickers and NPC profiles
 

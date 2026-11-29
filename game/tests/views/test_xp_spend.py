@@ -2,21 +2,53 @@
 
 from django.contrib.auth.models import User
 from django.db import connection
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from characters.forms.core.xp import XPForm
+from characters.forms.mage.xp import MageXPForm
+from characters.forms.xp import xp_form_class
 from characters.models.core.ability_block import Ability
 from characters.models.core.attribute_block import Attribute
 from characters.models.core.background_block import Background, BackgroundRating
 from characters.models.core.human import Human
 from characters.models.core.merit_flaw_block import MeritFlaw
 from characters.models.mage.mage import Mage
+from characters.models.mage.sorcerer import Sorcerer
 from characters.models.mage.sphere import Sphere
+from game.forms import XPSpendFormMixin, xp_spend_form_class
 from game.models import Chronicle, Gameline, ObjectType, STRelationship, XPSpendingRequest
 from game.xp_spend import dot_states, rule_text
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
+
+
+class SpendFormSelectionTests(SimpleTestCase):
+    def test_builtin_character_types_select_and_reuse_their_spend_forms(self):
+        for model, base_form in ((Human, XPForm), (Mage, MageXPForm), (Sorcerer, XPForm)):
+            with self.subTest(model=model):
+                spend_form = xp_spend_form_class(model())
+                self.assertEqual(spend_form.__bases__, (XPSpendFormMixin, base_form))
+                self.assertIs(xp_spend_form_class(model()), spend_form)
+
+    def test_registered_form_is_composed_by_the_spend_page(self):
+        class NewCharacter:
+            pass
+
+        class DerivedCharacter(NewCharacter):
+            pass
+
+        class NewXPForm(XPForm):
+            pass
+
+        @xp_form_class.register(NewCharacter)
+        def new_xp_form(character):
+            return NewXPForm
+
+        spend_form = xp_spend_form_class(NewCharacter())
+        self.assertEqual(spend_form.__bases__, (XPSpendFormMixin, NewXPForm))
+        self.assertIs(xp_spend_form_class(DerivedCharacter()), spend_form)
 
 
 class SpendXPTestBase(TestCase):
