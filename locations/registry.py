@@ -1108,6 +1108,7 @@ registry = ModelRegistry(
                         "error_message": "Failed to update node. Please correct the errors below.",
                     },
                     routes=[("node", "node/<int:pk>/")],
+                    custom="locations.views.mage.node._NodeUpdateView",
                 ),
             },
             model_urls={

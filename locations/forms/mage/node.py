@@ -1,4 +1,5 @@
 from django import forms
+from django.db import transaction
 
 from characters.models.core.merit_flaw_block import MeritFlaw
 from characters.models.mage.resonance import Resonance
@@ -101,13 +102,30 @@ class NodeMeritFlawForm(ChainedSelectMixin, forms.ModelForm):
             return MeritFlaw.objects.get(pk=mf_pk)
         return None
 
-    def clean_rating(self):
-        """Convert string PK to Number value."""
-        rating_pk = self.cleaned_data.get("rating")
+    def clean(self):
+        cleaned_data = super().clean()
+        if "rating" not in cleaned_data:
+            return cleaned_data
+
+        # The chain validates the selected Number's PK before we store its value.
+        rating_pk = cleaned_data["rating"]
         if rating_pk:
-            rating = Number.objects.get(pk=rating_pk)
-            return rating.value
-        return None
+            try:
+                cleaned_data["rating"] = Number.objects.get(pk=rating_pk).value
+            except Number.DoesNotExist:
+                self.add_error(
+                    "rating",
+                    forms.ValidationError("Select a valid rating.", code="invalid_choice"),
+                )
+        elif self.instance.pk and self.instance.mf_id is None and cleaned_data.get("mf") is None:
+            # A deleted merit or flaw leaves its existing numeric rating on the Node.
+            cleaned_data["rating"] = self.instance.rating
+        else:
+            self.add_error(
+                "rating",
+                forms.ValidationError("Choose a rating for this merit or flaw.", code="required"),
+            )
+        return cleaned_data
 
 
 NodeMeritFlawRatingFormSet = forms.inlineformset_factory(
@@ -167,43 +185,39 @@ class NodeForm(RealityZoneFormMixin, forms.ModelForm):
         return valid
 
     def save(self, commit=True):
-        # Ensure clean() was called to calculate tass/quintessence values
-        if not hasattr(self, "tass_per_week"):
-            self.full_clean()
+        if not self.is_valid() or not hasattr(self, "weekly_output"):
+            raise ValueError("The Node could not be saved because the data didn't validate.")
 
         node = super().save(commit=False)
-        node.rank = self.cleaned_data.get("rank")
-        # Use calculated values from clean(), or defaults if validation failed
-        node.tass_per_week = getattr(self, "tass_per_week", 0)
-        node.quintessence_per_week = getattr(self, "quintessence_per_week", 0)
+        node.set_rank(self.cleaned_data["rank"])
+        node.quintessence_per_week, node.tass_per_week = self.weekly_output
         if commit:
-            node.save()
-            self.save_m2m()
-
-            # Save the resonance and merit/flaw formsets
-            self.resonance_formset.instance = node
-            self.resonance_formset.save()
-            self.merit_flaw_formset.instance = node
-            self.merit_flaw_formset.save()
-
-            self.save_reality_zone(node)
+            with transaction.atomic():
+                # Write the Node row first to serialize form saves before changing ratings.
+                node.save()
+                self.save_m2m()
+                for formset in (self.resonance_formset, self.merit_flaw_formset):
+                    formset.instance = node
+                    formset.save()
+                self.save_reality_zone(node)
+                # Unchanged inline forms leave concurrent edits to their rows intact.
+                node.update_output()
+                if (node.quintessence_per_week, node.tass_per_week) != self.weekly_output:
+                    node.save(update_fields=["quintessence_per_week", "tass_per_week"])
 
         return node
 
     def clean(self):
         cleaned_data = super().clean()
 
-        rank = cleaned_data.get("rank", None)
+        rank = cleaned_data.get("rank")
         if rank is None:
             raise forms.ValidationError("Rank cannot be none")
 
-        ratio = self.cleaned_data.get("ratio")
-        size = self.cleaned_data.get("size")
-
-        self.resonance_formset.full_clean()
-        self.merit_flaw_formset.full_clean()
-        if self.can_edit_reality_zone:
-            self.reality_zone_formset.full_clean()
+        ratio = cleaned_data.get("ratio")
+        size = cleaned_data.get("size")
+        if ratio is None or size is None:
+            return cleaned_data
 
         if not self.resonance_formset.is_valid():
             raise forms.ValidationError("Please correct the resonance errors below")
@@ -214,49 +228,25 @@ class NodeForm(RealityZoneFormMixin, forms.ModelForm):
         if self.can_edit_reality_zone and not self.reality_zone_formset.is_valid():
             raise forms.ValidationError("Please correct the reality zone errors below")
 
-        # get rank either from kwargs or form
-        # determine if owner from kwargs
-        # determine if chronicle from kwargs
-        # status = "Sub"
-
-        total_resonance_rating = sum(
-            form.cleaned_data.get("rating", 0)
-            for form in self.resonance_formset
-            if form.cleaned_data and not form.cleaned_data.get("DELETE", False)
-        )
-
-        if total_resonance_rating < rank:
-            raise forms.ValidationError("Resonance total must match or exceed rank")
-
-        total_mf_rating = sum(
-            form.cleaned_data.get("rating", 0)
-            for form in self.merit_flaw_formset
-            if form.cleaned_data and not form.cleaned_data.get("DELETE", False)
-        )
-
         self.clean_reality_zone(rank)
-
-        points_remaining = (
-            3 * rank - (total_resonance_rating - rank) - total_mf_rating - ratio - size
+        self.weekly_output = Node.calculate_weekly_output(
+            rank=rank,
+            resonance_total=self._rating_total(self.resonance_formset),
+            merit_flaw_total=self._rating_total(self.merit_flaw_formset),
+            ratio=ratio,
+            size=size,
         )
-
-        if points_remaining <= 0:
-            raise forms.ValidationError(
-                "Node invalid: spend fewer points on merits/flaws, resonance, size, or ratio"
-            )
-
-        if ratio == -2:
-            ratio = 0.0
-        elif ratio == -1:
-            ratio = 0.25
-        elif ratio == 0:
-            ratio = 0.5
-        elif ratio == 1:
-            ratio = 0.75
-        elif ratio == 2:
-            ratio = 1.0
-
-        self.quintessence_per_week = int(points_remaining * float(ratio))
-        self.tass_per_week = points_remaining - self.quintessence_per_week
-
         return cleaned_data
+
+    @staticmethod
+    def _rating_total(formset):
+        """Sum each submitted row after verifying that Django will save it."""
+        existing_ids = {row.pk for row in formset.get_queryset()}
+        initial_ids = [form.instance.pk for form in formset.initial_forms]
+        if len(initial_ids) != len(existing_ids) or set(initial_ids) != existing_ids:
+            raise forms.ValidationError("Node ratings changed. Reload the form and try again.")
+        return sum(
+            form.cleaned_data.get("rating", 0)
+            for form in formset
+            if form.cleaned_data and not form.cleaned_data.get("DELETE", False)
+        )

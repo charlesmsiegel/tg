@@ -17,7 +17,7 @@ Source: [`locations/models/mage/node.py`](../models/mage/node.py).
 | `rank` | int 0–10 | The node's rating (validators and a `CheckConstraint`) |
 | `size` | `SizeChoices` | -2 Household Object, -1 Small Room, 0 Average Room (default), 1 Small Building, 2 Large Building |
 | `ratio` | `RatioChoices` | -2 "0.0", -1 "0.25", 0 "0.5" (default), 1 "0.75", 2 "1.0": the share of output that is Quintessence |
-| `points` | int 0–100 | Set to `3 × rank` by `set_rank()`; `NodeForm` does not set it |
+| `points` | int 0–100 | Base budget of `3 × rank`, set by `set_rank()`, `NodeForm.save()` and `update_output()` |
 | `quintessence_per_week`, `tass_per_week` | int 0–100 | Weekly output |
 | `quintessence_form`, `tass_form` | text | What the Quintessence and Tass look like |
 | `merits_and_flaws` | M2M `characters.MeritFlaw` through `NodeMeritFlawRating` (rating -10 to 10) | |
@@ -33,16 +33,20 @@ Model helpers:
 - `has_resonance()` is true when total Resonance is at least `rank`.
 - `filter_mf(minimum, maximum)` narrows `MeritFlawBlock.filter_mfs()` to merits and
   flaws whose ratings fall in the range.
-- `update_output()` splits `points` into Quintessence (`int(points × ratio)`) and Tass
-  (the rest), using the ratio's label as the fraction.
+- `update_output()` reads the saved Resonance and merit/flaw rating rows, validates
+  the budget and updates the base points and weekly output on the model instance.
+  It raises `ValidationError` for an invalid saved budget. Call `save()` to persist
+  a successful recalculation.
 - `resonance_postprocessing()` adds two dots of "Corrupted" Resonance when the node has
   the Corrupted flaw, and one Resonance matching the Sphere of each "Sphere Attuned (…)"
   merit.
 - `set_output_forms()`, `has_output_forms()`, `has_output()`, `set_ratio()`,
   `set_size()`.
 
-`update_output()` and `resonance_postprocessing()` are model helpers; `NodeForm` does
-not call them and computes the output itself.
+`Node.calculate_weekly_output()` applies the same budget and output rules to the
+form's submitted totals and to the model's saved totals. The ratio fractions come
+from `Node.RATIO_VALUES`. Related ratings can be attached after creating the Node;
+explicit recalculation validates their totals when the budget is ready.
 
 A chantry's `nodes` field (related name `chantry_nodes`) lists the nodes it holds; see
 [chantries](chantries.md).
@@ -72,7 +76,10 @@ Model fields: `name`, `rank`, `description`, `ratio`, `size`, `quintessence_form
 | `NodeMeritFlawRatingFormSet` | `merit_flaw` | `mf` chained to `rating`; the merits and flaws offered are those allowed for the `node` `ObjectType` (created if missing), and the rating choices are that merit or flaw's `ratings` |
 | `RealityZonePracticeRatingFormSet` | `reality_zone` | `practice`, `rating` -5 to 5; see [reality zones](#reality-zones) |
 
-`is_valid()` requires the form and all three formsets to be valid.
+`is_valid()` requires the form and its editable formsets to be valid. The Resonance
+and merit/flaw formsets must account for each existing rating row exactly once.
+A selected merit or flaw needs a rating. A rating whose merit or flaw was deleted
+retains its saved value when the blank row is submitted unchanged.
 
 ### Validation (`clean()`)
 
@@ -98,12 +105,22 @@ quintessence_per_week = int(points_remaining × ratio fraction)   # 0.0, 0.25, 0
 tass_per_week         = points_remaining − quintessence_per_week
 ```
 
+Both outputs must fit their model fields' 0–100 range.
+
 ### Saving
 
-`save(commit=True)` saves the node with the computed output, saves the Resonance and
-merit/flaw formsets against it, links its reality zone and saves the practice ratings.
+`save()` validates the form before preparing the Node and raises `ValueError` for
+invalid data. `save(commit=True)` saves the Node with its base points and computed
+output, its Resonance and merit/flaw ratings, and its editable reality zone in one
+transaction. Recalculating from the saved rows keeps stored output consistent when
+an earlier edit changed a rating that the current submission left untouched.
+If the combined edits exceed the budget, the update rolls back and the edit page
+shows the validation error. An older Node gets current budget and output values on
+its next valid form save. Correct any existing rating shortfall or overspend in the
+same edit.
 It reuses an existing zone without renaming it; otherwise it creates a neutrally named
-`Reality Zone`. `commit=False` does not save the zone or its ratings.
+`Reality Zone`. `commit=False` returns the prepared Node with its budget and weekly
+output for the caller to save.
 
 ### Views
 
