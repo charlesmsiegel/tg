@@ -1,22 +1,13 @@
-from typing import Any
-
 from django.views.generic import CreateView, DetailView
 
 from core.mixins import prepare_created_object
-from items.models.mage import WonderResonanceRating
 from items.registry import registry
 
+from .resonance import WonderResonanceContextMixin
 
-class _WonderDetailView(DetailView):
 
-    def get_context_data(self, **kwargs) -> dict[str, Any]:
-        context = super().get_context_data(**kwargs)
-        context["resonance"] = (
-            WonderResonanceRating.objects.filter(wonder=self.object)
-            .select_related("resonance")
-            .order_by("resonance__name")
-        )
-        return context
+class _WonderDetailView(WonderResonanceContextMixin, DetailView):
+    pass
 
 
 WonderDetailView = registry.view("items.Wonder", "detail")
