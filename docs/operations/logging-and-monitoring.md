@@ -1,18 +1,18 @@
 # Logging and monitoring
 
 This page describes where the application writes logs in each environment, which loggers
-the code uses, how error notification by email is (and is not) wired, what to watch on a
+the code uses, how error email reaches administrators, what to watch on a
 production host, and the management commands that produce health and audit reports. It is
 for operators, and for developers adding log calls.
 
 ## Logging configuration
 
-`LOGGING` is defined in [`tg/settings/base.py`](../../tg/settings/base.py) and modified by
-[`tg/settings/development.py`](../../tg/settings/development.py) and
-[`tg/settings/production.py`](../../tg/settings/production.py). All file handlers write under
-`logs/` in the repository root. The directory is kept in git (it holds only a `.gitignore`
-that ignores `*.log` and `*.log.*`); the handlers open their files when settings load, so the
-process fails to start if `logs/` is missing or not writable.
+[`Development settings`](../../tg/settings/development.py) and
+[`production settings`](../../tg/settings/production.py) each build a fresh `LOGGING`
+dictionary with a shared builder. The builder creates `logs/` under the repository root
+before Django opens the handlers. The process needs permission to create the directory
+if it is missing and write the files in it. The checkout retains `logs/.gitignore` to
+exclude active files and rotation backups.
 
 ### Formatters
 
@@ -26,58 +26,57 @@ process fails to start if `logs/` is missing or not writable.
 
 | Handler | Development | Production |
 |---------|-------------|------------|
-| `console` | stderr, `INFO`, `simple` | same |
-| `console_debug` | stderr, `INFO`, `verbose`, only when `DEBUG` is true | never emits (`require_debug_true`) |
-| `file` | `logs/debug.log`, `FileHandler`, `DEBUG`, `verbose` | `logs/app.log`, `RotatingFileHandler`, `INFO`, 10 MB x 10 backups |
-| `error_file` | `logs/error.log`, `FileHandler`, `ERROR`, `detailed` | `logs/error.log`, `RotatingFileHandler`, 10 MB x 10 backups |
-| `warning_file` | `logs/warning.log`, `FileHandler`, `WARNING` (attached to no logger) | `logs/warning.log`, `RotatingFileHandler`, 5 MB x 5 backups |
+| `console` | stderr, `INFO`, `verbose` | stderr, `INFO`, `simple` |
+| `console_sql` | stderr, `DEBUG`, `simple`, with `DJANGO_LOG_SQL` enabled and `DEBUG` true | — |
+| `file` | `logs/debug.log`, `DEBUG`, `verbose`, 10 MiB with 5 backups | `logs/app.log`, `INFO`, `verbose`, 10 MiB with 10 backups |
+| `error_file` | `logs/error.log`, `ERROR`, `detailed`, 10 MiB with 5 backups | `logs/error.log`, `ERROR`, `detailed`, 10 MiB with 10 backups |
+| `warning_file` | — | `logs/warning.log`, `WARNING`, `verbose`, 5 MiB with 5 backups |
 | `null` | discards | discards |
+| `mail_admins` | — | emails `ADMINS` at `ERROR` and above while `DEBUG` is off |
 
-In development `logs/warning.log` is created but stays empty, because no logger uses
-`warning_file` there. Development log files are never rotated.
+All file handlers use `RotatingFileHandler`.
 
 ### Loggers
 
-Every configured logger has `propagate: False`.
+Every configured logger has `propagate: False`. The builder adds `tg` and each
+installed app whose package lives in the project checkout. These are currently
+`accounts`, `characters`, `core`, `game`, `items`, `locations`, `tg_schema`, and
+`widgets`.
 
 | Logger | Handlers | Level (dev) | Level (prod) |
 |--------|----------|-------------|--------------|
-| `django` | `console`, `file` | `INFO` | `WARNING` |
-| `django.request` | `error_file`, `console` | `ERROR` | `ERROR` |
+| `django` | `console`, `file`, plus `mail_admins` in production | `INFO` | `WARNING` |
+| `django.request` | `error_file`, `console`, plus `mail_admins` in production | `ERROR` | `ERROR` |
 | `django.security` | `error_file`, `console` | `WARNING` | `WARNING` |
 | `django.template` | `console` | `INFO` | `INFO` |
-| `django.db.backends` | dev: `console_debug`; prod: `null` | `DEBUG` | `INFO` |
-| `tg`, `accounts`, `characters`, `game`, `items`, `locations`, `core` | `console`, `file`, `error_file`; plus `console_debug` in dev, `warning_file` in prod | `DEBUG` | `INFO` |
-| `tg_schema` | `console`, `file`, `error_file` | `INFO` | `INFO` |
+| `django.db.backends` | `null` by default, `console_sql` with `DJANGO_LOG_SQL` enabled in development | `INFO` (`DEBUG` with SQL logging enabled) | `INFO` |
+| Project loggers | `console`, `file`, `error_file`, plus `warning_file` and `mail_admins` in production | `DEBUG` | `INFO` |
 
 Consequences worth knowing:
 
 - The `tg_schema` logger records missing live models and fields, and missing tables
-  when guarded column additions skip them. Look in the console or `logs/debug.log`.
+  when guarded column additions skip them. Look in the console or the main file
+  (`logs/debug.log` in development, `logs/app.log` in production).
 
 - Django logs suspicious requests (for example a disallowed `Host` header) on
   `django.security.<ExceptionName>` at `ERROR`, so they reach `logs/error.log`. `django.request`
   logs 4xx responses at `WARNING`, below its `ERROR` level, so 403s and 404s are not recorded;
   5xx responses are.
-- In development the app loggers have both `console` and `console_debug`, so each `INFO` or
-  higher message from them appears twice on the console.
-- `django.db.backends` goes to `null`, so SQL statements are not logged, unless development
-  runs with `DJANGO_LOG_SQL=True`, which prints them to the console through a `DEBUG`-level
-  `console_sql` handler.
+- Development sends each project record at `INFO` and above to one verbose console handler.
+- To log SQL statements in development, set `DJANGO_LOG_SQL=True`. The `console_sql` handler
+  sends statements at `DEBUG` to the console while Django's `DEBUG` setting is true.
 - `django.db.backends` also carries errors from `transaction.on_commit(..., robust=True)`
   callbacks (Django logs them on `django.db.backends.base`), and in production that logger
   goes to `null`. Code whose on-commit failures matter logs them itself: a failed scene-chat
   broadcast ([`game/scene_chat.py`](../../game/scene_chat.py)) is logged on
   `game.scene_chat`.
-- Loggers that are not configured (`daphne`, `channels`, `django.server`, third-party
-  libraries) propagate to the root logger, which has no handlers; Python then prints their
-  `WARNING` and higher records to stderr. Daphne's access log is separate and controlled by its
-  `--access-log` option.
+- Daphne's access log is separate and controlled by its `--access-log` option.
+  The installed systemd service sends it to the journal.
 
 ### Loggers used in the code
 
-Modules log with `logging.getLogger(__name__)`, so records are handled by the app logger
-matching the first component of the module path (`game.consumers` by `game`, and so on).
+Modules log with `logging.getLogger(__name__)`. The app logger handles records from
+its modules, for example `game` handles `game.consumers`.
 
 | Module | Level | What is logged |
 |--------|-------|----------------|
@@ -97,9 +96,8 @@ A failed scene broadcast does not fail the post or action that sent it.
 Unhandled exceptions in views are logged by Django on `django.request` at `ERROR`, which is what
 fills `logs/error.log` in normal operation.
 
-When you add logging, use `logging.getLogger(__name__)` in a module under one of the seven
-configured app packages so that the record reaches the files; use `logger.exception(...)` or
-`exc_info=True` for errors so the traceback is kept.
+Use `logging.getLogger(__name__)` in project modules so records reach the configured
+app logger. Use `logger.exception(...)` or `exc_info=True` to include a traceback.
 
 ## Admins and error email
 
@@ -107,13 +105,12 @@ configured app packages so that the record reaches the files; use `logger.except
 `MANAGERS = ADMINS`. Each entry is a plain address, which becomes `("Admin", address)`, or
 `Name <address>`, which becomes `("Name", address)`.
 
-The project's `LOGGING` replaces Django's default `django` and `django.request` handlers, so
-`production.py` adds Django's `mail_admins` handler (`django.utils.log.AdminEmailHandler`,
-level `ERROR`, only when `DEBUG` is off) back to both loggers. Every unhandled request error
-(a 500) is then emailed to `ADMINS` with its traceback, as well as written to
-`logs/error.log` and the console. The mail is sent from `SERVER_EMAIL` through
-`EMAIL_BACKEND`, so both must be set for it to arrive; with `ADMIN_EMAILS` empty nothing is
-sent.
+In production, Django's `mail_admins` handler (`django.utils.log.AdminEmailHandler`)
+sends `ERROR` and higher from `django`, `django.request`, and every project logger to
+`ADMINS` while `DEBUG` is off. This covers unhandled request errors and errors logged
+by project code, including background operations. Messages include a traceback when
+the record includes exception information. Mail is sent from `SERVER_EMAIL` through
+`EMAIL_BACKEND`. Delivery requires a configured backend and a nonempty `ADMIN_EMAILS` list.
 
 ## What to monitor
 
@@ -126,7 +123,7 @@ these from outside:
 | Redis | Cache, sessions and channel layer ([Deployment](deployment.md#redis)) | `redis-cli ping`; users suddenly logged out; scene chat stops updating live. Cache errors are suppressed (`IGNORE_EXCEPTIONS`), so the application logs do not show a Redis outage. |
 | WebSockets through the proxy | Live scene chat | Open a scene page: the connection state shows in the page (`data-ws-state`). Handshake failures appear in the proxy and Daphne logs, not in `logs/`. |
 | Disk: `db.sqlite3` and its directory | SQLite needs space for the database and its journal | Free space on the volume; write errors in `logs/error.log` |
-| Disk: `logs/` | Production rotation bounds `app.log` and `error.log` at about 110 MB each and `warning.log` at about 30 MB; development files grow without limit | Directory size |
+| Disk: `logs/` | With backups, production rotation uses about 110 MiB each for `app.log` and `error.log` and 30 MiB for `warning.log`. Development uses about 60 MiB each for `debug.log` and `error.log` | Directory size |
 | Disk: `media/` | Uploaded images accumulate | Directory size |
 | `logs/error.log` | Unhandled exceptions from views (`django.request`) and app errors | New entries |
 

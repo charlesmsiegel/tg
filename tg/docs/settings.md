@@ -53,7 +53,7 @@ Settings shared by both environments. The main groups:
 | Auth | `LOGIN_URL = "login"`, `LOGIN_REDIRECT_URL` and `LOGOUT_REDIRECT_URL` `"core:home"`, four password validators, `PASSWORD_RESET_TIMEOUT` (default 3600 s), `AUTH_THROTTLE_LIMIT` / `AUTH_THROTTLE_CLIENT_LIMIT` / `AUTH_THROTTLE_WINDOW` (10 posts per account, 50 per address, per 300 s to log in, sign up, password reset) |
 | E-mail | `EMAIL_BACKEND` (default console), `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_TIMEOUT`, `DEFAULT_FROM_EMAIL`, `SERVER_EMAIL`, all from the environment |
 | Gamelines | `GAMELINES` maps codes to `name`, `app_name`, `implemented`, and the optional `umbrella` marker. `GAMELINE_CHOICES`, `IMPLEMENTED_GAMELINES`, and `UMBRELLA_GAMELINE` are derived from it. |
-| Logging | Formatters, handlers writing to `logs/debug.log`, `logs/error.log`, `logs/warning.log`, and loggers for Django and each project app |
+| Logging | Shared configuration inputs for the development and production logging builder |
 | Tests | `TEST_RUNNER = "tg.test_runner.LocalMigrationTestRunner"` |
 | Other | `LANGUAGE_CODE = "en-us"`, `TIME_ZONE = "America/Los_Angeles"`, `USE_TZ = True`, `DEFAULT_AUTO_FIELD = BigAutoField` |
 
@@ -84,8 +84,9 @@ gameline = models.CharField(
 - If `debug_toolbar` can be imported: adds it to `INSTALLED_APPS` and its middleware
   first, sets `INTERNAL_IPS`, and shows the toolbar only to signed-in staff or superusers
   (`show_toolbar_callback`).
-- Logging: project loggers at `DEBUG` with the verbose console handler; SQL queries
-  (`django.db.backends`) to the console only when `DJANGO_LOG_SQL=True`.
+- Project loggers run at `DEBUG`. They write to rotating `logs/debug.log` and
+  `logs/error.log` files and send `INFO` and higher to one verbose console handler.
+  Set `DJANGO_LOG_SQL=True` to also send SQL queries to the console.
 - `CACHES`: `LocMemCache`, 5-minute default timeout, 1000 entries.
 - `CHANNEL_LAYERS`: `channels.layers.InMemoryChannelLayer` for local, single-process use.
 
@@ -113,17 +114,19 @@ gameline = models.CharField(
   `redis://127.0.0.1:6379/1`), key prefix `tg`, `IGNORE_EXCEPTIONS = True` so a Redis
   outage does not raise.
 - Channel layer: `channels_redis` at `REDIS_URL` (default database 0).
-- Logging: rotating files `logs/app.log`, `logs/error.log`, `logs/warning.log`; Django
-  at `WARNING`, project loggers at `INFO`; a `mail_admins` handler
-  (`AdminEmailHandler`, `ERROR`) on the `django` and `django.request` loggers, so
-  unhandled request errors are mailed to `ADMINS`.
+- Logging rotates `logs/app.log`, `logs/error.log`, and `logs/warning.log`.
+  Project loggers run at `INFO`. The `mail_admins` handler sends `ERROR` and higher
+  from Django's `django` and `django.request` loggers and all project loggers to `ADMINS`.
 - `ADMINS` and `MANAGERS` from `ADMIN_EMAILS` (comma-separated). Each entry is
   `address` or `Name <address>`; a plain address becomes `("Admin", address)`.
 - Template loaders: not set. With `DEBUG = False` Django wraps the filesystem and
   app-directories loaders in the cached loader itself. (Setting `loaders` beside
   `APP_DIRS = True` raises `ImproperlyConfigured`.)
 
-The file handlers need a `logs/` directory under `BASE_DIR`.
+Each environment builds a fresh `LOGGING` dictionary for `tg` and the local app
+packages in `INSTALLED_APPS`. The builder creates `logs/` under `BASE_DIR` before
+Django opens the files. The running user needs permission to create it if missing
+and write its files. See [Logging and monitoring](../../docs/operations/logging-and-monitoring.md).
 
 ## Environment variables
 

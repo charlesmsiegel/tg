@@ -157,9 +157,9 @@ the superuser. Use one of those host names rather than `[::1]`: the development
 `ALLOWED_HOSTS` does not include it, and the websocket origin check depends on
 `ALLOWED_HOSTS` (see [Local development](local-development.md)).
 
-The logging configuration writes to `logs/debug.log`, `logs/error.log` and
-`logs/warning.log`. The `logs/` directory is kept in git (it holds only a `.gitignore`);
-if it is missing, Django fails to start because the file handlers cannot open their files.
+Development logging writes to `logs/debug.log` and `logs/error.log`. The logging
+configuration creates `logs/` if needed. The running user needs permission to create
+the directory and write its files.
 
 ## Reset or update an existing installation
 

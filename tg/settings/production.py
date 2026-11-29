@@ -11,7 +11,7 @@ from email.utils import parseaddr
 from django.core.exceptions import ImproperlyConfigured
 
 from .base import *  # noqa: F403, F401
-from .base import env_bool, env_int, env_list
+from .base import build_logging, env_bool, env_int, env_list
 
 # SECURITY WARNING: SECRET_KEY must be set in environment variables for production
 # This will raise an ImproperlyConfigured error if SECRET_KEY is not set
@@ -63,9 +63,7 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 # ===============
 
 # Require CSRF token for unsafe HTTP methods
-CSRF_COOKIE_HTTPONLY = False  # Must be False for AJAX requests to read it
 CSRF_COOKIE_SAMESITE = "Strict"
-CSRF_COOKIE_NAME = "csrftoken"
 
 # Trusted origins for CSRF (for cross-origin requests)
 # Set this to your actual domain(s)
@@ -75,7 +73,6 @@ CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 # ================
 
 # Session cookies
-SESSION_COOKIE_NAME = "sessionid"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = env_int("SESSION_COOKIE_AGE", 1209600)  # 2 weeks default
@@ -94,8 +91,7 @@ SECURE_REFERRER_POLICY = "same-origin"
 # Override the SQLite database with PostgreSQL or MySQL for production
 # Uncomment and configure based on your database choice:
 
-# Enable connection pooling for base database configuration
-# This reuses database connections instead of opening new ones for each request
+# Keep database connections open for reuse up to this many seconds.
 DATABASES["default"]["CONN_MAX_AGE"] = env_int("DB_CONN_MAX_AGE", 600)  # noqa: F405
 
 # PostgreSQL example:
@@ -156,60 +152,6 @@ STORAGES = {
 # AWS_S3_REGION_NAME = os.environ.get("AWS_S3_REGION_NAME", "us-east-1")
 # AWS_S3_CUSTOM_DOMAIN = f"{AWS_STORAGE_BUCKET_NAME}.s3.amazonaws.com"
 
-# Logging Configuration for Production
-# =====================================
-# Uses rotating file handlers to prevent log files from growing too large
-# Keeps logs organized with separate files for errors and general logs
-
-from logging.handlers import RotatingFileHandler  # noqa: E402, F401
-
-# Replace file handlers with rotating file handlers for production
-LOGGING["handlers"]["file"] = {  # noqa: F405
-    "level": "INFO",
-    "class": "logging.handlers.RotatingFileHandler",
-    "filename": BASE_DIR / "logs" / "app.log",  # noqa: F405
-    "formatter": "verbose",
-    "maxBytes": 10 * 1024 * 1024,  # 10 MB
-    "backupCount": 10,  # Keep 10 backup files
-}
-
-LOGGING["handlers"]["error_file"] = {  # noqa: F405
-    "level": "ERROR",
-    "class": "logging.handlers.RotatingFileHandler",
-    "filename": BASE_DIR / "logs" / "error.log",  # noqa: F405
-    "formatter": "detailed",
-    "maxBytes": 10 * 1024 * 1024,  # 10 MB
-    "backupCount": 10,
-}
-
-LOGGING["handlers"]["warning_file"] = {  # noqa: F405
-    "level": "WARNING",
-    "class": "logging.handlers.RotatingFileHandler",
-    "filename": BASE_DIR / "logs" / "warning.log",  # noqa: F405
-    "formatter": "verbose",
-    "maxBytes": 5 * 1024 * 1024,  # 5 MB
-    "backupCount": 5,
-}
-
-# Set production log levels (less verbose than development)
-LOGGING["loggers"]["django"]["level"] = "WARNING"  # noqa: F405
-LOGGING["loggers"]["django.request"]["level"] = "ERROR"  # noqa: F405
-LOGGING["loggers"]["django.security"]["level"] = "WARNING"  # noqa: F405
-LOGGING["loggers"]["tg"]["level"] = "INFO"  # noqa: F405
-
-# Set all app loggers to INFO in production
-LOGGING["loggers"]["accounts"]["level"] = "INFO"  # noqa: F405
-LOGGING["loggers"]["characters"]["level"] = "INFO"  # noqa: F405
-LOGGING["loggers"]["game"]["level"] = "INFO"  # noqa: F405
-LOGGING["loggers"]["items"]["level"] = "INFO"  # noqa: F405
-LOGGING["loggers"]["locations"]["level"] = "INFO"  # noqa: F405
-LOGGING["loggers"]["core"]["level"] = "INFO"  # noqa: F405
-
-# Add warning_file handler to all app loggers
-for logger_name in ["tg", "accounts", "characters", "game", "items", "locations", "core"]:
-    if "warning_file" not in LOGGING["loggers"][logger_name]["handlers"]:  # noqa: F405
-        LOGGING["loggers"][logger_name]["handlers"].append("warning_file")  # noqa: F405
-
 # Admin Email Notifications
 # =========================
 # Configure ADMINS to receive error notifications via email
@@ -223,16 +165,7 @@ ADMINS = [
 
 MANAGERS = ADMINS
 
-# Mail unhandled request errors (500s) to ADMINS, as Django's default logging does.
-# The "django" and "django.request" loggers above replace Django's defaults, so the
-# handler has to be added back explicitly.
-LOGGING["handlers"]["mail_admins"] = {  # noqa: F405
-    "level": "ERROR",
-    "class": "django.utils.log.AdminEmailHandler",
-    "filters": ["require_debug_false"],
-}
-for logger_name in ["django", "django.request"]:
-    LOGGING["loggers"][logger_name]["handlers"].append("mail_admins")  # noqa: F405
+LOGGING = build_logging(INSTALLED_APPS, production=True)  # noqa: F405
 
 # Cache Configuration
 # ===================

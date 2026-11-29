@@ -298,151 +298,127 @@ IMPLEMENTED_GAMELINES = [
     code for code, line in GAMELINES.items() if line["implemented"] and code != UMBRELLA_GAMELINE
 ]
 
-# Logging Configuration
-# ======================
-# Comprehensive logging setup with per-app loggers and multiple handlers
-# Environment-specific overrides are in development.py and production.py
 
-LOGGING = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "formatters": {
-        "verbose": {
-            "format": "[{levelname}] {asctime} {name} {module}.{funcName}:{lineno} - {message}",
-            "style": "{",
-            "datefmt": "%Y-%m-%d %H:%M:%S",
-        },
-        "simple": {
-            "format": "[{levelname}] {name} - {message}",
-            "style": "{",
-        },
-        "detailed": {
-            "format": "[{levelname}] {asctime} [{process:d}:{thread:d}] {name} {pathname}:{lineno} - {message}",
-            "style": "{",
-            "datefmt": "%Y-%m-%d %H:%M:%S",
-        },
-    },
-    "filters": {
-        "require_debug_false": {
-            "()": "django.utils.log.RequireDebugFalse",
-        },
-        "require_debug_true": {
-            "()": "django.utils.log.RequireDebugTrue",
-        },
-    },
-    "handlers": {
-        # Console handler for all output (INFO and above)
+def build_logging(installed_apps, *, production=False, log_sql=False, log_dir=BASE_DIR / "logs"):
+    """Build fresh logging settings for the project apps in this checkout."""
+    log_dir.mkdir(parents=True, exist_ok=True)
+    # Local AppConfig classes live in apps.py. Resolve their package names
+    # without importing app code while Django is still loading settings.
+    app_modules = (entry.partition(".apps.")[0] for entry in installed_apps)
+    project_apps = [
+        name for name in app_modules if BASE_DIR.joinpath(*name.split("."), "__init__.py").is_file()
+    ]
+    app_level = "INFO" if production else "DEBUG"
+    backups = 10 if production else 5
+
+    def rotating_file(filename, level, formatter, max_mb=10, backup_count=backups):
+        return {
+            "class": "logging.handlers.RotatingFileHandler",
+            "filename": log_dir / filename,
+            "level": level,
+            "formatter": formatter,
+            "maxBytes": max_mb * 1024 * 1024,
+            "backupCount": backup_count,
+        }
+
+    handlers = {
         "console": {
             "level": "INFO",
             "class": "logging.StreamHandler",
-            "formatter": "simple",
+            "formatter": "simple" if production else "verbose",
         },
-        # Debug console handler (only in DEBUG mode)
-        "console_debug": {
-            "level": "INFO",
-            "class": "logging.StreamHandler",
-            "formatter": "verbose",
-            "filters": ["require_debug_true"],
-        },
-        # General file handler for all logs
-        "file": {
-            "level": "DEBUG",
-            "class": "logging.FileHandler",
-            "filename": BASE_DIR / "logs" / "debug.log",
-            "formatter": "verbose",
-        },
-        # Error file handler for ERROR and above
-        "error_file": {
+        "file": rotating_file("app.log" if production else "debug.log", app_level, "verbose"),
+        "error_file": rotating_file("error.log", "ERROR", "detailed"),
+        "null": {"class": "logging.NullHandler"},
+    }
+    app_handlers = ["console", "file", "error_file"]
+    mail_handlers = []
+    if production:
+        handlers["warning_file"] = rotating_file("warning.log", "WARNING", "verbose", 5, 5)
+        handlers["mail_admins"] = {
             "level": "ERROR",
-            "class": "logging.FileHandler",
-            "filename": BASE_DIR / "logs" / "error.log",
-            "formatter": "detailed",
-        },
-        # Warning file handler for WARNING and above
-        "warning_file": {
-            "level": "WARNING",
-            "class": "logging.FileHandler",
-            "filename": BASE_DIR / "logs" / "warning.log",
-            "formatter": "verbose",
-        },
-        # Null handler to suppress logs when needed
-        "null": {
-            "class": "logging.NullHandler",
-        },
-    },
-    "loggers": {
-        # Django core logger
+            "class": "django.utils.log.AdminEmailHandler",
+            "filters": ["require_debug_false"],
+        }
+        mail_handlers.append("mail_admins")
+        app_handlers.extend(("warning_file", "mail_admins"))
+
+    loggers = {
         "django": {
-            "handlers": ["console", "file"],
-            "level": "INFO",
+            "handlers": ["console", "file", *mail_handlers],
+            "level": "WARNING" if production else "INFO",
             "propagate": False,
         },
-        # Django request logger (useful for debugging request/response issues)
         "django.request": {
-            "handlers": ["error_file", "console"],
+            "handlers": ["error_file", "console", *mail_handlers],
             "level": "ERROR",
             "propagate": False,
         },
-        # Django database logger: SQL statements are logged at DEBUG, and only while DEBUG is
-        # on. development.py prints them when DJANGO_LOG_SQL=True.
         "django.db.backends": {
             "handlers": ["null"],
             "level": "INFO",
             "propagate": False,
         },
-        # Django security logger
         "django.security": {
             "handlers": ["error_file", "console"],
             "level": "WARNING",
             "propagate": False,
         },
-        # Django template logger
         "django.template": {
             "handlers": ["console"],
             "level": "INFO",
             "propagate": False,
         },
-        # Root project logger
-        "tg": {
-            "handlers": ["console", "file", "error_file"],
+    }
+    if log_sql:
+        handlers["console_sql"] = {
+            "level": "DEBUG",
+            "class": "logging.StreamHandler",
+            "formatter": "simple",
+            "filters": ["require_debug_true"],
+        }
+        loggers["django.db.backends"] = {
+            "handlers": ["console_sql"],
             "level": "DEBUG",
             "propagate": False,
-        },
-        # Per-app loggers
-        "accounts": {
-            "handlers": ["console", "file", "error_file"],
-            "level": "DEBUG",
+        }
+
+    for name in ("tg", *project_apps):
+        loggers[name] = {
+            "handlers": app_handlers.copy(),
+            "level": app_level,
             "propagate": False,
+        }
+
+    return {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {
+            "verbose": {
+                "format": "[{levelname}] {asctime} {name} {module}.{funcName}:{lineno} - {message}",
+                "style": "{",
+                "datefmt": "%Y-%m-%d %H:%M:%S",
+            },
+            "simple": {
+                "format": "[{levelname}] {name} - {message}",
+                "style": "{",
+            },
+            "detailed": {
+                "format": (
+                    "[{levelname}] {asctime} [{process:d}:{thread:d}] "
+                    "{name} {pathname}:{lineno} - {message}"
+                ),
+                "style": "{",
+                "datefmt": "%Y-%m-%d %H:%M:%S",
+            },
         },
-        "characters": {
-            "handlers": ["console", "file", "error_file"],
-            "level": "DEBUG",
-            "propagate": False,
+        "filters": {
+            "require_debug_false": {"()": "django.utils.log.RequireDebugFalse"},
+            "require_debug_true": {"()": "django.utils.log.RequireDebugTrue"},
         },
-        "game": {
-            "handlers": ["console", "file", "error_file"],
-            "level": "DEBUG",
-            "propagate": False,
-        },
-        "items": {
-            "handlers": ["console", "file", "error_file"],
-            "level": "DEBUG",
-            "propagate": False,
-        },
-        "locations": {
-            "handlers": ["console", "file", "error_file"],
-            "level": "DEBUG",
-            "propagate": False,
-        },
-        "core": {
-            "handlers": ["console", "file", "error_file"],
-            "level": "DEBUG",
-            "propagate": False,
-        },
-        "tg_schema": {
-            "handlers": ["console", "file", "error_file"],
-            "level": "INFO",
-            "propagate": False,
-        },
-    },
-}
+        "handlers": handlers,
+        "loggers": loggers,
+    }
+
+
+LOGGING = build_logging(INSTALLED_APPS)

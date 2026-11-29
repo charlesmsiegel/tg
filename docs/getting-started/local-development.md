@@ -111,18 +111,17 @@ The flow itself is described in
 
 ## Logging in development
 
-`base.py` defines the handlers; `development.py` adjusts levels:
+Development settings build the logging configuration.
 
-- Project loggers (`tg`, `accounts`, `characters`, `game`, `items`, `locations`, `core`)
-  log at `DEBUG` to `logs/debug.log`, errors to `logs/error.log`, and `INFO` and above to
-  the console. Development adds the verbose `console_debug` handler to each of them, so
-  their `INFO` messages appear twice on the console, once per format.
+- `tg` and each installed local app write records at `DEBUG` and above to
+  `logs/debug.log`, `ERROR` and above to `logs/error.log`, and `INFO` and above to the
+  console in verbose format. Both files rotate at 10 MiB with five backups.
 - SQL queries are not printed by default (`django.db.backends` goes to the `null`
   handler). Set `DJANGO_LOG_SQL=True` to print every query to the console at `DEBUG`, or
   use the debug toolbar's SQL panel or `debugsqlshell`.
-- `logs/warning.log` is defined but no development logger writes to it.
 
-The `logs/` directory must exist (it is kept in git with its own `.gitignore`).
+The logging configuration creates `logs/` if needed. The running user needs
+permission to create the directory and write its files.
 
 ## Everyday commands
 

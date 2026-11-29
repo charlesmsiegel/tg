@@ -95,13 +95,10 @@ the server instead. `delete_pattern` does not exist on `LocMemCache`.
 
 ## Log rotation
 
-In production, `RotatingFileHandler` rotates `logs/app.log` and `logs/error.log` at 10 MB
-(10 backups) and `logs/warning.log` at 5 MB (5 backups); nothing else is needed. In
-development `logs/debug.log`, `logs/error.log` and `logs/warning.log` are plain `FileHandler`
-files that grow without limit; truncate them while the server is stopped (`: > logs/debug.log`).
-If you use an external rotator such as `logrotate` on the development files or on Daphne's
-access log, use copy-and-truncate: the handlers keep their files open. Details are in
-[Logging and monitoring](logging-and-monitoring.md).
+In production, `RotatingFileHandler` rotates `logs/app.log` and `logs/error.log` at
+10 MiB with ten backups and `logs/warning.log` at 5 MiB with five backups. Development
+rotates `logs/debug.log` and `logs/error.log` at 10 MiB with five backups. Each set of files
+should have one writer process. See [Logging and monitoring](logging-and-monitoring.md).
 
 Development uses database sessions, so `python manage.py clearsessions` removes expired ones
 there. Production sessions are cache entries that expire by themselves.
