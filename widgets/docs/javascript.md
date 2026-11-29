@@ -131,20 +131,30 @@ API: `OptionMetadata.get(selectOrSelector)`, `OptionMetadata.isTrue(select, key)
 | `data-formset-empty-form="<id>"` | Id of the empty-form template (default `empty_<prefix>_form`) |
 | `data-formset-animate="true"` | Fade rows in and out |
 | `data-formset-add="<prefix>"` | Add button |
-| `data-formset-remove="<prefix>"` | Remove button inside a row |
-| `data-formset-form` | A row |
+| `data-formset-remove="<prefix>"` | Remove button inside a row owned by the container for this prefix |
+| `data-formset-form` | Required marker on each row, including the empty-form template |
 
 **Add** copies the empty form's inner HTML, replaces `__prefix__` with the current
 `TOTAL_FORMS` value, appends the row, increments `id_<prefix>-TOTAL_FORMS`, re-runs
 `ChainedSelect.init()` and `ConditionalFields.init()`, and dispatches `formset:widgetsInit`
 on the row and `formset:added` (`detail = {prefix, index, form}`) on the container.
 
-**Remove** finds the row (`[data-formset-form]`, or a few fallbacks). If the row has a
-`-DELETE` checkbox (a saved record), it ticks it and hides the row, so Django deletes the
-record on save. Otherwise it removes the row, renumbers every remaining row (hidden
-deleted rows included, since they are still submitted) to `0..n-1` in their `name`,
-`id`, `label[for]` and `data-prefix` values, and sets `TOTAL_FORMS` to `n`. It
-dispatches `formset:removed` (`detail = {prefix, form, deleted}`) on `document`.
+**Remove** looks for the button's nearest `[data-formset-form]` row. The row
+must belong to the formset container named by the button's prefix. A missing row
+marker or a different owning container leaves the DOM as it is.
+
+Django's `INITIAL_FORMS` management value sets the boundary between initial and
+extra rows. Initial rows keep their original indices, including rows without a
+primary key. When a row has its own `DELETE` checkbox, Remove checks it and hides
+the row so it stays in the POST with deletion marked. An initial row without that
+checkbox stays in place.
+
+Remove takes an extra row without a `DELETE` checkbox out of the DOM. The manager
+then compacts only the extra indices, starting at `INITIAL_FORMS`, in `name`, `id`,
+`label[for]` and `data-prefix` values. Hidden extra rows still count because they
+are submitted. `TOTAL_FORMS` becomes `INITIAL_FORMS` plus the number of remaining
+extra rows. When a row is hidden or removed, the manager dispatches
+`formset:removed` on `document` with `detail = {prefix, form, deleted}`.
 
 API: `FormsetManager.init()`, `FormsetManager.addForm(prefix)`,
 `FormsetManager.addForms(prefix, count)`, `FormsetManager.getFormCount(prefix)`.

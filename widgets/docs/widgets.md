@@ -247,10 +247,12 @@ renders a whole formset with add and remove buttons driven by
 It renders the management form, a container `<div id="<prefix>_formset"
 data-formset-container data-formset-prefix="<prefix>">` with one row per form, a hidden
 `<div id="empty_<prefix>_form" class="d-none">` holding the empty form's row, and an add
-button (`data-formset-add`). Inside the block the current form is `subform` (also
-`form`). Each row is `<div class="<wrapper_class>" data-formset-form>` followed by a
-remove button (`data-formset-remove`) unless `show_remove=False`. It registers the
-formset's media, the empty form's media and `formset_manager.js` for `{% page_media %}`.
+button (`data-formset-add`). Inside the block, render the row's fields through
+`subform`. The outer `form` remains available. Each row is marked
+`data-formset-form`. The block generates Remove buttons (`data-formset-remove`)
+when `show_remove` is true, omitting initial rows if `can_delete` is false.
+The block registers the formset's media, the empty form's
+media and `formset_manager.js` for `{% page_media %}`.
 
 | Argument | Default |
 |----------|---------|
@@ -262,16 +264,25 @@ formset's media, the empty form's media and `formset_manager.js` for `{% page_me
 | `show_remove` | `True` |
 | `animate` | `False` (adds `data-formset-animate`) |
 
-Arguments must be `key=value`; quoted values are strings, `True`/`False` are booleans,
-anything else is a template variable. Dynamic labels, prefixes and CSS classes are
-HTML-escaped. Labels explicitly marked safe retain their trusted HTML markup.
+Pass options as `key=value`. Quoted values are strings, `True` and `False` are
+booleans, and other values resolve as template variables. Labels, prefixes, and
+CSS classes are HTML-escaped. Labels explicitly marked safe retain their trusted
+HTML markup.
 
 For hand-built markup, the library also has `{% formset_script %}` (register the
 manager's media), `{% formset_container prefix empty_form_id=None animate=False %}`
 (container data attributes), `{% formset_add_btn prefix label="Add" **attrs %}` and
-`{% formset_form_wrapper %}` (the `data-formset-form` attribute). The Mage wonder form
-templates in `items` use these. `widgets.widgets.formset_manager_script_tag()` returns
+`{% formset_form_wrapper %}`, which adds the required `data-formset-form` marker
+to a row. Put the Remove button inside its row and give the button the prefix of
+the formset container that owns that row. The Mage wonder form templates in
+`items` use these tags. `widgets.widgets.formset_manager_script_tag()` returns
 the manager's `<script>` tag for code that needs it outside a template.
+
+Indices below Django's `INITIAL_FORMS` are fixed, including on initial forms
+without a primary key. Remove checks the row's own `DELETE` checkbox, when present,
+and hides the row. An initial row without a `DELETE` checkbox stays in place.
+Removing an extra row without that checkbox compacts the remaining extra indices.
+[Formset JavaScript](javascript.md#formsets).
 
 ## Filterable lists
 

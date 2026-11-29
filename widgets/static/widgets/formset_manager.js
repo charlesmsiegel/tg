@@ -4,6 +4,9 @@
     // Prevent double-initialization
     if (window.FormsetManager) return;
 
+    const formsetSelector = '[data-formset-container]';
+    const rowSelector = '[data-formset-form]';
+
     class FormsetManagerClass {
         constructor() {
             this.formsets = {};
@@ -15,7 +18,7 @@
          * Call this after adding new content via AJAX/HTMX.
          */
         init() {
-            document.querySelectorAll('[data-formset-container]').forEach(container => {
+            document.querySelectorAll(formsetSelector).forEach(container => {
                 if (!this.initialized.has(container)) {
                     this.registerFormset(container);
                     this.initialized.add(container);
@@ -57,10 +60,12 @@
                 return;
             }
 
+            const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             this.formsets[prefix] = {
                 container: container,
                 emptyForm: emptyFormEl,
-                animate: container.dataset.formsetAnimate === 'true'
+                animate: container.dataset.formsetAnimate === 'true',
+                indexPattern: new RegExp(String.raw`^((?:id_)?${escapedPrefix}-)(\d+)(?=-|$)`)
             };
         }
 
@@ -113,6 +118,10 @@
             const wrapper = document.createElement('div');
             wrapper.innerHTML = newFormHtml;
             const newFormEl = wrapper.firstElementChild || wrapper;
+            if (!newFormEl.matches(rowSelector)) {
+                console.error('FormsetManager: Empty form needs a data-formset-form row');
+                return;
+            }
 
             // Apply animation if enabled
             if (formsetInfo.animate) {
@@ -157,32 +166,37 @@
 
         /**
          * Remove a form from the formset.
-         * If the form has a DELETE checkbox (for existing db records), check it.
-         * Otherwise, remove the form from DOM entirely.
+         * A DELETE checkbox keeps the row in the post. Extras without one are removed.
          */
         removeForm(removeBtn, prefix) {
-            // Find the form row - look for closest element with data-formset-form or common class patterns
-            const formRow = removeBtn.closest('[data-formset-form]') ||
-                           removeBtn.closest('.form-row') ||
-                           removeBtn.closest('.formset-row') ||
-                           removeBtn.closest('[class*="-row"]') ||
-                           removeBtn.parentElement.parentElement;
-
-            if (!formRow) {
-                console.error('FormsetManager: Could not find form row to remove');
+            const formset = this.formsets[prefix];
+            const formRow = removeBtn.closest(rowSelector);
+            const container = formset?.container;
+            if (!container || !formRow || formRow === container
+                || removeBtn.closest(formsetSelector) !== container
+                || formRow.closest(formsetSelector) !== container) {
+                console.error('FormsetManager: Remove button needs a marked row in its formset');
                 return;
             }
 
-            // Look for a DELETE checkbox in this form row
-            const deleteCheckbox = formRow.querySelector('input[type="checkbox"][name$="-DELETE"]');
-
-            const formsetInfo = this.formsets[prefix];
-            const animate = formsetInfo ? formsetInfo.animate : false;
+            const index = this.rowIndex(formRow, formset.indexPattern);
+            const initialCount = this.initialFormCount(prefix);
+            if (index === null || initialCount === null) {
+                console.error('FormsetManager: Could not determine the form row index');
+                return;
+            }
+            const deleteCheckbox = Array.from(formRow.querySelectorAll('input[type="checkbox"]'))
+                .find(input => input.name === `${prefix}-${index}-DELETE`
+                    && input.closest(rowSelector) === formRow);
+            const notifyRemoval = deleted => document.dispatchEvent(new CustomEvent('formset:removed', {
+                bubbles: true,
+                detail: { prefix, form: formRow, deleted }
+            }));
 
             if (deleteCheckbox) {
                 // Mark for deletion and hide
                 deleteCheckbox.checked = true;
-                if (animate) {
+                if (formset.animate) {
                     formRow.style.transition = 'opacity 0.2s ease, max-height 0.2s ease';
                     formRow.style.opacity = '0';
                     formRow.style.maxHeight = '0';
@@ -193,80 +207,82 @@
                 } else {
                     formRow.style.display = 'none';
                 }
-            } else {
-                // New form (not in database yet) - remove from DOM entirely
-                // Also decrement TOTAL_FORMS if this is a new form
-                if (animate) {
-                    formRow.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
-                    formRow.style.opacity = '0';
-                    formRow.style.transform = 'translateY(-10px)';
-                    setTimeout(() => {
-                        formRow.remove();
-                        if (prefix) {
-                            this.reindexForms(prefix);
-                        }
-                    }, 200);
-                } else {
-                    formRow.remove();
-                    if (prefix) {
-                        this.reindexForms(prefix);
-                    }
-                }
+                notifyRemoval(true);
+                return;
             }
 
-            // Dispatch custom event
-            const event = new CustomEvent('formset:removed', {
-                bubbles: true,
-                detail: { prefix, form: formRow, deleted: !!deleteCheckbox }
-            });
-            document.dispatchEvent(event);
+            if (index < initialCount) {
+                console.error('FormsetManager: Initial form needs its DELETE checkbox');
+                return;
+            }
+
+            const remove = () => {
+                if (this.reindexForms(prefix, formRow)) notifyRemoval(false);
+            };
+            if (formset.animate) {
+                formRow.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
+                formRow.style.opacity = '0';
+                formRow.style.transform = 'translateY(-10px)';
+                setTimeout(remove, 200);
+            } else {
+                remove();
+            }
+        }
+
+        initialFormCount(prefix) {
+            const input = document.getElementById(`id_${prefix}-INITIAL_FORMS`);
+            const count = input?.value ? Number(input.value) : NaN;
+            return Number.isSafeInteger(count) && count >= 0 ? count : null;
+        }
+
+        rowIndex(row, pattern) {
+            for (const field of row.querySelectorAll('[name]')) {
+                const match = field.getAttribute('name').match(pattern);
+                if (match && field.closest(rowSelector) === row) return Number(match[2]);
+            }
+            return null;
         }
 
         /**
-         * Re-index forms after a new (unsaved) form is removed from the DOM, so the
-         * remaining forms are numbered 0..n-1 and TOTAL_FORMS is n. Rows hidden
-         * because their DELETE box is checked are still submitted, so they keep a
-         * number too; otherwise Django would drop the highest-numbered row.
+         * Remove an extra and compact extra indices while keeping initial slots stable.
          */
-        reindexForms(prefix) {
-            const formsetInfo = this.formsets[prefix];
-            if (!formsetInfo) return;
+        reindexForms(prefix, removedRow) {
+            const formset = this.formsets[prefix];
+            const totalForms = document.getElementById(`id_${prefix}-TOTAL_FORMS`);
+            const initialCount = this.initialFormCount(prefix);
+            if (!formset?.container.isConnected || !totalForms || initialCount === null) return false;
 
-            const container = formsetInfo.container;
-            // querySelectorAll always returns a (truthy) NodeList: fall back on length.
-            let forms = container.querySelectorAll('[data-formset-form]');
-            if (!forms.length) forms = container.querySelectorAll('.form-row');
-            if (!forms.length) forms = container.querySelectorAll(':scope > div');
-
-            // String.raw keeps the backslash: in a plain template literal `\d` is just "d".
-            const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const pattern = new RegExp(String.raw`${escaped}-\d+`);
-
-            forms.forEach((form, index) => {
-                const renumber = value => value.replace(pattern, `${prefix}-${index}`);
-
-                // Update all name and id attributes
-                form.querySelectorAll('[name], [id]').forEach(el => {
-                    if (el.name) el.name = renumber(el.name);
-                    if (el.id) el.id = renumber(el.id);
-                });
-
-                // Update for= attributes on labels
-                form.querySelectorAll('label[for]').forEach(label => {
-                    label.setAttribute('for', renumber(label.getAttribute('for')));
-                });
-
-                // Update data-prefix attributes
-                form.querySelectorAll('[data-prefix]').forEach(el => {
-                    el.dataset.prefix = renumber(el.dataset.prefix);
-                });
-            });
-
-            // Update TOTAL_FORMS
-            const totalFormsInput = document.getElementById(`id_${prefix}-TOTAL_FORMS`);
-            if (totalFormsInput) {
-                totalFormsInput.value = forms.length;
+            const { container, indexPattern } = formset;
+            const rows = Array.from(container.querySelectorAll(rowSelector))
+                .filter(row => row.closest(formsetSelector) === container)
+                .map(row => ({ row, index: this.rowIndex(row, indexPattern) }));
+            if (rows.some(({ index }) => index === null)) {
+                console.error('FormsetManager: Cannot compact unindexed form rows');
+                return false;
             }
+
+            const extras = rows.filter(({ index }) => index >= initialCount);
+            if (removedRow && !extras.some(({ row }) => row === removedRow)) return false;
+            removedRow?.remove();
+
+            const remaining = extras.filter(({ row }) => row !== removedRow);
+            remaining.forEach(({ row, index }, offset) => {
+                const newIndex = initialCount + offset;
+                if (newIndex === index) return;
+                const renumber = (match, start, oldIndex) =>
+                    Number(oldIndex) === index ? `${start}${newIndex}` : match;
+                const elements = row.querySelectorAll('[name], [id], label[for], [data-prefix]');
+                for (const element of [row, ...elements]) {
+                    for (const attribute of ['name', 'id', 'for', 'data-prefix']) {
+                        const value = element.getAttribute(attribute);
+                        if (value === null) continue;
+                        const updated = value.replace(indexPattern, renumber);
+                        if (updated !== value) element.setAttribute(attribute, updated);
+                    }
+                }
+            });
+            totalForms.value = initialCount + remaining.length;
+            return true;
         }
 
         /**
