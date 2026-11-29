@@ -341,6 +341,145 @@ class StaticAssetsBrowserTests(SimpleTestCase):
             """,
         )
 
+    def test_filterable_lists_scope_controls_and_share_unscoped_filters(self):
+        self.run_browser(
+            """
+            <input id="shared" data-filter-input="summary">
+            <input id="left-search" data-filter-input="name" data-filter-list="left">
+            <select id="left-kind" data-filter-select="kind" data-filter-list="left">
+              <option value=""></option><option value="second">Second</option>
+            </select>
+            <button id="left-clear" data-filter-clear data-filter-list="left">Clear left</button>
+            <span id="left-count" data-filter-count data-filter-list="left"></span>
+            <div id="left-empty" data-filter-no-results data-filter-list="left" hidden></div>
+            <div data-filterable-list="left">
+              <div id="left-first" data-filterable-item data-name="Alpha"
+                   data-kind="first" data-summary="common">Alpha</div>
+              <div id="left-second" data-filterable-item data-name="Beta"
+                   data-kind="second" data-summary="other">Beta</div>
+            </div>
+            <input id="right-search" data-filter-input="name" data-filter-list="right">
+            <select id="right-kind" data-filter-select="kind" data-filter-list="right">
+              <option value=""></option><option value="second">Second</option>
+            </select>
+            <button id="right-clear" data-filter-clear data-filter-list="right">Clear right</button>
+            <span id="right-count" data-filter-count data-filter-list="right"></span>
+            <div id="right-empty" data-filter-no-results data-filter-list="right" hidden></div>
+            <div data-filterable-list="right">
+              <div id="right-first" data-filterable-item data-name="Alpha"
+                   data-kind="first" data-summary="common">Alpha</div>
+              <div id="right-second" data-filterable-item data-name="Gamma"
+                   data-kind="second" data-summary="other">Gamma</div>
+            </div>
+            """
+            + filterable_list_script_tag(),
+            """
+            change('left-search', 'alpha');
+            check(visible('left-first') && !visible('left-second'), 'left text filter applies');
+            check(visible('right-first') && visible('right-second'), 'left text stays scoped');
+            check(get('left-count').textContent === '1 of 2 shown', 'left count changed');
+            check(get('right-count').textContent === '2 of 2 shown', 'right count stays scoped');
+            change('right-kind', 'second');
+            check(!visible('right-first') && visible('right-second'), 'right select applies');
+            check(visible('left-first'), 'right select stays scoped');
+            change('left-kind', 'second');
+            check(visible('left-empty') && !visible('right-empty'), 'empty state stays scoped');
+            check(get('left-count').textContent === '0 of 2 shown', 'left zero count');
+            get('left-clear').click();
+            check(get('left-search').value === '' && get('left-kind').value === '', 'left cleared');
+            check(visible('left-first') && visible('left-second'), 'left restored');
+            check(get('right-kind').value === 'second' && !visible('right-first'), 'right kept');
+            get('right-clear').click();
+            check(visible('right-first') && visible('right-second'), 'right clear restores right');
+            change('shared', 'common');
+            check(visible('left-first') && !visible('left-second'), 'shared filter updates left');
+            check(visible('right-first') && !visible('right-second'), 'shared filter updates right');
+            change('right-kind', 'second');
+            check(visible('right-empty'), 'shared and scoped filters combine');
+            get('left-clear').click();
+            check(get('shared').value === '', 'clear resets applicable shared filter');
+            check(get('right-kind').value === 'second' && visible('right-second'),
+                  'shared reset refreshes right without clearing its own controls');
+            check(!visible('right-empty') && get('right-count').textContent === '1 of 2 shown',
+                  'right feedback updates after shared reset');
+            """,
+        )
+
+    def test_nested_filterable_list_owns_its_items(self):
+        self.run_browser(
+            """
+            <input id="search" data-filter-input="name" data-filter-list="outer">
+            <span id="outer-count" data-filter-count data-filter-list="outer"></span>
+            <span id="inner-count" data-filter-count data-filter-list="inner"></span>
+            <div data-filterable-list="outer">
+              <div id="outer-item" data-filterable-item data-name="Outer">Outer</div>
+              <div data-filterable-list="inner">
+                <div id="inner-item" data-filterable-item data-name="Inner">Inner</div>
+              </div>
+            </div>
+            """
+            + filterable_list_script_tag(),
+            """
+            change('search', 'missing');
+            check(!visible('outer-item'), 'outer-only filter applies to outer item');
+            check(visible('inner-item'), 'outer-only filter leaves nested list item visible');
+            check(get('outer-count').textContent === '0 of 1 shown', 'outer count owns its item');
+            check(get('inner-count').textContent === '1 of 1 shown', 'inner count owns its item');
+            """,
+        )
+
+    def test_filterable_list_shared_count_ignores_a_list_removed_by_htmx_swap(self):
+        self.run_browser(
+            """
+            <span id="count" data-filter-count></span>
+            <input id="search" data-filter-input="name" data-filter-list="kept">
+            <button id="clear" data-filter-clear data-filter-list="kept">Clear</button>
+            <div data-filterable-list="kept">
+              <div id="item" data-filterable-item data-name="Kept">Kept</div>
+            </div>
+            <div id="removed" data-filterable-list="removed">
+              <div data-filterable-item>First</div>
+              <div data-filterable-item>Second</div>
+            </div>
+            """
+            + filterable_list_script_tag(),
+            """
+            change('search', 'missing');
+            check(!visible('item'), 'surviving list is filtered');
+            get('removed').remove();
+            document.body.dispatchEvent(new Event('htmx:afterSwap', {bubbles: true}));
+            get('clear').click();
+            check(visible('item'), 'clear restores the surviving list');
+            check(get('count').textContent === '1 of 1 shown',
+                  'shared count ignores detached list: ' + get('count').textContent);
+            """,
+        )
+
+    def test_filterable_list_refreshes_reinserted_node_after_htmx_swap(self):
+        self.run_browser(
+            """
+            <input id="shared" data-filter-input="name">
+            <div data-filterable-list="first">
+              <div id="apple" data-filterable-item data-name="Apple">Apple</div>
+            </div>
+            <div id="reinserted" data-filterable-list="second">
+              <div id="berry" data-filterable-item data-name="Berry">Berry</div>
+            </div>
+            """
+            + filterable_list_script_tag(),
+            """
+            check(visible('berry'), 'second list starts visible');
+            const second = get('reinserted');
+            const parent = second.parentElement;
+            second.remove();
+            change('shared', 'apple');
+            check(visible('apple'), 'first list uses the current shared filter');
+            parent.appendChild(second);
+            document.body.dispatchEvent(new Event('htmx:afterSwap', {bubbles: true}));
+            check(!visible('berry'), 'reinserted list applies current filter before another input');
+            """,
+        )
+
     def test_filterable_list_count_token_select_and_hidden_empty_state(self):
         self.run_browser(
             """
@@ -374,6 +513,54 @@ class StaticAssetsBrowserTests(SimpleTestCase):
             change('kind', '');
             change('line', '');
             check(!visible('empty') && get('count').textContent === '2 of 2 shown', 'reset');
+            """,
+        )
+
+    def test_filterable_list_checkbox_modes_and_numeric_maximum(self):
+        self.run_browser(
+            """
+            <div id="mode" data-filter-mode="all">
+              <input id="red" type="checkbox" value="red" data-filter-checkbox="tag">
+              <input id="blue" type="checkbox" value="blue" data-filter-checkbox="tag">
+            </div>
+            <input id="maximum" type="number" data-filter-max="cost">
+            <button id="clear" data-filter-clear>Clear</button>
+            <div data-filterable-list="colors">
+              <div id="direct" data-filterable-item data-tag="red" data-cost="1">Direct</div>
+              <div id="underscore" data-filterable-item data-tag_blue="true"
+                   data-cost="2">Underscore</div>
+              <div id="hyphen" data-filterable-item data-tag-red="true" data-tag-blue="true"
+                   data-cost="3">Hyphen</div>
+              <div id="unmarked" data-filterable-item>Unmarked</div>
+            </div>
+            """
+            + filterable_list_script_tag(),
+            """
+            const setMode = mode => {
+                get('mode').dataset.filterMode = mode;
+                get('red').dispatchEvent(new Event('change', {bubbles:true}));
+            };
+            get('red').click();
+            check(visible('direct') && visible('hyphen') && !visible('unmarked'),
+                  'direct and hyphen checkbox spellings match');
+            get('blue').click();
+            check(!visible('direct') && !visible('underscore') && visible('hyphen'),
+                  'all mode requires both values');
+            setMode('any');
+            check(visible('direct') && visible('underscore') && visible('hyphen'),
+                  'any mode includes underscore spelling');
+            change('maximum', '2');
+            check(visible('direct') && visible('underscore') && !visible('hyphen'),
+                  'maximum is inclusive and combines with checkboxes');
+            change('maximum', '0');
+            check(!visible('direct') && !visible('underscore'), 'zero is an active maximum');
+            setMode('none');
+            check(visible('unmarked') && !visible('hyphen'), 'none mode excludes checked values');
+            get('clear').click();
+            check(!get('red').checked && !get('blue').checked && get('maximum').value === '',
+                  'clear resets checkbox and maximum controls');
+            check(visible('direct') && visible('underscore') && visible('hyphen'),
+                  'checkbox and maximum clear restores items');
             """,
         )
 

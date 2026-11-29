@@ -57,14 +57,11 @@ class TestFilterableListScript(TestCase):
         self.assertIn("refresh", js)
         self.assertIn("clearFilters", js)
         self.assertIn("updateFilters", js)
-        self.assertIn("getMaxFilters", js)
 
-    def test_script_handles_htmx_turbo(self):
-        """Test that the script re-initializes for htmx/Turbo."""
+    def test_script_handles_htmx(self):
+        """Test that the script re-initializes after an htmx swap."""
         js = Path(finders.find("widgets/filterable.js")).read_text(encoding="utf-8")
         self.assertIn("htmx:afterSwap", js)
-        self.assertIn("turbo:render", js)
-        self.assertIn("turbo:frame-load", js)
 
     def test_script_prevents_double_init(self):
         """Test that the script prevents double initialization."""

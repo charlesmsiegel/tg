@@ -11,10 +11,9 @@ these components or scripts that talk to them. The server side is in
 - Each script is plain JavaScript with no dependencies, wrapped in an IIFE, and safe to
   load more than once: it returns early if its global already exists.
 - Each initialises on `DOMContentLoaded` (or at once if the document has loaded) and
-  again after `htmx:afterSwap`, so content swapped in by htmx is enhanced. Most also
-  re-initialise on `turbo:render` and `turbo:frame-load`.
-- Each marks the elements it has set up (a `WeakSet` or a `data-*` flag), so calling
-  `init()` again only picks up new elements.
+  again after `htmx:afterSwap`, so content swapped in by htmx is enhanced.
+- Each tracks the elements it has set up so calling `init()` again avoids binding
+  listeners twice.
 - Configuration is read from `data-*` attributes and from inert
   `<script type="application/json">` tags; none of the scripts evaluates code from the
   page.
@@ -155,8 +154,11 @@ The empty form, container and button ids follow the conventions of
 
 ## Filterable lists
 
-`filterable.js` filters `[data-filterable-list="<name>"]` containers holding
-`[data-filterable-item]` elements. Controls can be anywhere on the page:
+`filterable.js` filters elements marked `data-filterable-item` inside a container
+with `data-filterable-list="<name>"`. Each item belongs to its nearest list
+container. Give each list a distinct name. Controls can be anywhere on the page.
+A control with `data-filter-list="<name>"` matches only the list with that exact
+name. A filter input without `data-filter-list` is shared across all lists.
 
 | Attribute | On | Filter |
 |-----------|----|--------|
@@ -164,12 +166,17 @@ The empty form, container and button ids follow the conventions of
 | `data-filter-select="field"` | select | Item's `data-field` equals the value; with `data-filter-match="token"`, one of its space-separated words equals it |
 | `data-filter-checkbox="field"` | checkbox (`value`) | Item has `data-field="<value>"` or a `data-field-<value>="true"`-style flag; the mode comes from the nearest `data-filter-mode` (`all`, default; `any`; `none`) |
 | `data-filter-max="field"` | number input | Item's `data-field` is at most the value |
-| `data-filter-clear` | button | Clears every control |
-| `data-filter-count` | element | Shows "X of Y shown" |
-| `data-filter-no-results` | element | Shown when nothing matches; start it with `hidden` |
+| `data-filter-clear` | button | Resets the filters for the matching list |
+| `data-filter-count` | element | Shows "X of Y shown" for the matching list |
+| `data-filter-no-results` | element | Shown when a nonempty list has no matches. Start it with `hidden` |
 
-Hidden items get `display: none`. Controls may add `data-filter-list="<name>"`, but every
-control on the page applies to every list, so use one filterable list per page.
+On a page with several lists, set `data-filter-list` on each Clear button, count, and
+no-results message so each reports or acts on its own list. Single-list pages can
+leave those controls unscoped. You can use more than one output element for a list.
+
+Clearing a list resets its own filter inputs and any shared filter inputs it uses.
+Every list using a cleared shared input refreshes, and the other lists' scoped
+filters still apply. Hidden items get `display: none`.
 
 ## See also
 

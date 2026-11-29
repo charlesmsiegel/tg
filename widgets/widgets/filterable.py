@@ -26,6 +26,9 @@ Data-attribute API:
     data-filter-count                   - Element to show "X of Y shown"
     data-filter-no-results              - Element to show when no items match (start it hidden)
 
+  Controls can use data-filter-list="unique-name" to target one list.
+  Controls without it are shared by all lists on the page.
+
 Example usage:
     <!-- Filter panel -->
     <input type="text" data-filter-input="name" placeholder="Search...">
