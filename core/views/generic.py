@@ -4,7 +4,7 @@ from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.generic import DetailView, ListView
 
-from core.access_policy import authorize_route
+from core import access_policy
 from core.cache import CACHE_TIMEOUT_LONG, cache_page_per_visitor
 from core.permissions import Permission, PermissionManager
 from core.views.public_object import can_view_public_card
@@ -76,7 +76,9 @@ class DictView(View):
                 and self.public_view_class is not None
                 and can_view_public_card(request, obj)
             ):
-                denial = authorize_route(request, self.public_view_class, args, kwargs, subject=obj)
+                denial = access_policy.authorize_route(
+                    request, self.public_view_class, args, kwargs, subject=obj
+                )
                 if denial is not None:
                     return denial
                 return self.public_view_class.as_view(
@@ -99,7 +101,7 @@ class DictView(View):
 
         if self.is_valid_key(obj, key):
             target = self.view_mapping[key]
-            denial = authorize_route(request, target, args, kwargs, subject=obj)
+            denial = access_policy.authorize_route(request, target, args, kwargs, subject=obj)
             if denial is not None:
                 return denial
             return target.as_view()(request, *args, **kwargs)
@@ -119,7 +121,9 @@ class DictView(View):
         if isinstance(self.default_redirect, str):
             return redirect(self.default_redirect)
         elif callable(self.default_redirect):
-            denial = authorize_route(request, self.default_redirect, args, kwargs, subject=subject)
+            denial = access_policy.authorize_route(
+                request, self.default_redirect, args, kwargs, subject=subject
+            )
             if denial is not None:
                 return denial
             return self.default_redirect.as_view()(request, *args, **kwargs)

@@ -25,6 +25,7 @@ from django.core.signals import request_finished
 from django.template import Context, Template
 from django.template.loader import render_to_string
 from django.test import SimpleTestCase
+from django.urls import reverse
 
 from widgets import ChainedChoiceField, ChainedSelectMixin
 from widgets.mixins.conditional import ConditionalFieldsMixin
@@ -901,6 +902,7 @@ class StaticAssetsBrowserTests(SimpleTestCase):
         )
 
     def test_chained_ajax_request_protocol_and_response_metadata(self):
+        ajax_url = reverse("__chained_select_ajax__")
         root = ChainedSelect(
             chain_name="remote",
             form_path="allowed.Form",
@@ -910,7 +912,7 @@ class StaticAssetsBrowserTests(SimpleTestCase):
             chain_name="remote",
             chain_position=1,
             parent_field="parent",
-            ajax_url="/__chained_select__/",
+            ajax_url=ajax_url,
         )
         self.run_browser(
             root.render("parent", "", {"id": "parent"})
@@ -928,7 +930,7 @@ class StaticAssetsBrowserTests(SimpleTestCase):
             change('parent', 'a & b');
             check(get('child').disabled, 'child disabled during request');
             await new Promise(resolve => setTimeout(resolve, 20));
-            check(requested.pathname === '/__chained_select__/', 'endpoint unchanged');
+            check(requested.pathname === get('child').dataset.ajaxUrl, 'endpoint unchanged');
             check(requested.searchParams.get('field') === 'child', 'child field sent');
             check(requested.searchParams.get('parent_value') === 'a & b', 'parent value encoded');
             check(requested.searchParams.get('form') === 'allowed.Form', 'form allowlist identifier sent');

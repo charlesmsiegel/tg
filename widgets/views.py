@@ -4,14 +4,8 @@ from django.http import JsonResponse
 from django.utils.module_loading import import_string
 from django.views.decorators.http import require_GET
 
+from .registry import REGISTERED_FORMS
 from .utils import normalize_choices
-
-# Dotted form path -> the chained fields the endpoint may serve for it. The form
-# is built with the requesting user and decides itself, through
-# ``allowed_chained_parent(field_name, parent_id)``, which parents are valid.
-REGISTERED_FORMS = {
-    "characters.forms.mage.mage.MageCreationForm": frozenset({"faction", "subfaction"}),
-}
 
 
 @require_GET

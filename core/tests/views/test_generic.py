@@ -118,7 +118,7 @@ class DictViewTest(TestCase):
         response = view.get_default_redirect(request, pk=self.character.pk)
         self.assertEqual(response.status_code, 302)
 
-    @patch("core.views.generic.authorize_route", return_value=None)
+    @patch("core.views.generic.access_policy.authorize_route", return_value=None)
     def test_get_default_redirect_with_callable_view(self, _authorization):
         """Test get_default_redirect works with a view class."""
 
@@ -155,7 +155,7 @@ class DictViewTest(TestCase):
             view.get_default_redirect(request, pk=self.character.pk)
         self.assertIn("default_redirect must be a URL name or a view callable", str(cm.exception))
 
-    @patch("core.views.generic.authorize_route", return_value=None)
+    @patch("core.views.generic.access_policy.authorize_route", return_value=None)
     def test_handle_request_dispatches_to_mapped_view(self, _authorization):
         """Test handle_request dispatches to the correct view for valid keys."""
 
@@ -195,7 +195,7 @@ class DictViewTest(TestCase):
         response = view.handle_request(request, pk=self.character.pk)
         self.assertEqual(response.status_code, 302)
 
-    @patch("core.views.generic.authorize_route", return_value=None)
+    @patch("core.views.generic.access_policy.authorize_route", return_value=None)
     def test_get_method_calls_handle_request(self, _authorization):
         """Test that GET requests are handled via handle_request."""
 
@@ -219,7 +219,7 @@ class DictViewTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.content, b"GET Response")
 
-    @patch("core.views.generic.authorize_route", return_value=None)
+    @patch("core.views.generic.access_policy.authorize_route", return_value=None)
     def test_post_method_calls_handle_request(self, _authorization):
         """Test that POST requests are handled via handle_request."""
 

@@ -36,8 +36,9 @@ under [`docs/`](docs/) are the detailed reference.
 | [`mixins/`](mixins/) | `ChainedSelectMixin`, `ConditionalFieldsMixin`, `CreateOrSelectMixin` (form mixins) |
 | [`widgets/`](widgets/) | `ChainedSelect`, `HtmxChainedSelect`, `CreateOrSelectWidget`, `DotRatingInput`, `OptionMetadataSelect`, `formset_manager_script_tag`, and `filterable_list_script_tag` |
 | [`templatetags/`](templatetags/) | `widget_media` (`{% page_media %}`), `formset_tags` (`{% formset %}`), `filterable_list` |
+| [`urls.py`](urls.py) | Declares the chained-select endpoint included by `tg.urls` without a namespace |
 | [`views.py`](views.py) | The `chained_select_options` JSON endpoint |
-| [`apps.py`](apps.py) | `WidgetsConfig.ready()` adds the endpoint's URL to the root URLconf |
+| [`registry.py`](registry.py) | `register_chained_form()` lets the owning app register forms and their callback fields |
 | [`utils.py`](utils.py) | `config_script()` (inert JSON script tag), `normalize_choices()` |
 | [`templates/widgets/dot_rating.html`](templates/widgets/dot_rating.html) | Markup of `DotRatingInput` |
 | [`static/widgets/`](static/widgets/) | `chained.js`, `conditional.js`, `create_or_select.js`, `dot_rating.js`, `filterable.js`, `formset_manager.js`, `metadata_select.js` |

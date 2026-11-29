@@ -52,7 +52,7 @@ project's own apps are:
 | [`game`](../../game/) | Play records: `Chronicle`, `STRelationship`, `Scene`, `Post`, `Story`, `Week`, `Journal`, XP requests and spending records; scene chat (HTTP and WebSocket), dice rolls, and read-audience helpers in `game.security`. | [`game/README.md`](../../game/README.md) |
 | [`items`](../../items/) | The item tree (`ItemModel` and gameline subclasses) and its registry-built CRUD views. | [`items/README.md`](../../items/README.md) |
 | [`locations`](../../locations/) | The location tree (`LocationModel` and gameline subclasses), its registry-built CRUD views, and location creation workflows. | [`locations/README.md`](../../locations/README.md) |
-| [`widgets`](../../widgets/) | Reusable form widgets, fields and mixins, including chained selects. `WidgetsConfig.ready()` inserts the `__chained_select__/` AJAX endpoint into the root URLconf. | [`widgets/README.md`](../../widgets/README.md) |
+| [`widgets`](../../widgets/) | Reusable form widgets, fields and mixins, including chained selects. `tg.urls` includes the `__chained_select__/` AJAX endpoint through `widgets.urls`. Each owning app registers the callback fields it exposes. | [`widgets/README.md`](../../widgets/README.md) |
 | [`tg_schema`](../../tg_schema/) | No models. Holds guarded migrations that bring older databases up to date; see [Schema migrations](schema-migrations.md). | [`tg_schema/README.md`](../../tg_schema/README.md) |
 
 Third-party and contrib apps in `INSTALLED_APPS`: `daphne` (listed first so its `runserver`
