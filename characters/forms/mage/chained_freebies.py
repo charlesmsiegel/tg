@@ -74,7 +74,6 @@ class ChainedMageFreebiesForm(ChainedHumanFreebiesForm):
         return {
             "resonance": {
                 "visible_when": {"category": {"value_is": "Resonance"}},
-                "initially_hidden": True,
             },
         }
 

@@ -50,48 +50,39 @@ class NPCProfileForm(ConditionalFieldsMixin, forms.Form):
         "type_specific_section": {
             "wrapper_id": "type-specific-section",
             "visible_when": {"npc_type": {"value_in": TYPES_WITH_FIELDS}},
-            "initially_hidden": True,
         },
         # Individual type sections
         "mage_section": {
             "wrapper_id": "mage-fields",
             "visible_when": {"npc_type": {"value_is": "mage"}},
-            "initially_hidden": True,
         },
         "sorcerer_section": {
             "wrapper_id": "sorcerer-fields",
             "visible_when": {"npc_type": {"value_is": "sorcerer"}},
-            "initially_hidden": True,
         },
         "werewolf_section": {
             "wrapper_id": "werewolf-fields",
             "visible_when": {"npc_type": {"value_is": "werewolf"}},
-            "initially_hidden": True,
         },
         "kinfolk_section": {
             "wrapper_id": "kinfolk-fields",
             "visible_when": {"npc_type": {"value_is": "kinfolk"}},
-            "initially_hidden": True,
         },
         "wraith_section": {
             "wrapper_id": "wraith-fields",
             "visible_when": {"npc_type": {"value_is": "wraith"}},
-            "initially_hidden": True,
         },
         "changeling_section": {
             "wrapper_id": "changeling-fields",
             "visible_when": {"npc_type": {"value_is": "changeling"}},
-            "initially_hidden": True,
         },
         "thrall_section": {
             "wrapper_id": "thrall-fields",
             "visible_when": {"npc_type": {"value_is": "thrall"}},
-            "initially_hidden": True,
         },
         "demon_section": {
             "wrapper_id": "demon-fields",
             "visible_when": {"npc_type": {"value_is": "demon"}},
-            "initially_hidden": True,
         },
     }
     """

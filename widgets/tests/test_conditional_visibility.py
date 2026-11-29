@@ -1,8 +1,11 @@
 """Server-side evaluation of ConditionalFieldsMixin rules.
 
-The cases mirror widgets/static/widgets/conditional.js; the browser test in
-characters.tests.browser checks both evaluators agree on the same inputs.
+The server and browser tests exercise the inputs and expected visible fields
+in visibility_cases.json.
 """
+
+import json
+from pathlib import Path
 
 from django import forms
 from django.contrib.auth.models import Group
@@ -54,12 +57,26 @@ class Form(ConditionalFieldsMixin, ChainedSelectMixin, forms.Form):
     conditional_fields = RULES
 
 
+def visibility_cases():
+    cases = json.loads(
+        Path(__file__).with_name("visibility_cases.json").read_text(encoding="utf-8")
+    )
+    for case in cases:
+        yield case["values"], False, set(case["non_member_visible"])
+        yield case["values"], True, set(case["member_visible"])
+
+
 def visible(values, group_member=False):
     form = Form(conditional_context={"is_group_member": group_member})
     return {name for name, shown in form.field_visibility(values).items() if shown}
 
 
 class FieldVisibilityTests(SimpleTestCase):
+    def test_shared_visibility_cases(self):
+        for values, group_member, expected in visibility_cases():
+            with self.subTest(values=values, group_member=group_member):
+                self.assertEqual(visible(values, group_member=group_member), expected)
+
     def test_hidden_when_any_condition_holds(self):
         self.assertNotIn("example", visible({"category": "Willpower"}))
         self.assertIn("example", visible({"category": "Background"}))

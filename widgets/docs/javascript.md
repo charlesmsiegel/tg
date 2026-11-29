@@ -61,20 +61,31 @@ On interactive chargen pages chained selects use htmx attributes instead (see
 
 ## Conditional fields
 
-`conditional.js` reads every `<script type="application/json" data-conditional-rules>`
-(`{"rules": ..., "context": ...}`, from `form.conditional_js`), merges them, and
-re-applies all rules when a source field fires `change` or `metadata:change`. Source
-fields are found by id `id_<field>`, so the scheme only works for unprefixed forms.
-For each rule it adds or removes the `d-none` class on the element with id
-`wrapper_id` or `<field>_wrap`. The semantics match
-`ConditionalFieldsMixin.field_visibility()` (see
-[widgets](widgets.md#conditional-fields-conditionalfieldsmixin)).
+`conditional.js` keeps one independent rule set per
+`<script type="application/json" data-conditional-rules>` emitted by
+`form.conditional_js`. Each set contains the form's rules, context, and the IDs
+of its Django controls and template wrappers. Forms can use the same logical field
+names with different prefixes on the same page.
+
+The manager applies the rules when a source fires `change` or `metadata:change`.
+It toggles `d-none` on the wrapper identified by the rule's explicit `wrapper_id`
+or the default `form.add_prefix(name) + "_wrap"`. A field named `example` uses
+`example_wrap` without a prefix. Outside formset rows, use page-unique IDs for source
+controls and wrappers. For server evaluation through `field_visibility()`, see the
+[ConditionalFieldsMixin reference](widgets.md#conditional-fields-conditionalfieldsmixin).
 
 Metadata for `metadata_is` and `metadata_truthy` comes from `OptionMetadata.get()` when
 that script is present, else from the selected option's `dataset`.
 
-`ConditionalFields.init()` does its work only on the first call; rules that arrive later
-in a swapped fragment are not picked up.
+`ConditionalFields.init()` can run more than once. It picks up rules from
+formset changes and `htmx:afterSwap`, then reapplies them to the current controls.
+Place each formset row's rule script and wrappers inside that row. The manager
+resolves IDs using the row's current prefix when FormsetManager renumbers them.
+This covers the exact row prefix and IDs starting with that prefix followed by `-`,
+with or without the leading `id_`. Other custom IDs are resolved as rendered inside
+their row.
+In server-driven htmx chains, chargen computes visibility and sends
+`tg-visibility`. [Chained selects](chained-selects.md#htmx-mode).
 
 ## Create or select
 

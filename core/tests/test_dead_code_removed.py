@@ -421,6 +421,7 @@ class D6RemovedTests(SimpleTestCase):
     def test_dead_widgets_leftovers_are_gone(self):
 
         gone = (
+            (widgets.ConditionalFieldsMixin, "wrap_field"),
             (widgets, "CreateOrSelectModelChoiceField"),
             (widgets, "get_filterable_list_js"),
             (widgets, "OptionMetadataSelectMultiple"),

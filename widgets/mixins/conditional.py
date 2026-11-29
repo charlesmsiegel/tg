@@ -37,14 +37,13 @@ Usage:
             },
         }
 
-Template (wrap each conditional field in a container whose id is
-"<field>_wrap"; add "d-none" when the field starts hidden):
-    <div class="row">
+Template (use the field's HTML name plus "_wrap" for its container):
+    <div class="tl-formgrid">
         {{ form.category }}
-        <div class="col-sm d-none" id="example_wrap">{{ form.example }}</div>
-        <div class="col-sm d-none" id="value_wrap">{{ form.value }}</div>
-        <div class="col-sm d-none" id="note_wrap">{{ form.note }}</div>
-        <div class="col-sm d-none" id="pooled_wrap">Pooled? {{ form.pooled }}</div>
+        <div class="d-none" id="{{ form.example.html_name }}_wrap">{{ form.example }}</div>
+        <div class="d-none" id="{{ form.value.html_name }}_wrap">{{ form.value }}</div>
+        <div class="d-none" id="{{ form.note.html_name }}_wrap">{{ form.note }}</div>
+        <div class="d-none" id="{{ form.pooled.html_name }}_wrap">{{ form.pooled }}</div>
     </div>
     {{ form.conditional_js }}
 """
@@ -52,7 +51,6 @@ Template (wrap each conditional field in a container whose id is
 import json
 
 from django import forms
-from django.utils.html import format_html
 
 from ..utils import config_script, control_value
 
@@ -68,7 +66,7 @@ class ConditionalFieldsMixin:
     Rule format:
         conditional_fields = {
             'field_name': {
-                'wrapper_id': 'custom-id',               # Custom element ID (default: {field}_wrap)
+                'wrapper_id': 'custom-id',               # Defaults to {html_name}_wrap
                 'visible_when': {
                     'source_field': {
                         'value_is': 'specific_value',     # Exact match
@@ -81,7 +79,6 @@ class ConditionalFieldsMixin:
                     '_context': {'var': True},            # Context variable
                 },
                 'hidden_when': { ... },  # Same format, field hidden if any match
-                'initially_hidden': True,  # Start hidden (default: True)
             },
         }
     """
@@ -127,9 +124,27 @@ class ConditionalFieldsMixin:
         rules = self.get_conditional_rules()
         if not rules or getattr(self, "htmx_chains", False):
             return ""
+        sources = set()
+        for rule in rules.values():
+            sources.update(rule.get("visible_when") or {}, rule.get("hidden_when") or {})
+        source_ids = {
+            name: field.widget.attrs.get("id") or self[name].auto_id
+            for name, field in self.fields.items()
+            if name in sources
+        }
+        wrapper_ids = {
+            name: rule.get("wrapper_id") or f"{self.add_prefix(name)}_wrap"
+            for name, rule in rules.items()
+        }
         return config_script(
-            {"rules": rules, "context": self.get_conditional_context()},
-            **{"data-conditional-rules": ""},
+            {
+                "rules": rules,
+                "context": self.get_conditional_context(),
+                "prefix": self.prefix,
+                "source_ids": source_ids,
+                "wrapper_ids": wrapper_ids,
+            },
+            **{"data-conditional-rules": "", "data-prefix": self.prefix or ""},
         )
 
     # -- server-side evaluation (same semantics as widgets/conditional.js) --
@@ -205,31 +220,3 @@ class ConditionalFieldsMixin:
 
     def visibility_json(self):
         return json.dumps(self.visibility)
-
-    def wrap_field(self, field_name, label_prefix=""):
-        """
-        Wrap a field in a conditional visibility container.
-
-        Usage in template: {{ form.wrap_field('pooled', 'Pooled?') }}
-        """
-        if field_name not in self.fields:
-            return ""
-
-        field = self[field_name]
-        rules = self.get_conditional_rules()
-        field_rules = rules.get(field_name, {})
-
-        # Determine initial visibility
-        initially_hidden = field_rules.get("initially_hidden", True)
-        hidden_class = " d-none" if initially_hidden else ""
-
-        wrapper_id = f"{field_name}_wrap"
-
-        if label_prefix:
-            content = format_html("{} {}", label_prefix, field)
-        else:
-            content = field
-
-        return format_html(
-            '<div id="{}" class="col-sm{}">{}</div>', wrapper_id, hidden_class, content
-        )

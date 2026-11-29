@@ -25,15 +25,12 @@ BASE_CONDITIONAL_FIELDS = {
         "hidden_when": {
             "category": {"value_in": ["-----", "Willpower", "Quintessence", "Rotes", "Resonance"]}
         },
-        "initially_hidden": True,
     },
     "value": {
         "visible_when": {"category": {"value_is": "MeritFlaw"}},
-        "initially_hidden": True,
     },
     "note": {
         "visible_when": {"category": {"value_is": "Background"}},
-        "initially_hidden": True,
     },
     "pooled": {
         "visible_when": {
@@ -41,7 +38,6 @@ BASE_CONDITIONAL_FIELDS = {
             "example": {"metadata_truthy": "poolable"},
             "_context": {"is_group_member": True},
         },
-        "initially_hidden": True,
     },
 }
 

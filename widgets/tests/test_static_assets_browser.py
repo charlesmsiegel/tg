@@ -36,7 +36,41 @@ from widgets.widgets.formset_manager import formset_manager_script_tag
 from widgets.widgets.metadata_select import OptionMetadataSelect
 
 ROOT = Path(__file__).resolve().parents[2]
-urlpatterns = []
+
+
+class ConditionalNoteForm(ConditionalFieldsMixin, forms.Form):
+    category = forms.ChoiceField(choices=[("other", "Other"), ("note", "Note")])
+    note = forms.CharField(required=False)
+    conditional_fields = {"note": {"visible_when": {"category": {"value_is": "note"}}}}
+
+
+def render_conditional_note(form):
+    return (
+        str(form["category"])
+        + f'<div class="tl-field d-none" id="{form["note"].html_name}_wrap">{form["note"]}</div>'
+        + form.conditional_js()
+    )
+
+
+def render_conditional_note_formset(formset):
+    return Template(
+        """
+        {% load formset_tags widget_media %}
+        <form>
+          {% formset formset %}
+            {{ subform.category }}
+            <div id="{{ subform.note.html_name }}_wrap" class="tl-field d-none">
+              {{ subform.note }}
+            </div>
+            {% if subform.exact %}
+              <div id="{{ subform.prefix }}" class="tl-field d-none">{{ subform.exact }}</div>
+            {% endif %}
+            {{ subform.conditional_js }}
+          {% endformset %}
+        </form>
+        {% page_media %}
+        """
+    ).render(Context({"formset": formset}))
 
 
 class StaticAssetsBrowserTests(SimpleTestCase):
@@ -200,14 +234,9 @@ class StaticAssetsBrowserTests(SimpleTestCase):
         )
 
     def test_conditional_fields_change_visibility(self):
-        class ConditionalForm(ConditionalFieldsMixin, forms.Form):
-            category = forms.ChoiceField(choices=[("other", "Other"), ("note", "Note")])
-            note = forms.CharField(required=False)
-            conditional_fields = {"note": {"visible_when": {"category": {"value_is": "note"}}}}
-
-        form = ConditionalForm()
+        form = ConditionalNoteForm()
         self.run_browser(
-            str(form["category"]) + form.wrap_field("note") + form.conditional_js(),
+            render_conditional_note(form),
             """
             check(!visible('note_wrap'), 'initially hidden');
             change('id_category', 'note');
@@ -216,6 +245,119 @@ class StaticAssetsBrowserTests(SimpleTestCase):
             check(!visible('note_wrap'), 'hidden after nonmatching value');
             """,
             form.media,
+        )
+
+    def test_conditional_rules_keep_prefixed_forms_independent(self):
+        left = ConditionalNoteForm(prefix="left", initial={"category": "note"})
+        right = ConditionalNoteForm(prefix="right")
+        self.assertTrue(left.visibility["note"])
+        self.assertFalse(right.visibility["note"])
+
+        self.run_browser(
+            f"<form>{render_conditional_note(left)}</form>"
+            f"<form>{render_conditional_note(right)}</form>",
+            """
+            check(visible('left-note_wrap'), 'left starts visible like its server visibility');
+            check(!visible('right-note_wrap'), 'right starts hidden like its server visibility');
+            change('id_right-category', 'note');
+            check(visible('right-note_wrap') && visible('left-note_wrap'), 'right changes alone');
+            change('id_left-category', 'other');
+            check(!visible('left-note_wrap') && visible('right-note_wrap'), 'left changes alone');
+            """,
+            left.media,
+        )
+
+    def test_conditional_rules_activate_in_an_htmx_fragment(self):
+        form = ConditionalNoteForm(initial={"category": "note"})
+        self.run_browser(
+            f'<div id="target"></div><template id="partial">{render_conditional_note(form)}</template>',
+            """
+            check(!get('note_wrap'), 'rules and controls start outside the document');
+            const target = get('target');
+            target.appendChild(get('partial').content.cloneNode(true));
+            target.dispatchEvent(new Event('htmx:afterSwap', {bubbles: true}));
+            check(visible('note_wrap'), 'fragment rules apply immediately');
+            change('id_category', 'other');
+            check(!visible('note_wrap'), 'fragment control changes remain live');
+            """,
+            form.media,
+        )
+
+    def test_conditional_formset_rows_activate_on_add_and_after_compaction(self):
+        class RowForm(ConditionalNoteForm):
+            late = forms.CharField(required=False)
+            exact = forms.CharField(required=False)
+            conditional_fields = {
+                **ConditionalNoteForm.conditional_fields,
+                "late": {"visible_when": {"category": {"value_is": "note"}}},
+            }
+
+            def get_conditional_rules(self):
+                rules = super().get_conditional_rules()
+                rules["exact"] = {**rules["note"], "wrapper_id": self.prefix}
+                return rules
+
+        formset = forms.formset_factory(RowForm, extra=0)(prefix="notes")
+        self.run_browser(
+            render_conditional_note_formset(formset),
+            """
+            const add = document.querySelector('[data-formset-add="notes"]');
+            add.click();
+            add.click();
+            change('id_notes-1-category', 'note');
+            check(visible('notes-1-note_wrap'), 'added row responds to its own control');
+            check(visible('notes-1'), 'wrapper with the exact original prefix is visible');
+            check(!visible('notes-0-note_wrap'), 'sibling row stays hidden');
+            const firstRow = get('id_notes-0-category').closest('[data-formset-form]');
+            firstRow.querySelector('[data-formset-remove]').click();
+            check(visible('notes-0-note_wrap'), 'compaction retains surviving row visibility');
+            check(!get('notes-0-late_wrap') && !get('notes-1-late_wrap'), 'late wrapper never rendered');
+            const remainingRow = get('id_notes-0-category').closest('[data-formset-form]');
+            remainingRow.insertAdjacentHTML(
+                'beforeend', '<div id="notes-0-late_wrap" class="tl-field d-none">Late</div>'
+            );
+            get('notes-0-late_wrap').dispatchEvent(new Event('htmx:afterSwap', {bubbles: true}));
+            check(visible('notes-0-late_wrap'), 'late wrapper follows the compacted row');
+            change('id_notes-0-category', 'other');
+            check(!visible('notes-0-note_wrap'), 'compacted control still drives its own wrapper');
+            check(!visible('notes-0-late_wrap'), 'late wrapper follows subsequent changes');
+            check(!visible('notes-0'), 'wrapper with the exact live prefix follows the control');
+            """,
+        )
+
+    def test_conditional_formset_custom_ids_keep_reused_row_slots_independent(self):
+        formset = forms.formset_factory(ConditionalNoteForm, extra=0)(
+            prefix="notes", auto_id="control_%s"
+        )
+        # FormsetManager finds the management inputs by their standard IDs.
+        formset.management_form.auto_id = "id_%s"
+        self.run_browser(
+            render_conditional_note_formset(formset),
+            """
+            const category = name => document.querySelector('[name="' + name + '"]');
+            const add = document.querySelector('[data-formset-add="notes"]');
+            add.click();
+            add.click();
+            category('notes-0-category').closest('[data-formset-form]')
+                .querySelector('[data-formset-remove]').click();
+            const survivor = category('notes-0-category');
+            // A different control in the same row can use the vacated ID.
+            survivor.closest('[data-formset-form]').insertAdjacentHTML(
+                'beforeend', '<input id="control_notes-0-category">'
+            );
+            survivor.value = 'note';
+            survivor.dispatchEvent(new Event('change', {bubbles: true}));
+            check(visible('notes-0-note_wrap'), 'surviving custom ID still drives its wrapper');
+            survivor.value = 'other';
+            survivor.dispatchEvent(new Event('change', {bubbles: true}));
+            add.click();
+            const newcomer = category('notes-1-category');
+            check(newcomer.id.startsWith('control_'), 'new row uses Django custom IDs');
+            newcomer.value = 'note';
+            newcomer.dispatchEvent(new Event('change', {bubbles: true}));
+            check(visible('notes-1-note_wrap'), 'new row shows its own dependent field');
+            check(!visible('notes-0-note_wrap'), 'surviving row stays hidden');
+            """,
         )
 
     def test_create_or_select_toggle(self):
@@ -947,7 +1089,7 @@ if __name__ == "__main__":
     settings.configure(
         SECRET_KEY="browser-fixtures",
         STATIC_URL="/static/",
-        ROOT_URLCONF=__name__,
+        ROOT_URLCONF="widgets.urls",
         INSTALLED_APPS=["django.contrib.staticfiles", "widgets"],
         STATICFILES_DIRS=[
             ROOT / "source_static",
