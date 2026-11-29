@@ -1,11 +1,15 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from game.models import Chronicle, ObjectType
 from items.models.core.item import ItemModel
+from items.models.core.weapon import Weapon
 from items.models.mage import Grimoire, Wonder
+from items.models.vampire.artifact import VampireArtifact
 from items.models.werewolf import Fetish
+from items.models.wraith.artifact import WraithArtifact
 
 
 class TestItemIndexView(TestCase):
@@ -105,6 +109,55 @@ class TestItemIndexGrouping(TestCase):
         self.assertEqual(
             [g["label"] for g in response.context["item_groups"]], ["Fetishes & Talens"]
         )
+
+    @override_settings(
+        IMPLEMENTED_GAMELINES=["wto", "mta", "wta", "vtm", "ctd", "dtf", "mtr", "htr"],
+        UMBRELLA_GAMELINE="wod",
+    )
+    def test_tabs_and_groups_follow_implemented_line_order_with_generic_items_last(self):
+        WraithArtifact.objects.create(name="Wraith Keepsake", chronicle=self.chronicle)
+        VampireArtifact.objects.create(name="Vampire Talisman", chronicle=self.chronicle)
+        Weapon.objects.create(name="Archive Weapon", chronicle=self.chronicle)
+        ItemModel.objects.create(name="Archive Note", chronicle=self.chronicle)
+
+        response = self.client.get(reverse("items:index"), {"chronicle": self.chronicle.pk})
+
+        with self.subTest(order="tabs"):
+            self.assertEqual(
+                [(tab["key"], tab["count"]) for tab in response.context["line_tabs"]],
+                [("all", 7), ("wto", 1), ("mta", 2), ("wta", 1), ("vtm", 1), ("wod", 2)],
+            )
+        with self.subTest(order="groups"):
+            self.assertEqual(
+                [
+                    (group["label"], [item.name for item in group["items"]])
+                    for group in response.context["item_groups"]
+                ],
+                [
+                    ("Wonders", ["Astrolabe"]),
+                    ("Grimoires", ["Book of Streets"]),
+                    ("Fetishes & Talens", ["Crow-Feather Knife"]),
+                    ("Wraith items", ["Wraith Keepsake"]),
+                    ("Vampire items", ["Vampire Talisman"]),
+                    ("Weapons", ["Archive Weapon"]),
+                    ("Other items", ["Archive Note"]),
+                ],
+            )
+
+    def test_unimplemented_line_items_remain_visible_without_a_tab(self):
+        WraithArtifact.objects.create(name="Stored Keepsake", chronicle=self.chronicle)
+        implemented = [code for code in settings.IMPLEMENTED_GAMELINES if code != "wto"]
+        with self.settings(IMPLEMENTED_GAMELINES=implemented):
+            for selected in ("all", "wto"):
+                with self.subTest(selected=selected):
+                    response = self.client.get(
+                        reverse("items:index"),
+                        {"chronicle": self.chronicle.pk, "line": selected},
+                    )
+                    self.assertEqual(response.context["selected_line"], selected)
+                    self.assertEqual(response.context["item_count"], 4)
+                    self.assertNotIn("wto", [tab["key"] for tab in response.context["line_tabs"]])
+                    self.assertContains(response, "Stored Keepsake")
 
     def test_unknown_line_shows_all_and_no_chronicle_is_selectable(self):
         response = self.client.get("/items/index/?chronicle=none&line=bogus")

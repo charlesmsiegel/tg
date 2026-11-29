@@ -5,10 +5,12 @@ this repository. Tool-specific files such as `CLAUDE.md` point here.
 
 ## The project
 
-Tellurium Games is a Django 5.2 application for *World of Darkness* tabletop chronicles:
-characters for eight game lines, character creation workflows, XP and approvals, chronicles,
-scenes with live chat, items, locations and game reference data. Server-rendered templates
-(the "Spread" design system) with htmx and Alpine.js; Django Channels for WebSockets.
+Tellurium Games is a Django 5.2 application for *World of Darkness* tabletop chronicles.
+It supports characters for eight implemented game lines and mortals under the World of
+Darkness umbrella. Orpheus is registered for reference data. The project covers character
+creation, XP and approvals, chronicles, scenes with live chat, items, locations and game
+reference data. The server-rendered Spread templates use htmx and Alpine.js. Django Channels
+handles WebSockets.
 
 Start with [`docs/architecture/overview.md`](docs/architecture/overview.md). The full
 documentation index is [`docs/README.md`](docs/README.md); every app has a `README.md` and a

@@ -150,7 +150,7 @@ Beyond Django's own settings the code reads:
 
 | Setting | Defined in | Read by | Purpose |
 |---------|-----------|---------|---------|
-| `GAMELINES` | `base.py` | many modules (`settings.GAMELINES`) | Code → name, short label and app name for each gameline. |
+| `GAMELINES` | `base.py` | many modules (`settings.GAMELINES`) | Registered gameline names, app names, implementation flags, and the umbrella marker. |
 | `GAMELINE_CHOICES` | `base.py` | `gameline` fields in `core/models.py`, `core.validators`, views | `[(code, name), ...]` built from `GAMELINES`. |
 | `CHARGEN_PARTIAL_LIMIT` | not defined; defaults to `60` | `characters.views.core.chargen_mixins` | Per-user, per-character, per-minute cap on character-creation htmx partial requests. Tests override it. |
 

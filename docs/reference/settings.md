@@ -22,30 +22,32 @@ column overrides it. "Django default" means the project does not set it.
 
 | Setting | Module | Value | Purpose |
 |---------|--------|-------|---------|
-| `GAMELINES` | base | dict, below | The gamelines the site knows: code → `name`, `short`, `app_name`. Read throughout the code as `settings.GAMELINES`. |
+| `GAMELINES` | base | dict, below | Each registered code maps to `name`, `app_name`, `implemented`, and an `umbrella` marker for World of Darkness. |
 | `GAMELINE_CHOICES` | base | `[(code, GAMELINES[code]["name"]), ...]` in `GAMELINES` order | Choices for `gameline` model fields and validation (`core.validators`). |
+| `IMPLEMENTED_GAMELINES` | base | ordered list of eight specific codes | Specific game lines offered by view filters and tabs. |
+| `UMBRELLA_GAMELINE` | base | `"wod"` | World of Darkness code for generic data and combined tabs. |
 | `CHARGEN_PARTIAL_LIMIT` | not set; default `60` via `getattr` | integer | Maximum character-creation htmx partial requests per user, per character, per minute (`characters.views.core.chargen_mixins`); requests over the limit get an empty 204. Tests override it. |
 
 `GAMELINES`:
 
-| Code | `name` | `short` | `app_name` |
-|------|--------|---------|------------|
-| `wod` | World of Darkness | (empty) | `wod` |
-| `vtm` | Vampire: the Masquerade | VtM | `vampire` |
-| `wta` | Werewolf: the Apocalypse | WtA | `werewolf` |
-| `mta` | Mage: the Ascension | MtA | `mage` |
-| `wto` | Wraith: the Oblivion | WtO | `wraith` |
-| `ctd` | Changeling: the Dreaming | CtD | `changeling` |
-| `dtf` | Demon: the Fallen | DtF | `demon` |
-| `mtr` | Mummy: the Resurrection | MtR | `mummy` |
-| `htr` | Hunter: the Reckoning | HtR | `hunter` |
-| `orp` | Orpheus | Orp | `orpheus` |
+| Code | `name` | `app_name` | `implemented` | `umbrella` |
+|------|--------|------------|---------------|------------|
+| `wod` | World of Darkness | `wod` | Yes | Yes |
+| `vtm` | Vampire: the Masquerade | `vampire` | Yes | |
+| `wta` | Werewolf: the Apocalypse | `werewolf` | Yes | |
+| `mta` | Mage: the Ascension | `mage` | Yes | |
+| `wto` | Wraith: the Oblivion | `wraith` | Yes | |
+| `ctd` | Changeling: the Dreaming | `changeling` | Yes | |
+| `dtf` | Demon: the Fallen | `demon` | Yes | |
+| `mtr` | Mummy: the Resurrection | `mummy` | Yes | |
+| `htr` | Hunter: the Reckoning | `hunter` | Yes | |
+| `orp` | Orpheus | `orpheus` | No | |
 
 ```python
 from django.conf import settings
 
 settings.GAMELINES["mta"]["name"]          # "Mage: the Ascension"
-settings.GAMELINES.get(code, {}).get("short", code)
+settings.GAMELINES.get(code, {}).get("name", code)
 ```
 
 ## Core

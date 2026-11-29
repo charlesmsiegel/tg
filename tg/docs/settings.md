@@ -52,7 +52,7 @@ Settings shared by both environments. The main groups:
 | Static and media | `STATIC_URL = "static/"`, `STATIC_ROOT = collected_static/`, `STATICFILES_DIRS = [source_static/]`, `MEDIA_ROOT = media/`, `MEDIA_URL = "/media/"` |
 | Auth | `LOGIN_URL = "login"`, `LOGIN_REDIRECT_URL` and `LOGOUT_REDIRECT_URL` `"core:home"`, four password validators, `PASSWORD_RESET_TIMEOUT` (default 3600 s), `AUTH_THROTTLE_LIMIT` / `AUTH_THROTTLE_CLIENT_LIMIT` / `AUTH_THROTTLE_WINDOW` (10 posts per account, 50 per address, per 300 s to log in, sign up, password reset) |
 | E-mail | `EMAIL_BACKEND` (default console), `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_TIMEOUT`, `DEFAULT_FROM_EMAIL`, `SERVER_EMAIL`, all from the environment |
-| Gamelines | `GAMELINES` (code to `name`, `short`, `app_name` for `wod`, `vtm`, `wta`, `mta`, `wto`, `ctd`, `dtf`, `mtr`, `htr`, `orp`) and `GAMELINE_CHOICES` built from it |
+| Gamelines | `GAMELINES` maps codes to `name`, `app_name`, `implemented`, and the optional `umbrella` marker. `GAMELINE_CHOICES`, `IMPLEMENTED_GAMELINES`, and `UMBRELLA_GAMELINE` are derived from it. |
 | Logging | Formatters, handlers writing to `logs/debug.log`, `logs/error.log`, `logs/warning.log`, and loggers for Django and each project app |
 | Tests | `TEST_RUNNER = "tg.test_runner.LocalMigrationTestRunner"` |
 | Other | `LANGUAGE_CODE = "en-us"`, `TIME_ZONE = "America/Los_Angeles"`, `USE_TZ = True`, `DEFAULT_AUTO_FIELD = BigAutoField` |
@@ -61,13 +61,18 @@ The environment modules supply `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, `CACHES`
 and `CHANNEL_LAYERS`. Django reports `game.E001` when the default channel layer
 has no backend configured for scene chat. [Scene chat settings check](../../game/checks.py).
 
-Read gameline data from settings rather than hard-coding it:
+The registry contains eight implemented game lines. It also marks World of Darkness as
+the umbrella and registers Orpheus for reference data. `IMPLEMENTED_GAMELINES` lists the
+eight specific codes in registry order for view filters; `GAMELINE_CHOICES` includes all
+registered codes for model fields. Read gameline data from settings.
 
 ```python
 from django.conf import settings
 
 name = settings.GAMELINES.get(code, {}).get("name", code)
-gameline = models.CharField(max_length=3, choices=settings.GAMELINE_CHOICES, default="wod")
+gameline = models.CharField(
+    max_length=3, choices=settings.GAMELINE_CHOICES, default=settings.UMBRELLA_GAMELINE
+)
 ```
 
 ## `development.py`

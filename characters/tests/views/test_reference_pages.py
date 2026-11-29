@@ -3,7 +3,7 @@
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -148,6 +148,23 @@ class MeritFlawListTests(ReferencePageTestCase):
         self.assertContains(response, 'data-lines="mta"')
         self.assertContains(response, 'class="tl-num is-neg"')
         self.assertContains(response, "+1 – +3")
+
+    @override_settings(IMPLEMENTED_GAMELINES=("mta", "vtm"), UMBRELLA_GAMELINE="wod")
+    def test_filter_options_keep_the_configured_order_and_preserve_legacy_restrictions(self):
+        orpheus = ObjectType.objects.create(name="orpheus", type="char", gameline="orp")
+        MeritFlaw.objects.create(name="Orpheus only").allowed_types.add(orpheus)
+        MeritFlaw.objects.create(name="Unrestricted")
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.context["gamelines"], ["mta", "vtm"])
+        self.assertNotContains(response, '<option value="orp">')
+        self.assertContains(response, '<td class="tl-ref-line">Orpheus</td>', html=True)
+        self.assertContains(response, 'data-lines="orp"')
+        self.assertContains(response, 'data-lines="mta vtm"')
+        by_name = {mf.name: mf for mf in response.context["object_list"]}
+        self.assertEqual(by_name["Orpheus only"].line_codes, ["orp"])
+        self.assertEqual(by_name["Unrestricted"].line_codes, [])
 
     def test_query_count_does_not_grow_with_entries(self):
         mage, _ = ObjectType.objects.get_or_create(
