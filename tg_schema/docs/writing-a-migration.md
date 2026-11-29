@@ -87,13 +87,16 @@ column stays quiet.
 - To **drop a column** in an unshipped migration, guard on the old column's presence and its absence
   from the live model. Resolve dependent schema explicitly before the drop.
   Check that a backend-specific table rebuild retains the needed schema and data.
-- To **replace a constraint** with the unshipped guard pattern, inspect definitions or use distinct
-  names. Skip when the new rule is present and the old rule is absent. If both
-  exist, remove the old rule. If the new rule is missing, remove an old rule
+- To **replace a constraint**, inspect definitions or use distinct names. Skip
+  when the new rule is present and the old rule is absent. If both exist, remove
+  the old rule. If the new rule is missing, remove an old rule
   that blocks the repair before editing rows. Repair violating data, remove
   any remaining old rule, and install the replacement. Keep the change atomic
   where the backend supports it. [`0009`](../migrations/0009_human_age_limits.py)
-  shows the schema editor calls.
+  compares the stored and generated named definitions on SQLite. Before
+  rebuilding, it checks exact column names, the remaining table schema and
+  indexes, and dependent views or triggers. Other backends retain the name-based
+  schema-editor fallback and can emit DDL on repeat runs.
 
 See [Changing the schema](../../docs/guides/changing-the-schema.md#rename-or-drop-a-column)
 for the verification cases.

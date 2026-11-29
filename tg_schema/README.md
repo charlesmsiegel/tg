@@ -18,8 +18,9 @@ recipe is [changing the schema](../docs/guides/changing-the-schema.md); the page
 - **Guarded migration**: every migration is one `RunPython` operation that inspects the
   database first. Fresh and test databases get their tables from the current models.
   See the [migration inventory](docs/migrations.md) for per-migration behavior,
-  including the checks that `0009` recreates. Forward functions take
-  `(_apps, schema_editor)` because they operate on live schema.
+  including how [`0009`](docs/migrations.md#0009_human_age_limits) recognizes
+  current Human checks on SQLite and preserves unfamiliar schema. Forward
+  functions take `(_apps, schema_editor)` because they operate on live schema.
 - **Live lookups**: a migration never imports an app model. It asks
   [`schema.py`](schema.py) for the model or field as the code defines it when the
   migration runs (`live_model`, `live_field`), or uses raw SQL on named tables.

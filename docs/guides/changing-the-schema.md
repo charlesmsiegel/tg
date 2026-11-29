@@ -222,21 +222,25 @@ database that already has the new schema.
 
 #### Replace a constraint
 
-Use the existing check replacement in
 [`0009_human_age_limits.py`](../../tg_schema/migrations/0009_human_age_limits.py)
-to see how the schema editor removes and adds a named constraint. Its forward
-function still replaces checks on repeat runs.
+looks up the named checks on the live Human model. On SQLite it compares stored
+and Django-generated CHECK definitions and skips DDL when they match. An
+outdated table can get one rebuild if its physical column names, remaining
+definitions and indexes match the live model. A referring view or trigger can
+prevent SQLite from renaming the rebuilt table. If the migration detects a dependency or
+unfamiliar schema, it logs the skip and leaves the table in place. Other backends
+retain the name-based replacement fallback, which can emit DDL on repeat runs.
 
-The following guarded replacement pattern is unshipped. Freeze the old and new
-definitions in the migration. Check the table and required columns and inspect
+For a replacement tied to a release, record the old and new definitions in the
+migration. Check the table and required columns and inspect
 existing constraints. Distinct constraint names make the rules distinguishable.
 If the name must stay the same, use backend-specific definition introspection.
 With only the new rule present, skip. With both rules present, remove the old
 one. With only the old rule present, remove it before the repair if it blocks
 the repair. Ensure the data meets the new rule, remove any remaining old rule,
-and install the replacement. With neither present, repair violating rows and add the new rule. Keep the change
-atomic where the backend supports it. Exercise these states and verify that a
-second run is a no-op.
+and install the replacement. With neither present, repair violating rows and
+add the new rule. Keep the change atomic where the backend supports it. Exercise
+these states and verify that a second run is a no-op.
 
 ### 3. Test the migration
 

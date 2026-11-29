@@ -19,8 +19,9 @@ All migrations share these properties:
 - the reverse is a no-op: unapplying leaves the schema and data as they are.
 
 Fresh and test databases get the current fields and constraints from the models.
-Most guards skip work already reflected in that schema. The named checks in
-[`0009`](#0009_human_age_limits) are replaced whenever its forward function runs.
+Most guards skip work already reflected in that schema. On SQLite,
+[`0009`](#0009_human_age_limits) also skips DDL when the named Human check
+definitions already match.
 
 Two generic tests in
 [`tests/test_schema_helpers.py`](../tests/test_schema_helpers.py) cover every migration:
@@ -125,9 +126,8 @@ stays quiet when a column already exists.
 
 [`0006_sheet_cover_facts.py`](../migrations/0006_sheet_cover_facts.py)
 
-- **Change**: adds `deed_name` to `characters.Werewolf` (defined in
-  `characters/models/werewolf/garou.py`). `SHEET_FIELDS` is a list of
-  `(model label, field names)` pairs, so further sheet columns can join it.
+- **Change**: `add_werewolf_deed_name()` reads `DEED_NAME_FIELDS` to add
+  `characters.Werewolf.deed_name`, defined in `characters/models/werewolf/garou.py`.
 - **Guards**: as `add_missing_columns`.
 - **Data**: existing Garou get the field's default, an empty string.
 - **Tests**: [`test_sheet_cover_facts.py`](../tests/test_sheet_cover_facts.py).
@@ -178,12 +178,29 @@ stays quiet when a column already exists.
 
 ## 0009_human_age_limits
 
-[`0009_human_age_limits.py`](../migrations/0009_human_age_limits.py) replaces the
-named checks for `Human.age` and `Human.apparent_age`. Both checks allow NULL or
-an integer from 0 to 65,535. It skips a missing model, table, or live field.
-The function replaces an existing check by name and therefore can issue schema
-changes on a repeat run even if the definition matches. See
-[`test_human_age_limits.py`](../tests/test_human_age_limits.py).
+[`0009_human_age_limits.py`](../migrations/0009_human_age_limits.py) applies the
+live `Human` model's named `CheckConstraint` objects for `age` and
+`apparent_age`. Both checks currently allow NULL or an integer from 0 to 65,535.
+`ensure_age_checks()` skips unavailable model, table, field and constraint
+metadata.
+
+On SQLite, it compares the stored named CHECK definitions with those generated
+by Django, ignoring cosmetic differences such as whitespace and keyword case.
+It retains every definition under a given name in the comparison, so a narrower
+duplicate also counts as outdated. A current table needs zero DDL.
+
+When an age definition is missing or outdated, one schema-editor rebuild can
+apply the current checks. The physical column names must match the live model
+exactly, and the remaining table definitions and indexes must match as well.
+A view or trigger that refers to the table can make SQLite reject the rename
+used in the rebuild. If a dependency or unfamiliar schema is detected, the
+migration logs the skip and preserves the table and its unmanaged objects.
+
+On other backends, the migration retains the name-based fallback that removes
+and adds checks because generic introspection lacks their definitions. That
+path can emit DDL on repeat runs. The checked-in settings use SQLite.
+[`test_human_age_limits.py`](../tests/test_human_age_limits.py) covers the
+SQLite no-op and legacy rebuild paths.
 
 ## 0010_unique_weekly_xp_request
 

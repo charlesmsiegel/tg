@@ -11,12 +11,12 @@ from tg_schema.schema import table_columns
 migration = importlib.import_module("tg_schema.migrations.0006_sheet_cover_facts")
 
 
-class SheetCoverFactsMigrationTests(TransactionTestCase):
+class WerewolfDeedNameMigrationTests(TransactionTestCase):
     def fields(self):
         return [
             (model, model._meta.get_field(name))
             for model, names in (
-                (apps.get_model(label), names) for label, names in migration.SHEET_FIELDS
+                (apps.get_model(label), names) for label, names in migration.DEED_NAME_FIELDS
             )
             for name in names
         ]
@@ -38,7 +38,7 @@ class SheetCoverFactsMigrationTests(TransactionTestCase):
                 self.assertNotIn(field.column, table_columns(connection, model._meta.db_table))
 
                 with connection.schema_editor() as editor:
-                    migration.add_sheet_cover_facts(None, editor)
+                    migration.add_werewolf_deed_name(None, editor)
 
                 self.assertIn(field.column, table_columns(connection, model._meta.db_table))
 
@@ -46,5 +46,5 @@ class SheetCoverFactsMigrationTests(TransactionTestCase):
         for model, field in self.fields():
             self.assertIn(field.column, table_columns(connection, model._meta.db_table))
         with connection.schema_editor(collect_sql=True) as editor:
-            migration.add_sheet_cover_facts(None, editor)
+            migration.add_werewolf_deed_name(None, editor)
             self.assertEqual(editor.collected_sql, [])

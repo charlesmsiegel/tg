@@ -4,13 +4,13 @@ from django.db import migrations
 
 from tg_schema.schema import add_missing_columns
 
-SHEET_FIELDS = (("characters.Werewolf", ("deed_name",)),)
+DEED_NAME_FIELDS = (("characters.Werewolf", ("deed_name",)),)
 
 
-def add_sheet_cover_facts(_apps, schema_editor):
+def add_werewolf_deed_name(_apps, schema_editor):
     # ``characters`` has no migration state on legacy installations: the live
     # models describe the columns (see tg_schema.schema).
-    for label, names in SHEET_FIELDS:
+    for label, names in DEED_NAME_FIELDS:
         add_missing_columns(schema_editor, label, names)
 
 
@@ -19,4 +19,4 @@ def add_sheet_cover_facts(_apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [("tg_schema", "0005_story_chronicle")]
-    operations = [migrations.RunPython(add_sheet_cover_facts, migrations.RunPython.noop)]
+    operations = [migrations.RunPython(add_werewolf_deed_name, migrations.RunPython.noop)]
