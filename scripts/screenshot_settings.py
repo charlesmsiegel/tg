@@ -11,6 +11,7 @@ from django.apps import AppConfig
 
 from core.local_apps import project_app_configs
 from tg.settings import *  # noqa: F403
+from tg.settings.base import local_apps_without_migrations
 
 DATABASES = {
     "default": {
@@ -33,5 +34,5 @@ LOGGING["loggers"]["daphne.server"] = {
     "propagate": False,
 }
 
-# Build the fixture schema from current models and still apply the guarded chain.
-MIGRATION_MODULES = {app.label: None for app in _project_apps if app.label != "tg_schema"}
+# Use the same migration policy as the other test databases.
+MIGRATION_MODULES = local_apps_without_migrations(BASE_DIR, _project_apps)  # noqa: F405

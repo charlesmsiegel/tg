@@ -15,8 +15,8 @@ python manage.py test core.tests.test_query_budgets # one module
 ```
 
 The project's test runner is `tg.test_runner.LocalMigrationTestRunner` (see
-[test runner](../../tg/docs/test-runner.md)): app tables are created from the models
-because the apps have no migration files.
+[test runner](../../tg/docs/test-runner.md)). It builds tables from models for local
+apps without migration files and applies generated migrations if they are present.
 
 ## Layout
 

@@ -2,11 +2,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType
 
-from django.apps import AppConfig
+from django.apps import AppConfig, apps
 from django.test import SimpleTestCase, override_settings
 
 from core.local_apps import project_app_configs
 from scripts import screenshot_settings, template_similarity
+from tg.settings.base import local_apps_without_migrations
 
 
 class ProjectAppTests(SimpleTestCase):
@@ -38,9 +39,8 @@ class ProjectAppTests(SimpleTestCase):
             self.assertEqual(template_similarity.collect(root), [included])
 
     def test_screenshot_settings_keep_guarded_migrations(self):
+        self.assertNotIn("tg_schema", screenshot_settings.MIGRATION_MODULES)
         self.assertEqual(
             screenshot_settings.MIGRATION_MODULES,
-            dict.fromkeys(
-                ("accounts", "characters", "core", "game", "items", "locations", "widgets")
-            ),
+            local_apps_without_migrations(screenshot_settings.BASE_DIR, apps.get_app_configs()),
         )

@@ -8,27 +8,21 @@ anyone running or debugging the test suite. How to write and organise tests is i
 
 ## Why a custom runner
 
-The model-owning apps commit no migration files (only `migrations/__init__.py`; see
-[schema migrations](../../docs/architecture/schema-migrations.md)). Django treats an app
-that has a `migrations` package as migrated, so with the default runner the test
-database would get no tables for them. The custom runner makes Django build those tables
-directly from the current models.
+The project apps generate their migration history per installation. A clean checkout
+contains their `migrations` packages with only `__init__.py`, so Django's normal migration
+loader has no operations to create those tables. The runner builds them directly from
+current models. [Per-host migration history](../../docs/architecture/schema-migrations.md#per-host-migration-history).
 
 ## What it does
 
-`LocalMigrationTestRunner` subclasses Django's `DiscoverRunner` and overrides only
-`setup_databases()`. Before calling the parent method it:
-
-1. copies `settings.MIGRATION_MODULES` (empty unless configured);
-2. for each installed app whose path is inside `BASE_DIR` (so Django's and third-party
-   apps are skipped), looks at its `migrations/` directory;
-3. if that directory exists and holds no `.py` file other than `__init__.py`, sets
-   `MIGRATION_MODULES[app.label] = None`, which tells Django the app has no migrations;
-4. assigns the result back to `settings.MIGRATION_MODULES`.
-
-Django then creates the tables of those apps from their models (with every
-`Meta.constraints` and `Meta.indexes` entry) and runs the migrations of the apps that
-have them, including `tg_schema`, whose guarded migrations find nothing to change.
+`LocalMigrationTestRunner` subclasses Django's `DiscoverRunner`. During
+`setup_databases()` it combines existing settings with the overrides returned by
+`local_apps_without_migrations(base_dir, app_configs)` in `tg.settings.base`.
+The helper selects installed app packages in this checkout with a migrations directory
+containing no Python migrations beyond `__init__.py`. The resulting overrides set
+`MIGRATION_MODULES[label]` to `None` for those apps, so Django builds their tables from
+models, constraints and indexes. The committed `tg_schema` migrations stay enabled.
+Apps with generated files keep those migrations and produce a warning.
 
 ```bash
 python manage.py test                 # whole suite
@@ -40,15 +34,18 @@ The test database is SQLite, named by `DATABASES["default"]["TEST"]["NAME"]`
 
 ## Things to know
 
-- **Generated migration files change the behaviour.** If your working copy contains
-  migration files for a local app (for example after `setup_db.sh` or `makemigrations`),
-  the runner leaves that app alone and Django builds its test tables by running those
-  files. Stale files can then make tests fail where a clean checkout passes. Delete them,
-  or run tests from a clean checkout.
-- **Only the test database is affected.** The runner changes `MIGRATION_MODULES` inside
-  the test process; `migrate` on a real database is unaffected.
-- **Apps without a `migrations/` directory** (such as `widgets`) are not touched; Django
-  already treats them as unmigrated.
+- A local app with stale generated files can produce a different test schema from a
+  clean checkout. The warning identifies the app whose history Django will apply.
+- The runner sets the overrides in the test process before database setup. Ordinary
+  development and production processes use each installation's migration history.
+- Django already treats apps without a migrations directory as unmigrated.
+
+The same policy is used by the explicit pytest settings
+(`pytest --ds=tg.settings.test`) and the screenshot fixture database. When
+`manage.py test` explicitly selects `tg.settings.test`, Django's standard runner
+uses the migration mapping supplied by those settings.
+[Testing with pytest](../../docs/development/testing.md#pytest) ·
+[Screenshots](../../docs/getting-started/local-development.md#template-screenshots).
 
 ## See also
 

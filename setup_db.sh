@@ -3,7 +3,7 @@
 # Reset database and migrations
 python manage.py reset_db --yes
 
-# Create migrations and apply them
+# Generate local app migrations and leave them on disk for this database's history.
 python manage.py makemigrations
 python manage.py migrate
 

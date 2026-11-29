@@ -13,9 +13,11 @@ python manage.py test core.tests.test_query_budgets    # one module
 python manage.py test --parallel                       # one worker per core
 ```
 
-- The runner is `tg.test_runner.LocalMigrationTestRunner`: it builds local-app tables from
-  the current models (no `makemigrations` needed) and runs the `tg_schema` migrations.
-- Use `python manage.py test`, not bare `pytest`, so the runner and settings apply.
+- The runner is `tg.test_runner.LocalMigrationTestRunner`. It builds tables from models
+  for local apps without migration files and keeps `tg_schema` enabled. Generated local
+  files stay enabled and produce a warning.
+- Use `python manage.py test` for the reference suite. For pytest, select the shared
+  policy explicitly with `pytest --ds=tg.settings.test`.
 - Browser tests need the `playwright` package and a Chromium binary (`TG_BROWSER_BINARY`,
   else `/opt/pw-browsers/chromium-*/chrome-linux/chrome`); they skip without them. Never
   run `playwright install`.

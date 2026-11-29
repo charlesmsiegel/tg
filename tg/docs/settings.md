@@ -1,7 +1,7 @@
 # Settings modules
 
 This page explains how the project's Django settings are organised: how the settings
-module is chosen, what `base.py`, `development.py` and `production.py` each set, which
+module is chosen, what the base, environment and test settings provide, which
 environment variables they read, and the behaviours that commonly cause surprises. It is for
 developers running the project and operators deploying it. The complete table of
 settings and variables is the [settings reference](../../docs/reference/settings.md).
@@ -20,7 +20,10 @@ Every entry point sets `DJANGO_SETTINGS_MODULE=tg.settings` if it is not already
 | anything else | `ValueError("Unknown DJANGO_ENVIRONMENT value: ...")` at startup |
 
 Both environment modules begin with `from .base import *` and then override or extend
-what they need.
+what they need. For pytest, select `tg.settings.test`, which extends development
+settings with the same migration policy as `manage.py test` and keeps `tg_schema`
+enabled.
+[Testing with pytest](../../docs/development/testing.md#pytest).
 
 ```bash
 export DJANGO_ENVIRONMENT=production   # or a DJANGO_ENVIRONMENT=production line in .env

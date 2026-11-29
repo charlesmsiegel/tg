@@ -1,4 +1,8 @@
-"""Identify installed app packages that belong to the project checkout."""
+"""Identify installed app packages that belong to the project checkout.
+
+Django imports this helper while loading settings, before registering apps.
+Keep its imports independent of the app registry.
+"""
 
 from pathlib import Path
 

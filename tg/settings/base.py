@@ -5,15 +5,43 @@ This file contains settings common to all environments.
 Environment-specific settings are in development.py and production.py.
 """
 
+import logging
 import os
 from pathlib import Path
 
+from core.local_apps import project_app_configs
+
 # tg/settings/__init__.py loads the .env file before it chooses the settings module.
+
+logger = logging.getLogger(__name__)
 
 
 def env_list(name, default=""):
     """A comma-separated environment variable as a list, spaces and empty items dropped."""
     return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
+
+
+def local_apps_without_migrations(base_dir, app_configs):
+    """Let test databases sync project apps with empty migration packages."""
+    migration_modules = {}
+    for app in project_app_configs(app_configs, base_dir):
+        migrations = Path(app.path) / "migrations"
+        if app.label == "tg_schema" or not migrations.is_dir():
+            continue
+        generated = sorted(
+            path.name
+            for path in migrations.glob("*.py")
+            if path.name != "__init__.py" and path.is_file()
+        )
+        if generated:
+            logger.warning(
+                "Using existing local migrations for %s (%s).",
+                app.label,
+                ", ".join(generated),
+            )
+        else:
+            migration_modules[app.label] = None
+    return migration_modules
 
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
