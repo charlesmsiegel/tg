@@ -63,8 +63,17 @@ class Migration(migrations.Migration):
 | New columns | [`0005`](../migrations/0005_story_chronicle.py), [`0006`](../migrations/0006_sheet_cover_facts.py) | `add_missing_columns(schema_editor, label, names)` |
 | New column plus backfill | [`0004`](../migrations/0004_scene_rolls_and_read_marker.py) | Gate on the returned set for a backfill specific to the added-column path. For a required backfill on all hosts, filter to rows still needing it after checking the column exists. |
 | Fix rows of existing columns | [`0003`](../migrations/0003_discipline_property_names.py), [`0007`](../migrations/0007_assign_story_chronicles.py) | `live_model`/`live_field`, return if `None`, filter to rows still in the old state |
-| Unique index or constraint | [`0008`](../migrations/0008_unique_scene_read_status.py) | Raw SQL on constant table and column names; check `table_names`/`table_columns`; clean data; create only if introspection finds none |
+| Unique index or constraint | [`0008`](../migrations/0008_unique_scene_read_status.py), [`0010`](../migrations/0010_unique_weekly_xp_request.py) | Check the table and columns, clean data according to the migration's rule, then call `ensure_unique_index(schema_editor, table, index, columns)` |
 | New table | none yet | Guard with `table_names()`, then `schema_editor.create_model(live_model(label))`; see the guide |
+
+Use `has_unique_index(connection, table, columns)` to check whether the backend
+already reports a unique index or constraint on exactly those columns, in any
+order. On SQLite, `PRAGMA index_list` supplies the partial-index flag omitted
+by Django's constraint metadata. The helper excludes partial indexes because
+they protect only a subset of rows. The creation helper performs the same
+check and quotes the identifiers through the editor's connection.
+Keep the guards and row cleanup in the migration. Its data rules determine which
+rows survive, what they retain, and how existing invalid rows are repaired.
 
 ### Recipes for legacy columns and constraints
 
@@ -99,9 +108,18 @@ with a digit). Tests may import models. Cover, as they apply:
 - a backfill or data fix changes exactly the intended rows, and a rerun changes nothing;
 - a renamed or missing column or model makes the migration skip.
 
+The [SQLite fixture helpers](../tests/legacy_sqlite.py) use `sqlite_master` to
+rebuild and restore the legacy table shape with
+`rebuild_without_unique_constraint()` and insert fixture rows with
+`insert_row(table, **values)`. The tests that rely on this harness run only on
+SQLite. Separate tests exercise the index helpers' introspection and identifier
+quoting. Verify historical cleanup SQL on any additional backend you deploy to.
+
 The generic tests in [`tests/test_schema_helpers.py`](../tests/test_schema_helpers.py)
-pick up the new file automatically: it must import no local app and must run with every
-model lookup failing.
+pick up the new file automatically. Each migration must have one `RunPython`
+operation with a no-op reverse and import no local app models. Its forward
+function must skip work when model and table lookups find nothing. The guard
+checks zero cursor queries and an empty `schema_editor.collected_sql`.
 
 ```bash
 python manage.py test tg_schema

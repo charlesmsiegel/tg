@@ -6,19 +6,10 @@ from django.db import connection
 from django.test import TransactionTestCase
 
 from game.models import Story
-from tg_schema.schema import format_identifier_sql
+from tg_schema.schema import format_identifier_sql, table_columns
 
 migration = importlib.import_module("tg_schema.migrations.0005_story_chronicle")
-
-
-def story_columns():
-    with connection.cursor() as cursor:
-        return {
-            column.name
-            for column in connection.introspection.get_table_description(
-                cursor, Story._meta.db_table
-            )
-        }
+TABLE = Story._meta.db_table
 
 
 class StoryChronicleMigrationTests(TransactionTestCase):
@@ -26,7 +17,7 @@ class StoryChronicleMigrationTests(TransactionTestCase):
         return Story._meta.get_field("chronicle")
 
     def restore_column(self):
-        if self.field().column not in story_columns():
+        if self.field().column not in table_columns(connection, TABLE):
             with connection.schema_editor() as editor:
                 editor.add_field(Story, self.field())
 
@@ -34,13 +25,13 @@ class StoryChronicleMigrationTests(TransactionTestCase):
         self.addCleanup(self.restore_column)
         with connection.schema_editor() as editor:
             editor.remove_field(Story, self.field())
-        self.assertNotIn("chronicle_id", story_columns())
+        self.assertNotIn("chronicle_id", table_columns(connection, TABLE))
         with connection.cursor() as cursor:
             cursor.execute(
                 format_identifier_sql(
                     connection,
                     "INSERT INTO {table} (name, xp_given) VALUES (%s, %s)",
-                    table=Story._meta.db_table,
+                    table=TABLE,
                 ),
                 ["Legacy", False],
             )
@@ -48,12 +39,12 @@ class StoryChronicleMigrationTests(TransactionTestCase):
         with connection.schema_editor() as editor:
             migration.add_story_chronicle(None, editor)
 
-        self.assertIn("chronicle_id", story_columns())
+        self.assertIn("chronicle_id", table_columns(connection, TABLE))
         legacy = Story.objects.get(name="Legacy")
         self.assertIsNone(legacy.chronicle)
 
     def test_existing_column_is_left_alone(self):
-        self.assertIn("chronicle_id", story_columns())
+        self.assertIn("chronicle_id", table_columns(connection, TABLE))
         with connection.schema_editor(collect_sql=True) as editor:
             migration.add_story_chronicle(None, editor)
             self.assertEqual(editor.collected_sql, [])

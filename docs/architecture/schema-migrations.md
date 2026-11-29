@@ -88,8 +88,8 @@ classes, and change only what is missing.
 | Rule | Why | Enforced by |
 |------|-----|-------------|
 | Import nothing from the local apps; look models and fields up with `live_model` / `live_field`, or use raw SQL on named tables. | A module-level import of a model breaks every future `migrate` once that model is renamed or removed. | `NoModelImportsTests.test_migrations_import_no_app_models` parses each migration file. |
-| Ignore the `apps` argument of the `RunPython` function. | On the databases these migrations serve, the local apps have no migration state, so the historical registry does not contain their models. | `test_every_migration_runs_when_its_models_are_gone` calls each function as `operation.code(None, editor)`. |
-| Return early, never fail, when a model, field, table or column is gone. | A later release that renames or removes it owns that change; the old migration must keep running. | `test_every_migration_runs_when_its_models_are_gone` patches `apps.get_model` to raise `LookupError` and runs every migration. |
+| Ignore the `apps` argument of the `RunPython` function. | On the databases these migrations serve, the local apps have no migration state, so the historical registry does not contain their models. | The [missing-schema guard](../../tg_schema/tests/test_schema_helpers.py) calls each function as `operation.code(None, editor)`. |
+| Return early, never fail, when a model, field, table or column is gone. | A later release that renames or removes it owns that change; the old migration must keep running. | The [missing-schema guard](../../tg_schema/tests/test_schema_helpers.py) makes model lookups fail and table introspection return no tables. It checks for zero cursor queries and an empty `schema_editor.collected_sql`. |
 | Be idempotent: add only missing columns, filter data fixes to rows still in the old state, check for a constraint before creating it. | Fresh and test databases already match the models, and a migration may meet a database that was patched another way. | Per-migration tests ("existing columns are left alone", "a rerun changes nothing"). |
 | Use an added-column gate for a backfill specific to that creation path. When every host needs the backfill, guard on column presence and filter to rows still needing the update. | A generated local `AddField` can create the destination before `tg_schema` runs. | `0004` covers the added-column path. |
 | Query through the migration's connection (`.using(schema_editor.connection.alias)`, `schema_editor.connection.cursor()`). | Migrations can run against a non-default database alias. | Code review. |
@@ -196,8 +196,8 @@ digit.
 | Skips when a column or model has been renamed. | `test_unique_scene_read_status.py`, `test_schema_helpers.py` |
 
 [`tg_schema/tests/test_schema_helpers.py`](../../tg_schema/tests/test_schema_helpers.py) holds
-the generic guards (no model imports; every migration runs when its models are gone). They cover
-new migrations automatically. See [Testing](../development/testing.md) for how to run them.
+the generic import and missing-schema guards. They cover new migrations automatically.
+See [Testing](../development/testing.md) for how to run them.
 
 ## See also
 

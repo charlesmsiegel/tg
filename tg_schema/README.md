@@ -37,7 +37,7 @@ recipe is [changing the schema](../docs/guides/changing-the-schema.md); the page
 
 | Path | Responsibility |
 |------|----------------|
-| [`schema.py`](schema.py) | Live model and field lookup, table and column introspection, identifier quoting and guarded column additions |
+| [`schema.py`](schema.py) | Live model and field lookup, schema introspection, identifier quoting, and guarded column and unique index additions |
 | [`migrations/`](migrations/) | One linear chain with one `RunPython` per migration. See the [migration inventory](docs/migrations.md). |
 | [`apps.py`](apps.py) | `TGSchemaConfig` (`name = "tg_schema"`) |
 | [`tests/`](tests/) | Generic guards for every migration, plus one test module per migration |
@@ -51,10 +51,21 @@ recipe is [changing the schema](../docs/guides/changing-the-schema.md); the page
 | `table_names(connection)` | Set of table names in the database |
 | `table_columns(connection, table)` | Set of column names of `table` |
 | `format_identifier_sql(connection, template, **identifiers)` | A fixed SQL statement with its identifier slots quoted by the connection's backend |
+| `has_unique_index(connection, table, columns)` | Whether backend introspection finds a unique index or constraint covering exactly the requested columns in any order |
+| `ensure_unique_index(schema_editor, table, index, columns)` | Creates the named unique index when no equivalent exists, quoting identifiers with the editor's connection. Returns whether it issued DDL. |
 | `add_missing_columns(schema_editor, label, names)` | Runs `schema_editor.add_field(model, field)` for each field in `names` whose column the model's table lacks. Returns the set of names it added; returns an empty set when the model or its table is missing, and skips names that are not fields |
 
 A column added with `add_field` takes the field's default for existing rows, so give new
 fields `null=True` or a default.
+
+Migrations check that the table and necessary columns exist and repair any rows
+that would violate uniqueness before calling `ensure_unique_index()`. Keep that
+repair in the migration that defines the data rule. The index helpers use the
+active backend's introspection and quoting. On SQLite, the check also uses the
+partial flag from `PRAGMA index_list` to exclude indexes that protect only a
+subset of rows. The legacy schema tests rebuild SQLite tables with
+[test fixtures](tests/legacy_sqlite.py) and are skipped on other backends.
+Verify historical migration SQL on each backend where it will run.
 
 ## How it connects to other apps
 

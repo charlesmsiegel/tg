@@ -18,19 +18,12 @@ from functools import partial
 
 from django.db import migrations
 
-from tg_schema.schema import format_identifier_sql, table_columns, table_names
+from tg_schema.schema import ensure_unique_index, format_identifier_sql, table_columns, table_names
 
 TABLE = "game_weeklyxprequest"
 INDEX = "unique_weekly_xp_request"
-COLUMNS = {"id", "week_id", "character_id", "approved"}
-
-
-def has_unique_week_character(connection, cursor):
-    constraints = connection.introspection.get_constraints(cursor, TABLE)
-    return any(
-        spec["unique"] and sorted(spec["columns"]) == ["character_id", "week_id"]
-        for spec in constraints.values()
-    )
+INDEX_COLUMNS = ("week_id", "character_id")
+COLUMNS = {"id", "approved", *INDEX_COLUMNS}
 
 
 def make_weekly_xp_request_unique(apps, schema_editor):
@@ -57,10 +50,7 @@ def make_weekly_xp_request_unique(apps, schema_editor):
             cursor.execute(choose, [week_id, character_id])
             keep = cursor.fetchone()[0]
             cursor.execute(delete, [week_id, character_id, keep])
-        if not has_unique_week_character(connection, cursor):
-            cursor.execute(
-                sql("CREATE UNIQUE INDEX {index} ON {table} (week_id, character_id)", index=INDEX)
-            )
+    ensure_unique_index(schema_editor, TABLE, INDEX, INDEX_COLUMNS)
 
 
 class Migration(migrations.Migration):

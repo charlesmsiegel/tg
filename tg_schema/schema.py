@@ -8,6 +8,8 @@ renames or removes is skipped (that release's migration owns it), so an old
 migration can't crash every ``migrate`` after such a change.
 """
 
+from collections import Counter
+
 from django.apps import apps
 from django.core.exceptions import FieldDoesNotExist
 
@@ -50,6 +52,47 @@ def format_identifier_sql(connection, template, /, **identifiers):
     return template.format(
         **{slot: connection.ops.quote_name(name) for slot, name in identifiers.items()}
     )
+
+
+def has_unique_index(connection, table, columns):
+    """Whether the table has a unique constraint or index on these columns."""
+    expected = Counter(columns)
+    with connection.cursor() as cursor:
+        constraints = connection.introspection.get_constraints(cursor, table)
+        matching = {
+            name
+            for name, spec in constraints.items()
+            if spec["unique"] and Counter(spec["columns"]) == expected
+        }
+        if matching and connection.vendor == "sqlite":
+            # Django's SQLite introspection omits the predicate on a partial index.
+            cursor.execute(
+                format_identifier_sql(connection, "PRAGMA index_list({table})", table=table)
+            )
+            matching.difference_update(
+                name for _, name, _, _, partial in cursor.fetchall() if partial
+            )
+    return bool(matching)
+
+
+def ensure_unique_index(schema_editor, table, index, columns):
+    """Create an index on an existing table if those columns are not already unique."""
+    connection = schema_editor.connection
+    columns = tuple(columns)
+    if has_unique_index(connection, table, columns):
+        return False
+
+    column_slots = {f"column_{number}": column for number, column in enumerate(columns)}
+    placeholders = ", ".join("{" + slot + "}" for slot in column_slots)
+    statement = format_identifier_sql(
+        connection,
+        "CREATE UNIQUE INDEX {index} ON {table} (" + placeholders + ")",
+        index=index,
+        table=table,
+        **column_slots,
+    )
+    schema_editor.execute(statement, params=None)
+    return True
 
 
 def add_missing_columns(schema_editor, label, names):

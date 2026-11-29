@@ -68,8 +68,10 @@ Facts behind the rules:
    calls each migration's function as `operation.code(None, editor)`.
 4. **Skip, never fail, when something is gone.** Return early when `live_model` or
    `live_field` gives `None`, or when the table or a column is missing.
-   `test_every_migration_runs_when_its_models_are_gone` patches `apps.get_model` to raise
-   `LookupError` and runs every migration.
+   The [missing-schema guard](../../../../tg_schema/tests/test_schema_helpers.py)
+   runs each migration with `apps.get_model` raising `LookupError` and table
+   introspection returning no tables. It checks for zero cursor queries and an
+   empty `schema_editor.collected_sql`.
 5. **Idempotent.** Add only missing columns; filter backfills to rows still in the old
    state (`property_name=""`, `chronicle__isnull=True`); check for an existing constraint
    before creating one. Running twice changes nothing the second time. An ambiguous

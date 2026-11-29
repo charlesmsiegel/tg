@@ -1,11 +1,15 @@
 """Exercise the seed identity patch against real legacy-schema tables."""
 
 import importlib
+from functools import partial
 from unittest import mock
 
 from django.db import IntegrityError, connection, models, transaction
 from django.test import TransactionTestCase
 from django.test.utils import isolate_apps
+
+from tg_schema.schema import format_identifier_sql, table_columns
+from tg_schema.tests.legacy_sqlite import sqlite_rowid_only
 
 
 class MummyTitleSeedMigrationTests(TransactionTestCase):
@@ -35,19 +39,23 @@ class MummyTitleSeedMigrationTests(TransactionTestCase):
 
     def drop_table(self):
         with connection.cursor() as cursor:
-            cursor.execute('DROP TABLE IF EXISTS "seed_identity_migration_test"')
+            cursor.execute(
+                format_identifier_sql(
+                    connection, "DROP TABLE IF EXISTS {table}", table=self.model._meta.db_table
+                )
+            )
 
     def legacy_table(self, *, with_column=False):
+        sql = partial(format_identifier_sql, connection, table=self.model._meta.db_table)
         column = ", seed_key varchar(150) NULL" if with_column else ""
         with connection.cursor() as cursor:
             cursor.execute(
-                'CREATE TABLE "seed_identity_migration_test" '
-                f"(id integer PRIMARY KEY, name varchar(100) UNIQUE NOT NULL{column})"
+                sql(
+                    "CREATE TABLE {table} (id integer PRIMARY KEY, "
+                    f"name varchar(100) UNIQUE NOT NULL{column})"
+                )
             )
-            cursor.execute(
-                'INSERT INTO "seed_identity_migration_test" (id, name) VALUES (7, %s)',
-                ["Pharaoh"],
-            )
+            cursor.execute(sql("INSERT INTO {table} (id, name) VALUES (7, %s)"), ["Pharaoh"])
 
     def run_patch(self):
         with connection.schema_editor() as editor:
@@ -62,12 +70,14 @@ class MummyTitleSeedMigrationTests(TransactionTestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             self.model.objects.create(name="Duplicate", seed_key="mummy.title.pharaoh")
 
+    @sqlite_rowid_only
     def test_adds_missing_column_and_unique_identity_without_rewriting_rows(self):
         self.legacy_table()
         self.run_patch()
         self.run_patch()
         self.assert_identity_contract()
 
+    @sqlite_rowid_only
     def test_adds_constraint_when_column_already_exists(self):
         self.legacy_table(with_column=True)
         self.run_patch()
@@ -87,12 +97,9 @@ class MummyTitleSeedMigrationTests(TransactionTestCase):
         self.legacy_table()
         with mock.patch.object(self.patch, "live_field", return_value=None):
             self.run_patch()
-        with connection.cursor() as cursor:
-            columns = connection.introspection.get_table_description(
-                cursor, self.model._meta.db_table
-            )
-        self.assertNotIn("seed_key", [column.name for column in columns])
+        self.assertNotIn("seed_key", table_columns(connection, self.model._meta.db_table))
 
+    @sqlite_rowid_only
     def test_later_model_constraint_removal_does_not_break_historical_patch(self):
         self.legacy_table(with_column=True)
         with mock.patch.object(self.model._meta, "constraints", []):
