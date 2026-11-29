@@ -1,9 +1,8 @@
-"""Real-browser tests for the PRI / SEC / TER picker and the clickable dots.
+"""Real-browser tests for chargen priorities and clickable dots.
 
-Mage is a plain (non-interactive) workflow: its dots come from
-widgets/dot_rating.js and its counts from chargen-priority.js, with no Alpine
-or htmx. The Vampire pilot shows the same picker beside its Alpine dots.
-Skips without playwright or Chromium, like test_chargen_interactive.
+Mage infers priorities from dots using the plain widgets and priority scripts.
+Vampire has an explicit PRI / SEC / TER picker beside its Alpine dots.
+These tests skip without Playwright or Chromium.
 """
 
 from django.urls import reverse
@@ -24,12 +23,7 @@ class PlainWorkflowTests(BrowserTestCase):
         return self.page.inner_text(f"#{group}-status")
 
     def rank(self, group):
-        return self.page.eval_on_selector(
-            f'input[name="priority_{group}"]:checked', "radio => radio.value"
-        )
-
-    def choose(self, group, rank):
-        self.page.click(f'label[for="id_priority_{group}_{rank}"]')
+        return self.page.text_content(f'[data-priority-group="{group}"] [data-inferred-priority]')
 
     def dot(self, name, value):
         return f'.tg-dots-control:has(input[name="{name}"]) .tg-dot[data-value="{value}"]'
@@ -68,29 +62,17 @@ class PlainWorkflowTests(BrowserTestCase):
         self.assertIn("is-over", self.page.get_attribute("#physical-status", "class"))
         self.assertEqual(self.errors, [])
 
-    def test_choosing_a_taken_rank_swaps_and_retargets(self):
+    def test_attribute_dots_retarget_inferred_ranks_and_allow_submit(self):
         self.open_plain(self.mage())
-        self.assertEqual(
-            [self.rank(g) for g in ("physical", "social", "mental")],
-            ["primary", "secondary", "tertiary"],
-        )
-        self.choose("mental", "primary")
-        self.assertEqual(
-            [self.rank(g) for g in ("physical", "social", "mental")],
-            ["tertiary", "secondary", "primary"],
-        )
-        self.assertEqual(
-            [self.count(g) for g in ("physical", "social", "mental")],
-            ["3 left", "5 left", "7 left"],
-        )
-        # Keyboard: arrows move within one radio group, and the swap follows.
-        self.page.focus("#id_priority_social_secondary")
-        self.page.keyboard.press("ArrowLeft")
-        self.assertEqual(
-            [self.rank(g) for g in ("physical", "social", "mental")],
-            ["tertiary", "primary", "secondary"],
-        )
-        # Fill the chosen targets: Physical 6, Social 10, Mental 8.
+        groups = ("physical", "social", "mental")
+        self.assertEqual(self.page.locator("[data-priority-picker]").count(), 0)
+        self.assertEqual([self.rank(g) for g in groups], ["Primary", "Secondary", "Tertiary"])
+
+        self.dots("wits", 2)
+        self.assertEqual([self.rank(g) for g in groups], ["Secondary", "Tertiary", "Primary"])
+        self.assertEqual([self.count(g) for g in groups], ["5 left", "3 left", "6 left"])
+
+        # Fill the ranked totals: Physical 6, Social 10, Mental 8.
         for name, value in (
             ("strength", 2),
             ("dexterity", 2),
@@ -100,42 +82,44 @@ class PlainWorkflowTests(BrowserTestCase):
             ("appearance", 3),
             ("perception", 3),
             ("intelligence", 3),
-            ("wits", 2),
         ):
             self.dots(name, value)
-        self.assertEqual(
-            [self.count(g) for g in ("physical", "social", "mental")], ["done", "done", "done"]
-        )
+        self.assertEqual([self.rank(g) for g in groups], ["Tertiary", "Primary", "Secondary"])
+        self.assertEqual([self.count(g) for g in groups], ["done", "done", "done"])
         self.assertEqual(self.page.text_content("[data-allocation-tag]"), "Ready")
-        # A swap that no longer fits the dots is reported at once.
-        self.choose("physical", "primary")
-        self.assertEqual(self.rank("social"), "tertiary")
-        self.assertEqual(self.count("physical"), "4 left")
-        self.assertEqual(self.count("social"), "4 over")
+
+        self.dots("charisma", 5)
+        self.assertEqual(self.rank("social"), "Primary")
+        self.assertEqual(self.count("social"), "1 over")
         self.assertIn("is-over", self.page.get_attribute("#social-status", "class"))
         self.assertEqual(self.page.text_content("[data-allocation-tag]"), "Too many")
-        self.choose("physical", "tertiary")
-        self.choose("social", "primary")
+        self.dots("charisma", 4)
         self.page.click("form.tl-chargen button.tl-btn[type='submit']:not([formaction])")
         self.page.wait_for_selector("h1:has-text('Abilities')")
         character = Mage.objects.get(name="Plain")
         self.assertEqual((character.creation_status, character.charisma), (2, 4))
         self.assertEqual(self.errors, [])
 
-    def test_abilities_count_against_the_chosen_ranks(self):
+    def test_ability_counts_follow_inferred_ranks(self):
         self.open_plain(self.mage(step=2))
+        groups = ("talents", "skills", "knowledges")
+        self.assertEqual(self.page.locator("[data-priority-picker]").count(), 0)
         self.assertEqual(self.count("talents"), "13 left")
-        self.choose("knowledges", "primary")
-        self.assertEqual(self.rank("talents"), "tertiary")
-        self.assertEqual(
-            [self.count(g) for g in ("talents", "skills", "knowledges")],
-            ["5 left", "9 left", "13 left"],
-        )
-        self.dots("alertness", 3)
+
         self.dots("academics", 2)
-        self.assertEqual(self.count("talents"), "2 left")
-        self.assertEqual(self.count("knowledges"), "11 left")
-        self.assertIn("as ranked", self.page.inner_text("#abilities-validation-status"))
+        self.assertEqual([self.rank(g) for g in groups], ["Secondary", "Tertiary", "Primary"])
+        self.assertEqual([self.count(g) for g in groups], ["9 left", "5 left", "11 left"])
+
+        self.dots("alertness", 3)
+        self.assertEqual([self.rank(g) for g in groups], ["Primary", "Tertiary", "Secondary"])
+        self.assertEqual([self.count(g) for g in groups], ["10 left", "5 left", "7 left"])
+        self.assertIn("currently 3/2/0", self.page.inner_text("#abilities-validation-status"))
+
+        for name, value in (("art", 3), ("athletics", 3), ("awareness", 3), ("brawl", 2)):
+            self.dots(name, value)
+        self.assertEqual(self.count("talents"), "1 over")
+        self.assertIn("is-over", self.page.get_attribute("#talents-status", "class"))
+        self.assertIn("currently 14/2/0", self.page.inner_text("#abilities-validation-status"))
         self.assertEqual(self.errors, [])
 
     def test_phone_tap_targets(self):
@@ -143,8 +127,6 @@ class PlainWorkflowTests(BrowserTestCase):
         self.open_plain(self.mage())
         box = self.page.locator(self.dot("strength", 1)).bounding_box()
         self.assertEqual((round(box["width"]), round(box["height"])), (32, 44))
-        segment = self.page.locator('label[for="id_priority_physical_primary"]').bounding_box()
-        self.assertGreaterEqual(segment["height"], 44)
         overflow = self.page.evaluate(
             "document.documentElement.scrollWidth > document.documentElement.clientWidth"
         )
@@ -152,6 +134,12 @@ class PlainWorkflowTests(BrowserTestCase):
 
 
 class InteractiveWorkflowTests(BrowserTestCase):
+    def test_phone_priority_picker_tap_target(self):
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.open(self.vampire(1))
+        segment = self.page.locator('label[for="id_priority_physical_primary"]').bounding_box()
+        self.assertGreaterEqual(segment["height"], 44)
+
     def test_picker_swaps_and_the_pool_and_verdict_follow_the_ranks(self):
         self.open(self.vampire(1))
         self.page.click('label[for="id_priority_mental_primary"]')
