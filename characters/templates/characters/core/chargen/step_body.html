@@ -49,15 +49,16 @@ Builtin tags only: core/tests/permissions/test_permission_context.py renders it 
          data-tg-expect="chargen-feedback"></div>
 {% endif %}
 {% if object_perms.can_chargen %}
-    {% if step.key != "freebies" or object.freebies_approved %}
-        <div class="tl-chargen__actions">
-            {% comment %} Save stays first so it is the implicit submitter (Enter):
-               otherwise Back, which carries formnovalidate, would submit and
-               silently discard the step's edits. {% endcomment %}
-            <button type="submit" class="tl-btn">Save &amp; {% if chargen_next_step %}continue{% else %}finish{% endif %}</button>
-            {% comment %} chargen_back_url is non-empty only mid-chargen; the owner check
-               hides Back from STs/admins, whom the endpoint would refuse. {% endcomment %}
-            {% with back_url=object.chargen_back_url %}
+    {% with back_url=object.chargen_back_url %}
+        {% if step.key != "freebies" or object.freebies_approved or back_url and object.owner_id == request.user.id %}
+            <div class="tl-chargen__actions">
+                {% if step.key == "freebies" and not object.freebies_approved %}
+                    {# Keep implicit submission from choosing Back while approval is pending. #}
+                    <input type="submit" hidden disabled>
+                {% else %}
+                    {# Save stays first so it is the implicit submitter. #}
+                    <button type="submit" class="tl-btn">Save &amp; {% if chargen_next_step %}continue{% else %}finish{% endif %}</button>
+                {% endif %}
                 {% if back_url and object.owner_id == request.user.id %}
                     <button type="submit"
                             formaction="{{ back_url }}"
@@ -68,8 +69,10 @@ Builtin tags only: core/tests/permissions/test_permission_context.py renders it 
                 {% elif chargen_next_step %}
                     <span class="tl-chargen__next">Next: {{ chargen_next_step.label }}</span>
                 {% endif %}
-            {% endwith %}
-            <a href="{{ object.get_absolute_url }}" class="tl-btn tl-btn--quiet tl-chargen__cancel">Cancel</a>
-        </div>
-    {% endif %}
+                {% if step.key != "freebies" or object.freebies_approved %}
+                    <a href="{{ object.get_absolute_url }}" class="tl-btn tl-btn--quiet tl-chargen__cancel">Cancel</a>
+                {% endif %}
+            </div>
+        {% endif %}
+    {% endwith %}
 {% endif %}

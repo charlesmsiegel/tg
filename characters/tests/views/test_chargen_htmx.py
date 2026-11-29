@@ -192,6 +192,29 @@ class FullPageAndFragmentTests(InteractiveChargenTestCase):
         self.assertContains(follow, 'data-step="abilities"')
         self.assertContains(follow, f'hx-post="{back}"')
 
+    def test_waiting_freebie_fragment_can_post_back_to_the_previous_step(self):
+        workflow = get_workflow(Vampire.type)
+        position = next(i for i, step in enumerate(workflow.steps, 1) if step.key == "freebies")
+        character = self.vampire(position, freebies_approved=False)
+        wizard = self.url(character)
+        back = reverse("characters:chargen_back", kwargs={"pk": character.pk})
+
+        waiting = self.client.get(wizard, headers=HX)
+        self.assertEqual(waiting["TG-Fragment"], "chargen-step")
+        self.assertContains(waiting, 'data-step="freebies"')
+        self.assertContains(waiting, "Waiting on ST to assign your freebie total.")
+        self.assertNotContains(waiting, "Save &amp;")
+        self.assertContains(waiting, f'hx-post="{back}"')
+        self.assertContains(waiting, f'formaction="{back}"')
+
+        posted = self.client.post(back, headers=HX)
+        self.assertRedirects(posted, wizard, fetch_redirect_response=False)
+        previous = self.client.get(posted["Location"], headers=HX)
+        self.assertEqual(previous["TG-Fragment"], "chargen-step")
+        self.assertContains(previous, f'data-step="{workflow.step(position - 1).key}"')
+        character.refresh_from_db()
+        self.assertEqual(character.creation_status, position - 1)
+
     def test_messages_are_delivered_out_of_band(self):
         character = self.vampire(4)
         data = self.browser_data(character, potence=1, celerity=1, presence=1)

@@ -4,8 +4,14 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
+from characters.chargen import get_workflow
+from characters.models.changeling.changeling import Changeling
 from characters.models.core.human import Human
+from characters.models.mage.mage import Mage
+from characters.models.vampire.ghoul import Ghoul
+from characters.models.vampire.vampire import Vampire
 from characters.models.vampire.vtmhuman import VtMHuman
+from game.models import Chronicle
 from locations.models.core.location import LocationModel
 
 
@@ -241,3 +247,55 @@ class TestChargenBackButtonRendering(TestCase):
         response = self._get(char)
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "chargen/back/")
+
+    def test_waiting_freebie_pages_show_back_without_allowing_forward_submission(self):
+        for model in (Vampire, Ghoul, VtMHuman, Changeling, Mage):
+            with self.subTest(model=model.__name__):
+                workflow = get_workflow(model.type)
+                position = next(
+                    i for i, step in enumerate(workflow.steps, 1) if step.key == "freebies"
+                )
+                char = model.objects.create(
+                    name=f"Waiting {model.__name__}",
+                    owner=self.user,
+                    creation_status=position,
+                    freebies_approved=False,
+                )
+                wizard = reverse("characters:character", kwargs={"pk": char.pk})
+                back = reverse("characters:chargen_back", kwargs={"pk": char.pk})
+
+                response = self.client.get(wizard)
+                self.assertContains(response, "Waiting on ST to assign your freebie total.")
+                self.assertNotContains(response, "Save &amp;")
+                self.assertEqual(
+                    self.client.post(wizard, {"category": "Willpower"}).status_code, 403
+                )
+                char.refresh_from_db()
+                self.assertEqual(char.creation_status, position)
+                self.assertContains(response, f'formaction="{back}"')
+                self.assertContains(response, "formnovalidate")
+
+                self.assertRedirects(self.client.post(back), wizard, fetch_redirect_response=False)
+                char.refresh_from_db()
+                self.assertEqual(char.creation_status, position - 1)
+
+    def test_head_storyteller_sees_waiting_page_without_back_or_forward_controls(self):
+        head = User.objects.create_user("head_storyteller")
+        chronicle = Chronicle.objects.create(name="Waiting Chronicle", head_st=head)
+        char = VtMHuman.objects.create(
+            name="Waiting player",
+            owner=self.user,
+            chronicle=chronicle,
+            creation_status=5,
+            freebies_approved=False,
+        )
+        back = reverse("characters:chargen_back", kwargs={"pk": char.pk})
+        self.client.force_login(head)
+
+        response = self._get(char)
+        self.assertContains(response, "Waiting on ST to assign your freebie total.")
+        self.assertNotContains(response, f'formaction="{back}"')
+        self.assertNotContains(response, "Save &amp;")
+        self.assertEqual(self.client.post(back).status_code, 403)
+        char.refresh_from_db()
+        self.assertEqual(char.creation_status, 5)

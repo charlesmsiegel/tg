@@ -139,7 +139,8 @@ Every step view includes `ChargenStepMixin` (directly or through `AllocationStep
 2. Resolves the workflow step at `creation_status` and computes two states:
    - **waiting**: the step is `freebies` and `freebies_approved` is false. A GET renders the
      page with a "Waiting on ST to assign your freebie total" notice
-     (`chargen/freebies.html`); a POST raises `PermissionDenied`.
+     (`chargen/freebies.html`) and shows Back to the owner when an earlier step is available.
+     Forward submission to the freebie step raises `PermissionDenied`.
    - **skipping**: the step's `skip_if` is true. A GET renders `chargen/skip.html` ("There
      is nothing to allocate for this step"); a POST calls `advance()` and redirects to the
      wizard.
@@ -193,11 +194,12 @@ then checks `Character.can_navigate_back()`:
 - `creation_status > 1` and within the workflow, and
 - `freebies_approved` is false.
 
-Once the storyteller has approved freebies, back navigation is blocked entirely, because
-changing an earlier step could invalidate the freebie allocation. When allowed,
+This includes going back while waiting for the storyteller to approve freebies.
 `retreat(character)` stores `previous_position()`, the nearest earlier step that does
-not skip. `Character.chargen_back_url` exposes the URL only while back navigation is
-allowed; the templates also hide the button from anyone but the owner.
+not skip. `Character.chargen_back_url` exposes the URL while back navigation is
+allowed, and the templates show the button only to the owner. Once the storyteller
+approves freebies, the workflow blocks Back because an earlier edit could invalidate
+the freebie allocation.
 
 ## Allocation rules
 
