@@ -7,7 +7,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django import forms
+from django.core.exceptions import ImproperlyConfigured
 from django.test import RequestFactory, TestCase
+from django.urls import get_script_prefix, reverse, set_script_prefix
 
 from widgets import (
     ChainedChoiceField,
@@ -16,6 +18,15 @@ from widgets import (
     ChainedSelectMixin,
     chained_select_options,
 )
+from widgets.views import REGISTERED_FORMS
+
+
+class RemoteChoiceForm(ChainedSelectMixin, forms.Form):
+    parent = ChainedChoiceField(choices=[("", "Choose"), ("1", "One")])
+    child = ChainedChoiceField(parent_field="parent", choices_callback=lambda _: [(7, "Child")])
+
+    def allowed_chained_parent(self, field, parent_id):
+        return field == "child" and parent_id == 1
 
 
 class ProtocolForm(ChainedSelectMixin, forms.Form):
@@ -173,6 +184,26 @@ class TestChainedSelect(TestCase):
 class TestChainedSelectMixin(TestCase):
     """Tests for ChainedSelectMixin form mixin."""
 
+    def test_unregistered_classic_callback_cannot_advertise_ajax(self):
+        form_path = f"{RemoteChoiceForm.__module__}.{RemoteChoiceForm.__name__}"
+        with self.assertRaises(ImproperlyConfigured) as error:
+            RemoteChoiceForm()
+        self.assertIn(form_path, str(error.exception))
+        self.assertIn("child", str(error.exception))
+
+    def test_registered_classic_callback_reverses_url_under_script_prefix(self):
+        self.addCleanup(set_script_prefix, get_script_prefix())
+        set_script_prefix("/campaign/")
+        form_path = f"{RemoteChoiceForm.__module__}.{RemoteChoiceForm.__name__}"
+        with patch.dict(REGISTERED_FORMS, {form_path: frozenset({"child"})}):
+            form = RemoteChoiceForm()
+
+        url = reverse("__chained_select_ajax__")
+        self.assertEqual(url, "/campaign/__chained_select__/")
+        html = str(form["child"])
+        self.assertIn(f'data-ajax-url="{url}"', html)
+        self.assertIn(f'data-form-path="{form_path}"', html)
+
     def test_embedded_and_ajax_options_use_the_same_metadata_rule(self):
         choices = [
             (1, "Pair"),
@@ -194,13 +225,16 @@ class TestChainedSelectMixin(TestCase):
                 return field == "child" and parent_id == 1
 
         form = MetadataForm()
+        self.assertNotIn("data-ajax-url", str(form["child"]))
+        self.assertNotIn("data-form-path", str(form["child"]))
         form_path = "widgets.tests.test_chained_select.MetadataForm"
         request = RequestFactory().get(
-            "/__chained_select__/", {"form": form_path, "field": "child", "parent_value": "1"}
+            reverse("__chained_select_ajax__"),
+            {"form": form_path, "field": "child", "parent_value": "1"},
         )
         request.user = SimpleNamespace(is_authenticated=True)
         with (
-            patch.dict("widgets.views.REGISTERED_FORMS", {form_path: {"child"}}),
+            patch.dict(REGISTERED_FORMS, {form_path: frozenset({"child"})}),
             patch("widgets.views.import_string") as import_form,
         ):
             import_form.return_value.return_value = form
@@ -345,7 +379,9 @@ class TestChainedSelectMixin(TestCase):
                         widget=widget,
                     )
 
-                form = CallbackForm()
+                callback_path = f"{CallbackForm.__module__}.{CallbackForm.__name__}"
+                with patch.dict(REGISTERED_FORMS, {callback_path: frozenset({"child"})}):
+                    form = CallbackForm()
                 html = str(form["child"])
                 self.assertIn("data-ajax-url=", html)
                 self.assertIn("data-form-path=", html)

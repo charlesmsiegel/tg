@@ -19,6 +19,7 @@ one; [Listing every route](#listing-every-route) shows how to print the full tab
 |-------------|----------|-----------|
 | `admin/` | `django.contrib.admin.site.urls` | `admin` |
 | (empty) | [`core/urls.py`](../../core/urls.py) | `core` |
+| (empty) | [`widgets/urls.py`](../../widgets/urls.py) | none (`__chained_select_ajax__`) |
 | `characters/` | [`characters/urls/__init__.py`](../../characters/urls/__init__.py) | `characters` |
 | `locations/` | [`locations/urls/__init__.py`](../../locations/urls/__init__.py) | `locations` |
 | `items/` | [`items/urls/__init__.py`](../../items/urls/__init__.py) | `items` |
@@ -28,14 +29,12 @@ one; [Listing every route](#listing-every-route) shows how to print the full tab
 | `accounts/` | `django.contrib.auth.urls` | none (`login`, `logout`, `password_change`, `password_change_done`, `password_reset`, ...) |
 | `MEDIA_URL` | `django.conf.urls.static.static(...)` (serves files only when `DEBUG` is on) | none |
 
-Added at run time:
+`/__chained_select__/` is the `__chained_select_ajax__` route to
+`widgets.views.chained_select_options`. Its policy is `WIDGET`.
+[Chained-select endpoint](../../widgets/docs/chained-selects.md#json-endpoint).
 
-- `__chained_select__/` (name `__chained_select_ajax__`, view `widgets.views.chained_select_options`)
-  is inserted at the front of `tg.urls.urlpatterns` by `WidgetsConfig.ready()`
-  ([`widgets/apps.py`](../../widgets/apps.py)). It answers the chained-select widgets' option
-  requests.
-- `__debug__/` (Django Debug Toolbar) is prepended when `DEBUG` is true and `debug_toolbar` is
-  importable.
+`__debug__/` (Django Debug Toolbar) is prepended when `DEBUG` is true and
+`debug_toolbar` is importable.
 
 `accounts/login/` and `accounts/password_reset/` are matched by the `accounts` app's own views
 (`accounts:login`, `accounts:password_reset`) because that include comes first; the

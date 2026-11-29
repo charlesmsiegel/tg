@@ -6,9 +6,11 @@ Mixin for forms with chained select fields.
 
 from itertools import pairwise
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError
+from django.urls import reverse
 
 from ..fields.chained import ChainedChoiceField, ChainedModelChoiceField
+from ..registry import REGISTERED_FORMS
 from ..utils import (
     CHAIN_OPTIONS_FRAGMENT,
     CHAIN_OPTIONS_PARAM,
@@ -118,8 +120,6 @@ class ChainedSelectMixin:
         # Build the complete choices tree for embedding
         choices_tree = {}
 
-        # Determine AJAX URL - use auto-registered one if not specified
-        ajax_url = self.chained_ajax_url or "/__chained_select__/"
         form_path = self._get_form_path()
 
         for position, field_name in enumerate(field_names):
@@ -143,7 +143,15 @@ class ChainedSelectMixin:
                 "_chain_ajax_defaults",
                 (getattr(widget, "ajax_url", None), getattr(widget, "form_path", None)),
             )
-            widget_url, widget_form_path = (ajax_url, form_path) if uses_ajax else original_ajax
+            if uses_ajax:
+                if field_name not in REGISTERED_FORMS.get(form_path, ()):
+                    raise ImproperlyConfigured(
+                        f"Chained AJAX field {form_path}.{field_name} is not registered"
+                    )
+                widget_url = self.chained_ajax_url or reverse("__chained_select_ajax__")
+                widget_form_path = form_path
+            else:
+                widget_url, widget_form_path = original_ajax
             settings = {
                 "chain_name": chain_name,
                 "chain_position": position,

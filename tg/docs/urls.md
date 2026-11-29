@@ -12,6 +12,7 @@ project-wide list is the [URL reference](../../docs/reference/urls.md).
 |--------|-----------------|-----------|
 | `admin/` | `django.contrib.admin.site.urls` | `admin` |
 | (root) | `core.urls` | `core` |
+| (root) | `widgets.urls` | none |
 | `characters/` | `characters.urls` | `characters` |
 | `locations/` | `locations.urls` | `locations` |
 | `items/` | `items.urls` | `items` |
@@ -19,10 +20,14 @@ project-wide list is the [URL reference](../../docs/reference/urls.md).
 | `accounts/` | `accounts.urls` | `accounts` |
 | `accounts/` | `django.contrib.auth.urls` | none |
 
-Each app include uses `include((module, app_name), namespace=app_name)`, so reverse app
-URLs with the namespace: `reverse("core:home")`, `reverse("characters:index")`,
-`{% url "game:chronicles" %}`. Apps nest further namespaces per gameline and per action
-(for example `items:mummy:create:relic`); see the app docs.
+Reverse namespaced app URLs with their namespace, for example `reverse("core:home")`,
+`reverse("characters:index")`, and `{% url "game:chronicles" %}`. Some apps nest
+namespaces per gameline and action, as in `items:mummy:create:relic`.
+
+The unnamespaced `widgets.urls` include keeps `reverse("__chained_select_ajax__")`
+available. It resolves to `/__chained_select__/` in the default deployment and
+uses `widgets.views.chained_select_options` with the `WIDGET` policy.
+[Chained selects](../../widgets/docs/chained-selects.md#json-endpoint).
 
 ## Authentication URLs
 
@@ -55,10 +60,6 @@ matches:
   served by Django in development only.
 - **Debug toolbar**: when `DEBUG` is true and `debug_toolbar` can be imported,
   `__debug__/` is added in front of the other patterns.
-- **Chained-select endpoint**: at startup `widgets.apps.WidgetsConfig.ready()` inserts
-  `path("__chained_select__/", chained_select_options, name="__chained_select_ajax__")`
-  at the start of `urlpatterns`. It does not appear in `tg/urls.py`. See
-  [chained selects](../../widgets/docs/chained-selects.md#json-endpoint).
 
 ## Error handlers
 

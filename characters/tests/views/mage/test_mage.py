@@ -170,7 +170,9 @@ class TestMageBasicsView(TestCase):
             self.assertIn(f'data-chain-position="{position}"', select.group())
             if parent:
                 self.assertIn(f'data-parent-field="{parent}"', select.group())
-                self.assertIn('data-ajax-url="/__chained_select__/"', select.group())
+                self.assertIn(
+                    f'data-ajax-url="{reverse("__chained_select_ajax__")}"', select.group()
+                )
         self.assertIn("widgets/chained.js", page)
 
 

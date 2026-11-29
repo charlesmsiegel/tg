@@ -70,9 +70,11 @@ For classic widgets, `rebuild_chains()` works as follows.
    child's `choices_map` under `"<parent field>:<parent value>"`. The tree is attached to
    the root widget, which renders it after itself as
    `<script type="application/json" data-chain-tree="chain_0">`.
-4. If any field in the chain has a `choices_callback` and no `choices_map`, sets
-   `ajax_url` (the form's `chained_ajax_url`, default `/__chained_select__/`) and
-   `form_path` (`"<module>.<ClassName>"`) on the widgets of the callback fields.
+4. Configures automatic AJAX for fields that have a `choices_callback` and an
+   empty or missing `choices_map`. The owning app must register those fields.
+   The widget gets the dotted `form_path` and an `ajax_url` from the form's
+   `chained_ajax_url` or `reverse("__chained_select_ajax__")`. The reversed URL
+   includes the mount prefix. A local choice map supplies an embedded tree.
 5. Fills each child's choices from its parent's current value so a bound form
    re-renders with the right options.
 
@@ -105,23 +107,26 @@ the tree and, when a parent changes, fills the next child from
 
 ### JSON endpoint
 
-When a child has only a `choices_callback`, `chained.js` asks the server:
+When a registered child has a `choices_callback` and an empty or missing
+`choices_map`, `chained.js` fetches its options. The default request at the
+project root has this shape.
 
 ```text
 GET /__chained_select__/?form=<form_path>&field=<child field>&parent_value=<id>
 ```
 
-`WidgetsConfig.ready()` ([`apps.py`](../apps.py)) inserts this route at the start of the
-root URLconf with the name `__chained_select_ajax__`, so no URL module lists it. Its
-route policy is `WIDGET`: anonymous callers get `{"error": "Authentication required"}`
-with status 401 from the middleware (and from the view itself).
+`tg.urls` includes `widgets.urls` at the root without a namespace, so
+`reverse("__chained_select_ajax__")` resolves to `/__chained_select__/` in the
+default deployment. The route has the `WIDGET` policy. Anonymous callers get
+`{"error": "Authentication required"}` with status 401.
+[URL declaration](../urls.py) · [JSON view](../views.py)
 
-`chained_select_options` accepts GET only and answers only for forms and fields listed
-in `widgets.views.REGISTERED_FORMS` (dotted form path to its chained fields). It never
-imports a class named in the request: the registered path is resolved with `import_string`,
-the form is built with the requesting user, and the form's own
-`allowed_chained_parent(field_name, parent_id)` decides which parents it would offer that
-user. The widgets app itself imports nothing from the other apps.
+`chained_select_options` accepts GET requests for registered form and field
+pairs. The registry maps dotted form paths to the allowed child fields. After
+checking the registration and parent ID, the view resolves the registered path
+with `import_string` and constructs the form with `user=request.user`. The form's
+`allowed_chained_parent(field_name, parent_id)` decides which parents it would
+offer that user.
 
 | Check | Failure |
 |-------|---------|
@@ -130,16 +135,20 @@ user. The widgets app itself imports nothing from the other apps.
 | `parent_value` is an ASCII decimal string of at most 20 digits and at least 1 | 400 `{"error": "Invalid parent"}` |
 | The parent is one the form would offer this user | 400 `{"error": "Invalid parent"}` |
 
-On success it builds the form through its registered factory (which receives the
-request, so a form that needs `user` gets it), calls the field's `choices_callback` with
-the parent id and returns `{"choices": [{"value", "label"[, "metadata"]}]}` (through
-`normalize_choices`).
+On success, the view calls the field's `choices_callback` with the parent ID
+and returns `{"choices": [{"value", "label"[, "metadata"]}]}` through
+`normalize_choices`.
 
-The only registered form is `characters.forms.mage.mage.MageCreationForm`, for the
-fields `faction` and `subfaction`; its parent check requires the faction to hang off an
-affiliation in the form's `affiliation` queryset. To register another form, add an
-entry `"<module>.<Class>": (factory, frozenset({fields}))` and extend the parent check
-for it; `widgets/tests/test_ajax_authorization.py` covers the contract.
+Register each automatic AJAX form from its owning app with
+`widgets.registry.register_chained_form(form_path, fields)`. The form must accept
+the requesting `user` and implement `allowed_chained_parent()`. Form initialization
+raises `ImproperlyConfigured` when a callback-only field lacks a registration.
+
+`CharactersConfig.ready()` registers `characters.forms.mage.mage.MageCreationForm`
+for `faction` and `subfaction`. Its parent check keeps the requested parent in the
+form's allowed affiliation and faction choices.
+[Registry](../registry.py) · [Characters app config](../../characters/apps.py) ·
+[Endpoint tests](../tests/test_ajax_authorization.py)
 
 ### htmx mode
 
