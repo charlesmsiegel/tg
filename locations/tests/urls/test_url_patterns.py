@@ -1,9 +1,10 @@
 """Tests for locations URL routing configuration."""
 
 from django.test import SimpleTestCase, TestCase
-from django.urls import NoReverseMatch, resolve, reverse
+from django.urls import resolve, reverse
 
 from core.constants import GameLine
+from core.registries import get_registry
 from locations import urls as locations_urls
 
 
@@ -33,34 +34,23 @@ class LocationsCoreUrlsTest(TestCase):
         self.assertEqual(resolver.view_name, "locations:index")
 
 
-class LocationsGamelineUrlsTest(TestCase):
+class LocationsGamelineUrlsTest(SimpleTestCase):
     """Tests for gameline-specific URL patterns."""
 
-    def test_mage_namespace_exists(self):
-        """Test that mage namespace is accessible."""
-        try:
-            url = reverse("locations:mage:list:index")
-            self.assertTrue(url.startswith("/locations/mage/"))
-        except NoReverseMatch:
-            # If the view doesn't exist, that's fine - we're testing
-            # the namespace loading, not the specific views
-            pass
-
-    def test_vampire_namespace_exists(self):
-        """Test that vampire namespace is accessible."""
-        try:
-            url = reverse("locations:vampire:list:index")
-            self.assertTrue(url.startswith("/locations/vampire/"))
-        except NoReverseMatch:
-            pass
-
-    def test_werewolf_namespace_exists(self):
-        """Test that werewolf namespace is accessible."""
-        try:
-            url = reverse("locations:werewolf:list:index")
-            self.assertTrue(url.startswith("/locations/werewolf/"))
-        except NoReverseMatch:
-            pass
+    def test_registry_routes_resolve_to_declared_views(self):
+        registry = get_registry("locations")
+        for entry in registry:
+            group = "locations" if entry.group == "core" else f"locations:{entry.group}"
+            for action, spec in entry.actions.items():
+                namespace = group if action == "detail" else f"{group}:{action}"
+                kwargs = {"pk": 1} if action in {"detail", "update"} else None
+                view = registry.view(entry.model, action)
+                for alias, _ in spec.routes:
+                    name = f"{namespace}:{alias}"
+                    with self.subTest(route=name):
+                        match = resolve(reverse(name, kwargs=kwargs))
+                        self.assertEqual(match.view_name, name)
+                        self.assertIs(match.func.view_class, view)
 
     def test_all_gamelines_have_url_patterns(self):
         """Test that all gamelines in URL_PATTERNS create URL entries."""
@@ -76,19 +66,6 @@ class LocationsCreateUrlsTest(TestCase):
         """Test that create namespace is accessible."""
         resolver = resolve(reverse("locations:create:location"))
         self.assertIsNotNone(resolver)
-
-
-class LocationsUpdateUrlsTest(TestCase):
-    """Tests for update URL patterns."""
-
-    def test_update_namespace_prefix_exists(self):
-        """Test that update namespace prefix is accessible."""
-        try:
-            resolver = resolve("/locations/update/location/1/")
-            self.assertIsNotNone(resolver)
-        except Exception:
-            # If specific patterns don't exist, that's fine for this test
-            pass
 
 
 class LocationsListUrlsTest(TestCase):
