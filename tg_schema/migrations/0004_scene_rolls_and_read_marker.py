@@ -24,7 +24,7 @@ def backfill_read_markers(using):
     statuses.filter(read=False).update(last_read_post=Subquery(own.values("pk")[:1]))
 
 
-def add_scene_rolls_and_read_marker(apps, schema_editor):
+def add_scene_rolls_and_read_marker(_apps, schema_editor):
     # ``game`` has no migration state on legacy installations: the live models
     # describe the columns (see tg_schema.schema).
     added = set()

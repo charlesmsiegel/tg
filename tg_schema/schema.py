@@ -8,10 +8,13 @@ renames or removes is skipped (that release's migration owns it), so an old
 migration can't crash every ``migrate`` after such a change.
 """
 
+import logging
 from collections import Counter
 
 from django.apps import apps
 from django.core.exceptions import FieldDoesNotExist
+
+logger = logging.getLogger(__name__)
 
 
 def live_model(label):
@@ -19,6 +22,7 @@ def live_model(label):
     try:
         return apps.get_model(label)
     except LookupError:
+        logger.info("Skipping schema lookup for unavailable model %s", label)
         return None
 
 
@@ -29,6 +33,7 @@ def live_field(model, name):
     try:
         return model._meta.get_field(name)
     except FieldDoesNotExist:
+        logger.info("Skipping schema lookup for unavailable field %s.%s", model._meta.label, name)
         return None
 
 
@@ -102,10 +107,16 @@ def add_missing_columns(schema_editor, label, names):
     current models); older ones get the DDL exactly once. Returns the names added.
     """
     model = live_model(label)
-    connection = schema_editor.connection
-    if model is None or model._meta.db_table not in table_names(connection):
+    if model is None:
         return set()
-    columns = table_columns(connection, model._meta.db_table)
+    table = model._meta.db_table
+    connection = schema_editor.connection
+    if table not in table_names(connection):
+        logger.info(
+            "Skipping column additions for %s because table %s is unavailable", label, table
+        )
+        return set()
+    columns = table_columns(connection, table)
     added = set()
     for name in names:
         field = live_field(model, name)

@@ -35,9 +35,9 @@ only for databases created by an older release.
   The [import guard](../tests/test_schema_helpers.py) discovers installed app
   packages at their checkout paths and rejects imports from them, excluding
   `tg_schema` itself.
-- The forward function takes `(apps, schema_editor)`, ignores `apps`, and does all work
-  through `schema_editor` or `schema_editor.connection` (querysets use
-  `.using(schema_editor.connection.alias)`).
+- The forward function takes `(_apps, schema_editor)`. Use `_apps` for the unused
+  historical registry. Do the work through `schema_editor` or its connection, and
+  use `.using(schema_editor.connection.alias)` for querysets.
 
 ```python
 """Add Scene.summary to databases created before it existed."""
@@ -47,7 +47,7 @@ from django.db import migrations
 from tg_schema.schema import add_missing_columns
 
 
-def add_scene_summary(apps, schema_editor):
+def add_scene_summary(_apps, schema_editor):
     add_missing_columns(schema_editor, "game.Scene", ("summary",))
 
 
@@ -74,6 +74,10 @@ they protect only a subset of rows. The creation helper performs the same
 check and quotes the identifiers through the editor's connection.
 Keep the guards and row cleanup in the migration. Its data rules determine which
 rows survive, what they retain, and how existing invalid rows are repaired.
+
+`live_model()` and `live_field()` log missing objects under `tg_schema`.
+`add_missing_columns()` logs a missing table for a live model. An already-present
+column stays quiet.
 
 ### Recipes for legacy columns and constraints
 
@@ -102,7 +106,7 @@ load the migration with
 with a digit). Tests may import models. Cover, as they apply:
 
 - the column is added when missing (remove it with `schema_editor.remove_field`, run the
-  forward function with `None` as `apps`, restore it with `addCleanup`);
+  forward function with `None` as `_apps`, restore it with `addCleanup`);
 - no SQL is issued when the column exists (`connection.schema_editor(collect_sql=True)`
   and `collected_sql == []`);
 - a backfill or data fix changes exactly the intended rows, and a rerun changes nothing;

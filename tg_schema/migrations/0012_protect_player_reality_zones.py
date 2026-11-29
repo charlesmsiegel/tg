@@ -11,7 +11,7 @@ from django.db import migrations
 from tg_schema.schema import add_missing_columns, live_field, live_model, table_columns, table_names
 
 
-def protect_player_reality_zones(apps, schema_editor):
+def protect_player_reality_zones(_apps, schema_editor):
     zone_model = live_model("locations.RealityZone")
     marker = live_field(zone_model, "is_player_zone")
     if marker is None:

@@ -13,7 +13,7 @@ from django.db.models import Max, Min
 from tg_schema.schema import live_field, live_model
 
 
-def assign_story_chronicles(apps, schema_editor):
+def assign_story_chronicles(_apps, schema_editor):
     # ``game`` has no migration state on legacy installations: the live models are
     # looked up when this runs, and a later rename skips it (see tg_schema.schema).
     Story, StoryXPRequest = live_model("game.Story"), live_model("game.StoryXPRequest")

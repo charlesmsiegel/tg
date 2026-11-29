@@ -7,7 +7,7 @@ from tg_schema.schema import add_missing_columns
 LINKED_FIELDS = ("linked_location", "linked_character")
 
 
-def add_chantry_rating_linked_object(apps, schema_editor):
+def add_chantry_rating_linked_object(_apps, schema_editor):
     # ``locations`` has no migration state on legacy installations: the live model
     # describes the columns (see tg_schema.schema).
     add_missing_columns(schema_editor, "locations.ChantryBackgroundRating", LINKED_FIELDS)

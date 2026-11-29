@@ -48,8 +48,12 @@ Every configured logger has `propagate: False`.
 | `django.template` | `console` | `INFO` | `INFO` |
 | `django.db.backends` | dev: `console_debug`; prod: `null` | `DEBUG` | `INFO` |
 | `tg`, `accounts`, `characters`, `game`, `items`, `locations`, `core` | `console`, `file`, `error_file`; plus `console_debug` in dev, `warning_file` in prod | `DEBUG` | `INFO` |
+| `tg_schema` | `console`, `file`, `error_file` | `INFO` | `INFO` |
 
 Consequences worth knowing:
+
+- The `tg_schema` logger records missing live models and fields, and missing tables
+  when guarded column additions skip them. Look in the console or `logs/debug.log`.
 
 - Django logs suspicious requests (for example a disallowed `Host` header) on
   `django.security.<ExceptionName>` at `ERROR`, so they reach `logs/error.log`. `django.request`

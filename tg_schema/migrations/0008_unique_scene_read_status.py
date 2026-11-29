@@ -22,7 +22,7 @@ INDEX_COLUMNS = ("user_id", "scene_id")
 COLUMNS = {"id", "read", "last_read_post_id", *INDEX_COLUMNS}
 
 
-def make_scene_read_status_unique(apps, schema_editor):
+def make_scene_read_status_unique(_apps, schema_editor):
     connection = schema_editor.connection
     # A later release that renames the table or these columns owns them (see
     # tg_schema.schema): skip rather than fail every migrate.

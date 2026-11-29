@@ -17,7 +17,7 @@ from tg_schema.schema import (
 INDEX = "unique_dynasty_seed_key"
 
 
-def add_dynasty_seed_key(apps, schema_editor):
+def add_dynasty_seed_key(_apps, schema_editor):
     model = live_model("characters.Dynasty")
     field = live_field(model, "seed_key")
     if field is None:

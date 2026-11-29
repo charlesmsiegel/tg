@@ -5,7 +5,7 @@ from django.db import migrations
 from tg_schema.schema import add_missing_columns
 
 
-def add_story_chronicle(apps, schema_editor):
+def add_story_chronicle(_apps, schema_editor):
     # ``game`` has no migration state on legacy installations: the live model
     # describes the column (see tg_schema.schema). 0007 assigns existing stories.
     add_missing_columns(schema_editor, "game.Story", ("chronicle",))

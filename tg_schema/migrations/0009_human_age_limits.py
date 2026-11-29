@@ -17,7 +17,7 @@ CHECKS = (
 )
 
 
-def widen_age_limits(apps, schema_editor):
+def widen_age_limits(_apps, schema_editor):
     Human = live_model("characters.Human")
     connection = schema_editor.connection
     if Human is None or Human._meta.db_table not in table_names(connection):

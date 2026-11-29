@@ -381,6 +381,11 @@ LOGGING = {
             "level": "DEBUG",
             "propagate": False,
         },
+        "tg_schema": {
+            "handlers": ["console", "file", "error_file"],
+            "level": "INFO",
+            "propagate": False,
+        },
     },
 }
 
