@@ -137,7 +137,9 @@ offer that user.
 
 On success, the view calls the field's `choices_callback` with the parent ID
 and returns `{"choices": [{"value", "label"[, "metadata"]}]}` through
-`normalize_choices`.
+`normalize_choices`. Unexpected errors during form construction or choice loading
+are logged and return HTTP 500 with `{"error": "Unable to load choices"}`. The
+browser ignores responses whose request was superseded or reset.
 
 Register each automatic AJAX form from its owning app with
 `widgets.registry.register_chained_form(form_path, fields)`. The form must accept

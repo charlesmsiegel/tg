@@ -8,6 +8,7 @@ from django import forms
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
 from django.test import SimpleTestCase, TestCase
 from django.urls import Resolver404, URLResolver, get_resolver, resolve, reverse
 from django.utils.module_loading import import_string
@@ -122,6 +123,81 @@ class ChainedSelectAuthorizationTests(TestCase):
 
             response = self.client.get(self.url, {**query, "parent_value": "8"})
             self.assertEqual(response.status_code, 400)
+
+    def test_registered_form_failures_are_logged_and_return_generic_json(self):
+        self.client.force_login(self.user)
+        self.client.raise_request_exception = False
+        form_path = f"{__name__}.{RegionalDestinationForm.__name__}"
+        query = {"form": form_path, "field": "destination", "parent_value": "7"}
+        destination = RegionalDestinationForm.base_fields["destination"]
+        failure_points = (
+            (RegionalDestinationForm, "__init__", ()),
+            (RegionalDestinationForm, "allowed_chained_parent", ("destination", 7)),
+            (destination, "choices_callback", (7,)),
+        )
+
+        with patch.dict(REGISTERED_FORMS, {form_path: frozenset({"destination"})}):
+            for target, method, args in failure_points:
+                with self.subTest(method=method):
+                    error = RuntimeError(f"Internal fixture failure in {method}")
+                    with (
+                        patch.object(target, method, side_effect=error) as failing,
+                        self.assertLogs("widgets.views", level="ERROR") as logs,
+                    ):
+                        response = self.client.get(self.url, query)
+
+                    failing.assert_called_once()
+                    self.assertEqual(failing.call_args.args, args)
+                    self.assertEqual(response.status_code, 500)
+                    self.assertEqual(response.json(), {"error": "Unable to load choices"})
+                    self.assertTrue(
+                        any(
+                            record.exc_info and record.exc_info[1] is error
+                            for record in logs.records
+                        )
+                    )
+
+    def test_registered_callback_failure_rolls_back_its_write(self):
+        self.client.force_login(self.user)
+        form_path = f"{__name__}.{RegionalDestinationForm.__name__}"
+        query = {"form": form_path, "field": "destination", "parent_value": "7"}
+        destination = RegionalDestinationForm.base_fields["destination"]
+        original_name = self.user.first_name
+        writes = []
+
+        def write_then_fail(parent_id):
+            updated = (
+                get_user_model().objects.filter(pk=self.user.pk).update(first_name="Partial write")
+            )
+            writes.append((parent_id, updated))
+            raise RuntimeError("Unable to finish the callback")
+
+        with (
+            patch.dict(REGISTERED_FORMS, {form_path: frozenset({"destination"})}),
+            patch.object(destination, "choices_callback", write_then_fail),
+            self.assertLogs("widgets.views", level="ERROR"),
+        ):
+            response = self.client.get(self.url, query)
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(writes, [(7, 1)])
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, original_name)
+
+    def test_registered_callback_permission_denial_returns_forbidden(self):
+        self.client.force_login(self.user)
+        form_path = f"{__name__}.{RegionalDestinationForm.__name__}"
+        query = {"form": form_path, "field": "destination", "parent_value": "7"}
+        destination = RegionalDestinationForm.base_fields["destination"]
+
+        with (
+            patch.dict(REGISTERED_FORMS, {form_path: frozenset({"destination"})}),
+            patch.object(destination, "choices_callback", side_effect=PermissionDenied) as denied,
+        ):
+            response = self.client.get(self.url, query)
+
+        denied.assert_called_once_with(7)
+        self.assertEqual(response.status_code, 403)
 
     def test_registered_forms_honour_the_endpoint_contract(self):
         """Every registered form takes ``user=`` and decides its own chained parents."""
