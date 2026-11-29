@@ -57,6 +57,20 @@ class ProbeWarnings:
         ]
 
 
+def named_pattern_exists(resolver, view_name):
+    """Check a URL name without requiring the arguments needed to reverse it."""
+    *namespaces, name = view_name.split(":")
+    for namespace in namespaces:
+        # A bare application name uses its default or most recently mounted instance.
+        instances = resolver.app_dict.get(namespace, ())
+        instance = instances[0] if instances and namespace not in instances else namespace
+        mount = resolver.namespace_dict.get(instance)
+        if mount is None:
+            return False
+        _, resolver = mount
+    return name in resolver.reverse_dict
+
+
 def call_name(node):
     func = node.func
     return func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)

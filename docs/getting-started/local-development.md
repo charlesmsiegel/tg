@@ -162,10 +162,16 @@ module docstring. Run them from the repository root.
 | `scripts/template_screenshots.py capture OUT_DIR` / `compare BEFORE AFTER` | Capture or compare fixture pages for the storyteller, player and anonymous visitor. Uses [`scripts/screenshot_settings.py`](../../scripts/screenshot_settings.py). |
 | `scripts/inventory_authorization_routes.py [--format md \| tsv]` | Print routes and router targets with their declared authorization policies and login requirements. Uses [`core/route_inventory.py`](../../core/route_inventory.py). |
 | `scripts/build_route_policy_manifest.py [--diff \| --output PATH]` | Print a candidate route-policy manifest, show a unified diff, or write to an explicit path. See [Authorization](../architecture/authorization.md#building-the-manifest). |
-| `scripts/find_dead_code.py` | Report dead-code candidates (URL names, views, templates, tags, symbols). Failed runtime probes are counted on stderr. Otherwise negative URL and template evidence is marked `unverified` when a probe could affect it. Project import failures stop the report. |
+| `scripts/find_dead_code.py` | Report dead-code candidates (URL names, views, templates, tags, symbols). |
 | `scripts/template_similarity.py` | Report identical and near-identical templates from the installed project apps. |
 | `scripts/inventory_model_routes.py` | Print a read-only inventory of item and location routes. |
 | `scripts/find_duplicate_chargen_views.py [--output PATH]` | Report character-creation view families and groups with identical or similarly shaped methods. Runs without Django. |
+
+The dead-code report counts failed runtime probes by category on stderr. It marks
+otherwise negative URL and template rows `unverified` when a failed probe could
+reach them. It checks the fixed names used by inherited full-sheet character URL
+getters against the mounted URL configuration, so absent names are verified misses.
+Project import failures stop the report before it emits candidate rows.
 
 ### Template screenshots
 

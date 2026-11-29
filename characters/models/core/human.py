@@ -38,6 +38,12 @@ SPECIALTY_AT_ONE_DOT = (
 )
 
 
+def full_character_route_name(character, action):
+    """Build the full-sheet URL name for a character class or instance."""
+    namespace = character.get_gameline_for_url(character.gameline)
+    return f"characters:{namespace}{action}:{character.type}_full"
+
+
 class Human(
     AbilityBlock,
     HealthBlock,
@@ -216,10 +222,7 @@ class Human(
         Returns:
             str: URL path for full update view
         """
-        return reverse(
-            f"characters:{self.get_gameline_for_url(self.gameline)}update:{self.type}_full",
-            kwargs={"pk": self.pk},
-        )
+        return reverse(full_character_route_name(self, "update"), kwargs={"pk": self.pk})
 
     def get_update_url(self):
         """
@@ -241,7 +244,7 @@ class Human(
         Returns:
             str: URL path for full creation view
         """
-        return reverse(f"characters:{cls.get_gameline_for_url(cls.gameline)}create:{cls.type}_full")
+        return reverse(full_character_route_name(cls, "create"))
 
     @classmethod
     def get_creation_url(cls):

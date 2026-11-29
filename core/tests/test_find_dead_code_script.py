@@ -28,12 +28,12 @@ class FindDeadCodeScriptTest(SimpleTestCase):
     def test_every_section_runs_and_reports_a_summary(self):
         result = self.run_audit(str(SCRIPT), *(f"--section={s}" for s in SECTIONS))
         self.assertEqual(result.returncode, 0, result.stderr)
-        # This checkout still has legacy full-sheet URL getters that cannot reverse.
-        # Report those gaps. A project import or parse failure is unexpected.
+        # A legacy full-sheet name absent from the URLconf is a checked negative.
+        # Any new failure to collect evidence should be visible to this test.
         script_warnings = [
             line for line in result.stderr.splitlines() if line.startswith("warning:")
         ]
-        self.assertTrue(all(line.startswith("warning: url_getter:") for line in script_warnings))
+        self.assertEqual(script_warnings, [])
         for section in SECTIONS:
             self.assertIn(f"## {section}", result.stdout)
         self.assertIn("**Summary:**", result.stdout)
@@ -54,11 +54,7 @@ def absolute_url(self):
         raise ValueError("requires a saved object")
     return reverse("characters:werewolf:fera", kwargs={"pk": self.pk})
 
-skip_legacy_getters = audit.NOT_URL_GETTERS | {"get_full_creation_url", "get_full_update_url"}
-with (
-    patch.object(Fera, "get_absolute_url", absolute_url),
-    patch.object(audit, "NOT_URL_GETTERS", skip_legacy_getters),
-):
+with patch.object(Fera, "get_absolute_url", absolute_url):
     audit.main(["--section", "urls", "--format", "tsv"])
 assert any(
     row[:5] == ("characters:demon:list:dtfhuman", "char", "dtf", "dtf_human", "list")
@@ -69,12 +65,19 @@ assert any(
         result = self.run_audit("-c", code)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        route = next(
+        candidates = [
             line.split("\t")
             for line in result.stdout.splitlines()
-            if line.startswith("urls\tUnreferenced URL names\tcharacters:werewolf:fera\t")
+            if line.startswith("urls\tUnreferenced URL names\t")
+        ]
+        routes = {row[2]: row[5:] for row in candidates}
+        status = "unverified: incomplete URL evidence"
+        self.assertEqual(routes["characters:werewolf:fera"], [status, "-"])
+        self.assertEqual(
+            routes["characters:changeling:changeling"],
+            [status, "(a) alias: Changeling.get_absolute_url() -> characters:character"],
         )
-        self.assertEqual(route[5], "unverified: incomplete URL evidence")
+        self.assertNotIn("characters:mage:create:mage_full", routes)
         self.assertEqual(result.stderr.count("warning: url_getter:"), 1)
         self.assertIn(
             "characters.models.werewolf.fera.Fera.get_absolute_url (ValueError)", result.stderr

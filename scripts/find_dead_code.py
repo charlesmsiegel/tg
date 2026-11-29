@@ -59,6 +59,7 @@ from django.views.generic.base import TemplateResponseMixin
 
 from characters.forms.core.character_creation import CharacterCreationForm
 from characters.forms.core.group_creation import GROUP_TYPES
+from characters.models.core.human import Human, full_character_route_name
 from core.create_redirects import APP_NAMES, character_type_route_name
 from core.local_apps import project_app_configs
 from core.route_inventory import descendants, iter_patterns, walk
@@ -69,6 +70,7 @@ from scripts.dead_code_heuristics import (
     call_name,
     classify_dead_route,
     find_computed,
+    named_pattern_exists,
     object_type_seed,
     pattern_regex,
 )
@@ -96,6 +98,11 @@ INCLUDE_RE = re.compile(r"\{%\s*(include|extends)\s+(.+?)\s*%\}")
 URL_TAG_RE = re.compile(r"\{%\s*url\s+(\S+)")
 DECORATOR_SKIP = re.compile(r"register|receiver|shared_task|\.task\b")
 NOT_URL_GETTERS = {"get_success_url", "get_gameline_for_url"}
+# Only the inherited base implementations have the fixed full-sheet route recipe.
+FULL_SHEET_ACTIONS = {
+    Human.get_full_creation_url.__func__: "create",
+    Human.get_full_update_url: "update",
+}
 # The object-type redirect view accepts the same actions for every supported kind.
 INDEX_ACTIONS = {category: ACTIONS for category, _ in KINDS.values()}
 # The character picker excludes CharacterCreationForm.EXCLUDED_TYPES, some of
@@ -283,7 +290,7 @@ def absolute_url_name(model, warnings):
     return url_name_of(getter, subject, warnings)
 
 
-def model_url_names(warnings):
+def model_url_names(warnings, resolver):
     """Evaluate every model get_*_url() method on unsaved instances (or the class)."""
     names = set()
     for model in apps.get_models():
@@ -299,6 +306,11 @@ def model_url_names(warnings):
                 if not inspect.ismethod(bound) and instance is None:
                     instance = model(pk=1)
                 target = bound if inspect.ismethod(bound) else getattr(instance, attr)
+                action = FULL_SHEET_ACTIONS.get(getattr(target, "__func__", None))
+                if action and not named_pattern_exists(
+                    resolver, full_character_route_name(target.__self__, action)
+                ):
+                    continue  # The exact full-sheet name is absent from this URLconf.
             except Exception as exc:
                 warnings.record("model_instance", subject, exc)
                 continue
@@ -346,7 +358,9 @@ def object_type_routes():
 
 def section_urls(warnings):
     nontest, test = literal_files(False), literal_files(True)
-    referenced = set(nontest) | model_url_names(warnings)
+    resolver = get_resolver()
+    leaves = list(iter_patterns(resolver.url_patterns))
+    referenced = set(nontest) | model_url_names(warnings, resolver)
     for literal in nontest:
         if literal.startswith("/") and "//" not in literal:
             try:
@@ -361,7 +375,6 @@ def section_urls(warnings):
     rows, counts = [], Counter()
     seen = set()
     routes = defaultdict(set)  # a dead name may share its path with a live one
-    leaves = list(iter_patterns(get_resolver().url_patterns))
     for leaf in leaves:
         if leaf.name in referenced:
             routes[leaf.route].add(leaf.name)

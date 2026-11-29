@@ -11,8 +11,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.test import SimpleTestCase
+from django.urls import URLResolver, include, path
+from django.urls.resolvers import RoutePattern
 from django.views import View
 from django.views.generic import CreateView, DetailView
 
@@ -20,6 +22,7 @@ from scripts.dead_code_heuristics import (
     ProbeWarnings,
     classify_dead_route,
     find_computed,
+    named_pattern_exists,
     object_type_seed,
     pattern_regex,
     str_parts,
@@ -56,6 +59,22 @@ class ProbeWarningsTests(SimpleTestCase):
                 "[A.get_update_url (LookupError), Z.get_absolute_url (ValueError)]",
             ],
         )
+
+
+class NamedPatternTests(SimpleTestCase):
+    def test_accepts_application_namespace_for_alternate_mount(self):
+        create_routes = [path("full/", HttpResponse, name="human_full")]
+        character_routes = [
+            path("new/", include((create_routes, "characters_create"), namespace="create"))
+        ]
+        urlpatterns = [
+            path("alternate/", include((character_routes, "characters"), namespace="alternate"))
+        ]
+        resolver = URLResolver(RoutePattern(""), urlpatterns)
+
+        self.assertTrue(named_pattern_exists(resolver, "characters:create:human_full"))
+        self.assertFalse(named_pattern_exists(resolver, "characters:create:fera_full"))
+        self.assertFalse(named_pattern_exists(resolver, "characters:update:human_full"))
 
 
 class StrPartsTest(SimpleTestCase):
