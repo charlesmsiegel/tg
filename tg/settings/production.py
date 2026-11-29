@@ -11,7 +11,7 @@ from email.utils import parseaddr
 from django.core.exceptions import ImproperlyConfigured
 
 from .base import *  # noqa: F403, F401
-from .base import env_list
+from .base import env_bool, env_int, env_list
 
 # SECURITY WARNING: SECRET_KEY must be set in environment variables for production
 # This will raise an ImproperlyConfigured error if SECRET_KEY is not set
@@ -26,14 +26,14 @@ DEBUG = False
 # Example: DJANGO_ALLOWED_HOSTS=example.com,www.example.com,api.example.com
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
 if not ALLOWED_HOSTS:
-    raise ValueError("DJANGO_ALLOWED_HOSTS must be set in production environment")
+    raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS must be set in production environment")
 
 # Security Settings
 # =================
 
 # HTTPS/SSL Configuration
 # Force HTTPS for all requests
-SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", "True") == "True"
+SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", True)
 
 # Use secure cookies
 SESSION_COOKIE_SECURE = True
@@ -41,9 +41,9 @@ CSRF_COOKIE_SECURE = True
 
 # HTTP Strict Transport Security (HSTS)
 # Tells browsers to only access the site via HTTPS for the specified time period
-SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "31536000"))  # 1 year
-SECURE_HSTS_INCLUDE_SUBDOMAINS = os.environ.get("SECURE_HSTS_INCLUDE_SUBDOMAINS", "True") == "True"
-SECURE_HSTS_PRELOAD = os.environ.get("SECURE_HSTS_PRELOAD", "True") == "True"
+SECURE_HSTS_SECONDS = env_int("SECURE_HSTS_SECONDS", 31536000)  # 1 year
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", True)
+SECURE_HSTS_PRELOAD = env_bool("SECURE_HSTS_PRELOAD", True)
 
 # Content Security
 # Prevent browsers from guessing content types
@@ -55,7 +55,8 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 # Prevent site from being framed (clickjacking protection)
 X_FRAME_OPTIONS = "DENY"
 
-# Redirect HTTP to HTTPS at proxy level
+# The TLS-terminating proxy must discard any client-supplied X-Forwarded-Proto
+# and set the original request scheme on every request to Django.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # CSRF Protection
@@ -77,12 +78,10 @@ CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 SESSION_COOKIE_NAME = "sessionid"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
-SESSION_COOKIE_AGE = int(os.environ.get("SESSION_COOKIE_AGE", "1209600"))  # 2 weeks default
+SESSION_COOKIE_AGE = env_int("SESSION_COOKIE_AGE", 1209600)  # 2 weeks default
 
 # Close session when browser closes
-SESSION_EXPIRE_AT_BROWSER_CLOSE = (
-    os.environ.get("SESSION_EXPIRE_AT_BROWSER_CLOSE", "False") == "True"
-)
+SESSION_EXPIRE_AT_BROWSER_CLOSE = env_bool("SESSION_EXPIRE_AT_BROWSER_CLOSE", False)
 
 # Additional Security Headers
 # ===========================
@@ -97,7 +96,7 @@ SECURE_REFERRER_POLICY = "same-origin"
 
 # Enable connection pooling for base database configuration
 # This reuses database connections instead of opening new ones for each request
-DATABASES["default"]["CONN_MAX_AGE"] = int(os.environ.get("DB_CONN_MAX_AGE", "600"))  # noqa: F405
+DATABASES["default"]["CONN_MAX_AGE"] = env_int("DB_CONN_MAX_AGE", 600)  # noqa: F405
 
 # PostgreSQL example:
 # DATABASES = {
@@ -108,7 +107,7 @@ DATABASES["default"]["CONN_MAX_AGE"] = int(os.environ.get("DB_CONN_MAX_AGE", "60
 #         "PASSWORD": os.environ.get("DB_PASSWORD"),
 #         "HOST": os.environ.get("DB_HOST", "localhost"),
 #         "PORT": os.environ.get("DB_PORT", "5432"),
-#         "CONN_MAX_AGE": int(os.environ.get("DB_CONN_MAX_AGE", "600")),
+#         "CONN_MAX_AGE": env_int("DB_CONN_MAX_AGE", 600),
 #         "ATOMIC_REQUESTS": True,
 #         "OPTIONS": {
 #             "sslmode": os.environ.get("DB_SSLMODE", "require"),
@@ -125,7 +124,7 @@ DATABASES["default"]["CONN_MAX_AGE"] = int(os.environ.get("DB_CONN_MAX_AGE", "60
 #         "PASSWORD": os.environ.get("DB_PASSWORD"),
 #         "HOST": os.environ.get("DB_HOST", "localhost"),
 #         "PORT": os.environ.get("DB_PORT", "3306"),
-#         "CONN_MAX_AGE": int(os.environ.get("DB_CONN_MAX_AGE", "600")),
+#         "CONN_MAX_AGE": env_int("DB_CONN_MAX_AGE", 600),
 #         "ATOMIC_REQUESTS": True,
 #         "OPTIONS": {
 #             "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",

@@ -62,7 +62,7 @@ the standard `admin`, `auth`, `contenttypes`, `sessions`, `messages` and `static
 package is importable.
 
 `DJANGO_ENVIRONMENT` selects `tg.settings.development` (the default) or
-`tg.settings.production`; any other value raises `ValueError` at import
+`tg.settings.production`. An empty or unknown value raises `ImproperlyConfigured` at startup
 ([`tg/settings/__init__.py`](../../tg/settings/__init__.py)). See
 [Configuration](../getting-started/configuration.md) and [Settings reference](../reference/settings.md).
 

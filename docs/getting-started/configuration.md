@@ -16,10 +16,9 @@ package, with a small number of values taken from environment variables.
 2. [`tg/settings/__init__.py`](../../tg/settings/__init__.py) first calls
    `load_dotenv()` on the `.env` file at the repository root, which copies its variables
    into `os.environ`.
-3. It then reads `DJANGO_ENVIRONMENT` (default `development`, compared lower-case) and
-   star-imports `development.py` or `production.py`. Any other value, including an empty
-   string, raises `ValueError`, so a typo stops the process instead of silently running
-   the wrong configuration.
+3. It then reads `DJANGO_ENVIRONMENT` (case-insensitive, default `development` when
+   unset) and exposes the uppercase settings from the selected module, `development.py`
+   or `production.py`. An empty or unknown value raises `ImproperlyConfigured`.
 4. Both environment modules begin with `from .base import *`, which defines the shared
    settings, and then override what differs, reading their own variables from
    `os.environ`.
@@ -31,8 +30,9 @@ container definition) wins over the same line in `.env`. The path is fixed to th
 repository root, so the file is found whatever the working directory. It is listed in
 [`.gitignore`](../../.gitignore).
 
-Boolean variables are compared with the exact string `"True"`: `True` enables,
-anything else (`true`, `1`, `yes`) disables.
+Use `1`, `true`, `yes`, or `on` to enable a boolean setting and `0`, `false`, `no`, or `off`
+to disable it. Case and surrounding whitespace are ignored. Omit a variable to use its
+default. An empty or invalid boolean or integer raises `ImproperlyConfigured` at startup.
 
 ## Environment variables read by the settings
 
@@ -48,7 +48,7 @@ anything else (`true`, `1`, `yes`) disables.
 | Variable | Read in | Default | Purpose |
 |----------|---------|---------|---------|
 | `SECRET_KEY` | `development.py`, `production.py` | development: a fixed insecure key; production: none, required | `SECRET_KEY`. In production a missing or empty key stops startup with `ImproperlyConfigured`. |
-| `DJANGO_ALLOWED_HOSTS` | `development.py`, `production.py` | development: `localhost,127.0.0.1`; production: none, required | Comma-separated `ALLOWED_HOSTS`; spaces around entries are trimmed and empty entries dropped. Production raises `ValueError` if no host is left. It also governs the websocket origin check. |
+| `DJANGO_ALLOWED_HOSTS` | `development.py`, `production.py` | development: `localhost,127.0.0.1`; production: none, required | Comma-separated `ALLOWED_HOSTS`; spaces around entries are trimmed and empty entries dropped. Production raises `ImproperlyConfigured` if no host is left. It also governs the websocket origin check. |
 
 ### E-mail (all environments)
 
@@ -132,13 +132,13 @@ With `DJANGO_ENVIRONMENT=production`:
 
 | Must set | Why |
 |----------|-----|
-| `DJANGO_ENVIRONMENT=production` (environment or `.env`) | Otherwise development settings load, with `DEBUG = True`. |
+| `DJANGO_ENVIRONMENT=production` (environment or `.env`) | Leaving it unset loads development settings with `DEBUG = True`. |
 | `SECRET_KEY` | Startup fails without it. |
 | `DJANGO_ALLOWED_HOSTS` | Startup fails without it. |
 | `REDIS_URL` (or a Redis server at `127.0.0.1:6379`) | Cache, sessions and the websocket channel layer. The cache ignores Redis errors (`IGNORE_EXCEPTIONS`), so a missing Redis does not crash pages, but sessions cannot be stored and live chat cannot broadcast. |
 | `EMAIL_BACKEND` and the SMTP variables | The default console backend never delivers password-reset mail. |
 | `CSRF_TRUSTED_ORIGINS` | Needed when requests arrive from an origin Django does not see as its own, such as behind a proxy that changes the host or scheme. |
-| An `X-Forwarded-Proto: https` header from the proxy | `SECURE_PROXY_SSL_HEADER` is fixed to it. Without it, with `SECURE_SSL_REDIRECT` on, every request looks like plain HTTP and is redirected. |
+| The TLS proxy overwrites `X-Forwarded-Proto` | The proxy discards any client-supplied value and sets `https` for requests that arrived over HTTPS. See [Reverse proxy requirements](../operations/deployment.md#reverse-proxy-requirements). |
 
 Production also needs `collectstatic` run before start (the settings use
 `ManifestStaticFilesStorage`) and a writable `logs/` directory. Deployment steps are in

@@ -10,13 +10,17 @@ Modules, all in [`tg/settings/`](../../tg/settings/):
 
 | Module | Role |
 |--------|------|
-| [`__init__.py`](../../tg/settings/__init__.py) | Calls `load_dotenv()` on the repository's `.env`, then star-imports `development` or `production` according to `DJANGO_ENVIRONMENT`. |
+| [`__init__.py`](../../tg/settings/__init__.py) | Calls `load_dotenv()` on the repository's `.env`, then exposes uppercase settings from the module selected by `DJANGO_ENVIRONMENT` via `ENVIRONMENTS`. |
 | [`base.py`](../../tg/settings/base.py) | Shared settings. |
 | [`development.py`](../../tg/settings/development.py) | `from .base import *`, then development overrides. |
 | [`production.py`](../../tg/settings/production.py) | `from .base import *`, then production overrides. |
 
 In the tables, "base" means the value holds in both environments unless a later row or
 column overrides it. "Django default" means the project does not set it.
+
+Environment booleans accept `1/true/yes/on` or `0/false/no/off`, ignoring case and
+surrounding whitespace. Unset booleans and integers use their listed defaults. Invalid
+or empty values raise `ImproperlyConfigured` at startup.
 
 ## Project settings
 
@@ -56,7 +60,7 @@ settings.GAMELINES.get(code, {}).get("name", code)
 |---------|-------------|------------|---------|---------|
 | `SECRET_KEY` | env, else a fixed `django-insecure-...` key | env, required (`ImproperlyConfigured` if missing or empty) | `SECRET_KEY` | Signing key. |
 | `DEBUG` | `True` | `False` | none | Debug mode. Not configurable by environment variable. |
-| `ALLOWED_HOSTS` | env split on `,` and trimmed, default `localhost,127.0.0.1` | env split on `,` and trimmed, required (`ValueError` if empty) | `DJANGO_ALLOWED_HOSTS` | Accepted `Host` headers; also the websocket origin allow-list. `[::1]` is deliberately absent in development. |
+| `ALLOWED_HOSTS` | env split on `,` and trimmed, default `localhost,127.0.0.1` | env split on `,` and trimmed, required (`ImproperlyConfigured` if empty) | `DJANGO_ALLOWED_HOSTS` | Accepted `Host` headers; also the websocket origin allow-list. `[::1]` is deliberately absent in development. |
 | `DEBUG_PROPAGATE_EXCEPTIONS` | `False` | Django default (`False`) | none | |
 | `INSTALLED_APPS` | base + `debug_toolbar` (if importable) | base | none | Base order: `daphne`, the `django.contrib` apps (`admin`, `auth`, `contenttypes`, `sessions`, `messages`, `staticfiles`), `channels`, `accounts`, `characters`, `game`, `tg_schema`, `items`, `locations`, `polymorphic`, `core`, `widgets`, `django.contrib.humanize`. `daphne` must precede `staticfiles` so its `runserver` wins. |
 | `MIDDLEWARE` | `DebugToolbarMiddleware` + base | base | none | Base order: `SecurityMiddleware`, `SessionMiddleware`, `CommonMiddleware`, `CsrfViewMiddleware`, `AuthenticationMiddleware`, `core.middleware.authorization.AuthorizationMiddleware`, `MessageMiddleware`, `XFrameOptionsMiddleware`, `core.middleware.auth_error_handler.AuthErrorHandlerMiddleware`. See [Authorization](../architecture/authorization.md). |
@@ -147,7 +151,7 @@ active. `BASE_DIR` is the repository root.
 | `SESSION_CACHE_ALIAS` | Django default | `default` | none |
 | `SESSION_COOKIE_NAME` | Django default (`sessionid`) | `sessionid` | none |
 | `SESSION_COOKIE_AGE` | Django default (two weeks) | env, default `1209600` | `SESSION_COOKIE_AGE` |
-| `SESSION_EXPIRE_AT_BROWSER_CLOSE` | Django default (`False`) | env `== "True"`, default `False` | `SESSION_EXPIRE_AT_BROWSER_CLOSE` |
+| `SESSION_EXPIRE_AT_BROWSER_CLOSE` | Django default (`False`) | env boolean, default `False` | `SESSION_EXPIRE_AT_BROWSER_CLOSE` |
 | `SESSION_COOKIE_SECURE` | Django default (`False`) | `True` | none |
 | `SESSION_COOKIE_HTTPONLY` | Django default (`True`) | `True` | none |
 | `SESSION_COOKIE_SAMESITE` | Django default (`Lax`) | `Lax` | none |
@@ -172,11 +176,11 @@ Development sets none of these, so Django's defaults apply there.
 
 | Setting | Production value | Env var |
 |---------|------------------|---------|
-| `SECURE_SSL_REDIRECT` | env `== "True"`, default `True` | `SECURE_SSL_REDIRECT` |
-| `SECURE_PROXY_SSL_HEADER` | `("HTTP_X_FORWARDED_PROTO", "https")` | none |
+| `SECURE_SSL_REDIRECT` | env boolean, default `True` | `SECURE_SSL_REDIRECT` |
+| `SECURE_PROXY_SSL_HEADER` | `("HTTP_X_FORWARDED_PROTO", "https")`. See [Reverse proxy requirements](../operations/deployment.md#reverse-proxy-requirements). | none |
 | `SECURE_HSTS_SECONDS` | env, default `31536000` | `SECURE_HSTS_SECONDS` |
-| `SECURE_HSTS_INCLUDE_SUBDOMAINS` | env `== "True"`, default `True` | `SECURE_HSTS_INCLUDE_SUBDOMAINS` |
-| `SECURE_HSTS_PRELOAD` | env `== "True"`, default `True` | `SECURE_HSTS_PRELOAD` |
+| `SECURE_HSTS_INCLUDE_SUBDOMAINS` | env boolean, default `True` | `SECURE_HSTS_INCLUDE_SUBDOMAINS` |
+| `SECURE_HSTS_PRELOAD` | env boolean, default `True` | `SECURE_HSTS_PRELOAD` |
 | `SECURE_CONTENT_TYPE_NOSNIFF` | `True` | none |
 | `SECURE_REFERRER_POLICY` | `same-origin` | none |
 | `X_FRAME_OPTIONS` | `DENY` | none |
@@ -197,8 +201,8 @@ posture in [Security operations](../operations/security.md).
 | `EMAIL_BACKEND` | always `django.core.mail.backends.console.EmailBackend` | env, default console backend | `EMAIL_BACKEND` |
 | `EMAIL_HOST` | env, default `localhost` | same | `EMAIL_HOST` |
 | `EMAIL_PORT` | env, default `25` | same | `EMAIL_PORT` |
-| `EMAIL_USE_TLS` | env `== "True"`, default `False` | same | `EMAIL_USE_TLS` |
-| `EMAIL_USE_SSL` | env `== "True"`, default `False` | same | `EMAIL_USE_SSL` |
+| `EMAIL_USE_TLS` | env boolean, default `False` | same | `EMAIL_USE_TLS` |
+| `EMAIL_USE_SSL` | env boolean, default `False` | same | `EMAIL_USE_SSL` |
 | `EMAIL_HOST_USER` | env, default empty | same | `EMAIL_HOST_USER` |
 | `EMAIL_HOST_PASSWORD` | env, default empty | same | `EMAIL_HOST_PASSWORD` |
 | `EMAIL_TIMEOUT` | env, default `30` | same | `EMAIL_TIMEOUT` |

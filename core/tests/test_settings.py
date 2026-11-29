@@ -3,6 +3,7 @@
 import importlib
 import os
 import sys
+from importlib.util import resolve_name
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,13 +15,6 @@ from django.template.loaders.cached import Loader as CachedLoader
 from django.test import SimpleTestCase, TestCase, override_settings
 
 import tg
-
-SETTINGS_MODULES = (
-    "tg.settings",
-    "tg.settings.base",
-    "tg.settings.development",
-    "tg.settings.production",
-)
 
 PRODUCTION_ENV = {
     "DJANGO_ENVIRONMENT": "production",
@@ -38,8 +32,13 @@ def load_settings(env, dotenv=None, *, module_name="tg.settings"):
     The live settings modules are put back afterwards, so nothing leaks into the
     running test process.
     """
-    saved = {name: sys.modules.pop(name) for name in SETTINGS_MODULES if name in sys.modules}
-    saved_package = getattr(tg, "settings", None)
+    saved_package = importlib.import_module("tg.settings")
+    settings_modules = (
+        "tg.settings",
+        "tg.settings.base",
+        *(resolve_name(path, "tg.settings") for path in saved_package.ENVIRONMENTS.values()),
+    )
+    saved = {name: sys.modules.pop(name) for name in settings_modules if name in sys.modules}
     load_settings.dotenv_paths = []
 
     def fake_load_dotenv(dotenv_path=None, **kwargs):
@@ -49,15 +48,14 @@ def load_settings(env, dotenv=None, *, module_name="tg.settings"):
         return bool(dotenv)
 
     try:
-        with patch.dict(os.environ), patch("dotenv.load_dotenv", fake_load_dotenv):
-            for key, value in env.items():
-                if value is None:
-                    os.environ.pop(key, None)
-                else:
-                    os.environ[key] = value
+        test_env = {key: value for key, value in env.items() if value is not None}
+        with (
+            patch.dict(os.environ, test_env, clear=True),
+            patch("dotenv.load_dotenv", fake_load_dotenv),
+        ):
             return importlib.import_module(module_name)
     finally:
-        for name in SETTINGS_MODULES:
+        for name in settings_modules:
             sys.modules.pop(name, None)
         sys.modules.update(saved)
         tg.settings = saved_package
@@ -169,13 +167,34 @@ class SettingsEnvironmentTest(SimpleTestCase):
         module = load_settings({**PRODUCTION_ENV, "DJANGO_ENVIRONMENT": "Production"})
         self.assertFalse(module.DEBUG)
 
+    def test_chooser_exports_the_selected_modules_settings(self):
+        for environment, path in tg.settings.ENVIRONMENTS.items():
+            with self.subTest(environment=environment):
+                chooser = load_settings({**PRODUCTION_ENV, "DJANGO_ENVIRONMENT": environment})
+                selected = getattr(chooser, path.rsplit(".", 1)[-1])
+                expected_settings = {
+                    key: value for key, value in vars(selected).items() if key.isupper()
+                }
+                self.assertTrue(expected_settings)
+                self.assertEqual(
+                    {key: getattr(chooser, key) for key in expected_settings},
+                    expected_settings,
+                )
+
     def test_empty_environment_raises(self):
-        with self.assertRaisesRegex(ValueError, "Unknown DJANGO_ENVIRONMENT"):
+        with self.assertRaisesRegex(ImproperlyConfigured, "Unknown DJANGO_ENVIRONMENT"):
             load_settings({"DJANGO_ENVIRONMENT": ""})
 
     def test_unknown_environment_raises(self):
-        with self.assertRaisesRegex(ValueError, "Unknown DJANGO_ENVIRONMENT value: 'staging'"):
-            load_settings({"DJANGO_ENVIRONMENT": "staging"})
+        for value in ("not-an-environment", "base", "test"):
+            with self.subTest(DJANGO_ENVIRONMENT=value):
+                with self.assertRaisesRegex(
+                    ImproperlyConfigured, "Unknown DJANGO_ENVIRONMENT"
+                ) as cm:
+                    load_settings({"DJANGO_ENVIRONMENT": value})
+                self.assertIn(repr(value), str(cm.exception))
+                for environment in tg.settings.ENVIRONMENTS:
+                    self.assertIn(environment, str(cm.exception))
 
     def test_environment_set_only_in_dotenv_is_honoured(self):
         """A DJANGO_ENVIRONMENT line in .env selects production (it used to be ignored)."""
@@ -203,7 +222,7 @@ class SettingsEnvironmentTest(SimpleTestCase):
         module = load_settings({"DJANGO_ENVIRONMENT": "development", "DJANGO_LOG_SQL": None})
         self.assertEqual(module.LOGGING["loggers"]["django.db.backends"]["handlers"], ["null"])
 
-        module = load_settings({"DJANGO_ENVIRONMENT": "development", "DJANGO_LOG_SQL": "True"})
+        module = load_settings({"DJANGO_ENVIRONMENT": "development", "DJANGO_LOG_SQL": "on"})
         sql_logger = module.LOGGING["loggers"]["django.db.backends"]
         self.assertEqual(sql_logger["level"], "DEBUG")
         for name in sql_logger["handlers"]:
@@ -215,8 +234,78 @@ class SettingsEnvironmentTest(SimpleTestCase):
         self.assertEqual(load_settings.dotenv_paths, [Path(settings.BASE_DIR) / ".env"])
 
 
+class EnvironmentValueTests(SimpleTestCase):
+    def test_boolean_spellings(self):
+        base = load_settings({}, module_name="tg.settings.base")
+        spellings = {
+            True: ("true", "1", "yes", "on", " TrUe "),
+            False: ("False", "0", "no", "off", " FaLsE "),
+        }
+        for expected, values in spellings.items():
+            for value in values:
+                with self.subTest(value=value), patch.dict(os.environ, TG_TEST_FLAG=value):
+                    self.assertIs(base.env_bool("TG_TEST_FLAG", not expected), expected)
+
+    def test_boolean_default_is_used_only_when_unset(self):
+        base = load_settings({}, module_name="tg.settings.base")
+        with patch.dict(os.environ, clear=True):
+            for default in (True, False):
+                with self.subTest(default=default):
+                    self.assertIs(base.env_bool("TG_TEST_FLAG", default), default)
+
+    def test_invalid_boolean_values_name_the_variable(self):
+        base = load_settings({}, module_name="tg.settings.base")
+        for value in ("tru", "", " "):
+            with self.subTest(value=value), patch.dict(os.environ, TG_TEST_FLAG=value):
+                with self.assertRaisesRegex(ImproperlyConfigured, "TG_TEST_FLAG"):
+                    base.env_bool("TG_TEST_FLAG", True)
+
+    def test_common_email_boolean_settings(self):
+        for name in ("EMAIL_USE_TLS", "EMAIL_USE_SSL"):
+            with self.subTest(name=name):
+                self.assertIs(getattr(load_settings({}), name), False)
+                self.assertIs(getattr(load_settings({name: "1"}), name), True)
+
+    def test_invalid_integer_settings_fail_at_import(self):
+        for name in (
+            "AUTH_THROTTLE_LIMIT",
+            "AUTH_THROTTLE_CLIENT_LIMIT",
+            "AUTH_THROTTLE_WINDOW",
+            "EMAIL_PORT",
+            "EMAIL_TIMEOUT",
+            "PASSWORD_RESET_TIMEOUT",
+            "SECURE_HSTS_SECONDS",
+            "SESSION_COOKIE_AGE",
+            "DB_CONN_MAX_AGE",
+        ):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ImproperlyConfigured, name):
+                    load_settings({**PRODUCTION_ENV, name: "not-an-integer"})
+
+
 class ProductionSettingsTest(SimpleTestCase):
     """Tests for production-specific settings."""
+
+    def test_ssl_redirect_uses_boolean_spellings(self):
+        for value, expected in ((None, True), ("false", False), ("yes", True)):
+            with self.subTest(SECURE_SSL_REDIRECT=value):
+                module = load_settings({**PRODUCTION_ENV, "SECURE_SSL_REDIRECT": value})
+                self.assertIs(module.SECURE_SSL_REDIRECT, expected)
+
+    def test_hsts_and_session_settings_use_boolean_spellings(self):
+        for name, default in (
+            ("SECURE_HSTS_INCLUDE_SUBDOMAINS", True),
+            ("SECURE_HSTS_PRELOAD", True),
+            ("SESSION_EXPIRE_AT_BROWSER_CLOSE", False),
+        ):
+            for value, expected in ((None, default), ("0", False), ("1", True)):
+                with self.subTest(name=name, value=value):
+                    module = load_settings({**PRODUCTION_ENV, name: value})
+                    self.assertIs(getattr(module, name), expected)
+
+    def test_invalid_ssl_redirect_fails_at_import(self):
+        with self.assertRaisesRegex(ImproperlyConfigured, "SECURE_SSL_REDIRECT"):
+            load_settings({**PRODUCTION_ENV, "SECURE_SSL_REDIRECT": "tru"})
 
     def test_conn_max_age_set_in_production(self):
         """Production keeps database connections for 600 seconds by default."""
@@ -249,7 +338,7 @@ class ProductionSettingsTest(SimpleTestCase):
     def test_missing_allowed_hosts_raises(self):
         for value in (None, "", " , "):
             with self.subTest(DJANGO_ALLOWED_HOSTS=value):
-                with self.assertRaisesRegex(ValueError, "DJANGO_ALLOWED_HOSTS"):
+                with self.assertRaisesRegex(ImproperlyConfigured, "DJANGO_ALLOWED_HOSTS"):
                     load_settings({**PRODUCTION_ENV, "DJANGO_ALLOWED_HOSTS": value})
 
     def test_template_engine_builds_with_cached_loader_regression(self):

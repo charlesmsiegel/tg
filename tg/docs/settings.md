@@ -10,14 +10,14 @@ settings and variables is the [settings reference](../../docs/reference/settings
 
 Every entry point sets `DJANGO_SETTINGS_MODULE=tg.settings` if it is not already set
 (`manage.py`, `tg/asgi.py`, `tg/wsgi.py`). `tg.settings` is a package whose
-[`__init__.py`](../settings/__init__.py) loads the `.env` file, then reads
-`DJANGO_ENVIRONMENT`, lower-cases it and:
+[`__init__.py`](../settings/__init__.py) loads the `.env` file, then looks up `DJANGO_ENVIRONMENT` case-insensitively in
+`ENVIRONMENTS` and exposes the selected module's uppercase Django settings.
 
 | `DJANGO_ENVIRONMENT` | Result |
 |----------------------|--------|
-| unset or `development` | `from .development import *` |
-| `production` | `from .production import *` |
-| anything else | `ValueError("Unknown DJANGO_ENVIRONMENT value: ...")` at startup |
+| unset or `development` | Settings from [development.py](../settings/development.py) |
+| `production` | Settings from [production.py](../settings/production.py) |
+| anything else, including an empty string | `ImproperlyConfigured` at startup |
 
 Both environment modules begin with `from .base import *` and then override or extend
 what they need. For pytest, select `tg.settings.test`, which extends development
@@ -93,13 +93,16 @@ gameline = models.CharField(
 
 - `SECRET_KEY` from the environment: a missing or empty key fails with
   `ImproperlyConfigured` at startup.
-- `DEBUG = False`; `DJANGO_ALLOWED_HOSTS` is required (else `ValueError`). Comma-separated
-  lists (`DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `ADMIN_EMAILS`) are split with
-  `env_list()` from `base.py`, which trims spaces and drops empty items.
-- HTTPS: `SECURE_SSL_REDIRECT` (default on), `SECURE_PROXY_SSL_HEADER` for
-  `X-Forwarded-Proto`, HSTS (`SECURE_HSTS_SECONDS` default one year, subdomains and
-  preload on by default), secure session and CSRF cookies, `X_FRAME_OPTIONS = "DENY"`,
-  `SECURE_CONTENT_TYPE_NOSNIFF`, `SECURE_REFERRER_POLICY = "same-origin"`.
+- `DEBUG = False`. A missing or empty `DJANGO_ALLOWED_HOSTS` list raises
+  `ImproperlyConfigured`. `env_list()` from `base.py` splits `DJANGO_ALLOWED_HOSTS`,
+  `CSRF_TRUSTED_ORIGINS`, and `ADMIN_EMAILS`, trims spaces, and drops empty items.
+- `SECURE_SSL_REDIRECT` defaults on. The trusted TLS proxy must discard any
+  client-supplied `X-Forwarded-Proto` and set it to the original request scheme on
+  every request. Django reads it through `SECURE_PROXY_SSL_HEADER`. HSTS defaults
+  to one year with subdomains and preload enabled. Production also sets secure
+  session and CSRF cookies, `X_FRAME_OPTIONS = "DENY"`,
+  `SECURE_CONTENT_TYPE_NOSNIFF`, and `SECURE_REFERRER_POLICY = "same-origin"`.
+  [Reverse proxy requirements](../../docs/operations/deployment.md#reverse-proxy-requirements).
 - CSRF: `CSRF_COOKIE_SAMESITE = "Strict"`, `CSRF_TRUSTED_ORIGINS` from the environment.
 - Sessions: stored in the cache (`SESSION_ENGINE = "django.contrib.sessions.backends.cache"`),
   `SESSION_COOKIE_AGE` (default two weeks), `SESSION_EXPIRE_AT_BROWSER_CLOSE`.
@@ -133,8 +136,11 @@ The file handlers need a `logs/` directory under `BASE_DIR`.
 | `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS`, `SECURE_HSTS_INCLUDE_SUBDOMAINS`, `SECURE_HSTS_PRELOAD`, `CSRF_TRUSTED_ORIGINS`, `SESSION_COOKIE_AGE`, `SESSION_EXPIRE_AT_BROWSER_CLOSE`, `DB_CONN_MAX_AGE`, `ADMIN_EMAILS`, `REDIS_URL` | production | see `production.py` |
 | `DJANGO_LOG_SQL` | development | `False` |
 
-Boolean variables are true only when their value is exactly `True`. The
-[settings reference](../../docs/reference/settings.md) describes each one.
+Use `1`, `true`, `yes`, or `on` to enable a boolean setting and `0`, `false`, `no`, or `off`
+to disable it.
+Boolean parsing ignores case and surrounding whitespace. Defaults apply only to unset
+variables. Invalid or empty boolean and integer values raise `ImproperlyConfigured`
+at startup. The [settings reference](../../docs/reference/settings.md) lists each default.
 
 ## See also
 

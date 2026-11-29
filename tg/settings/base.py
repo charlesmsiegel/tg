@@ -9,6 +9,8 @@ import logging
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 from core.local_apps import project_app_configs
 
 # tg/settings/__init__.py loads the .env file before it chooses the settings module.
@@ -19,6 +21,30 @@ logger = logging.getLogger(__name__)
 def env_list(name, default=""):
     """A comma-separated environment variable as a list, spaces and empty items dropped."""
     return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
+
+
+def env_bool(name: str, default: bool) -> bool:
+    """Read a case-insensitive boolean from the environment."""
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    value = value.strip().lower()
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    raise ImproperlyConfigured(f"{name} must be one of 1/0, true/false, yes/no, or on/off.")
+
+
+def env_int(name: str, default: int) -> int:
+    """Read an integer from the environment and identify invalid settings by name."""
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    try:
+        return int(value)
+    except ValueError:
+        raise ImproperlyConfigured(f"{name} must be an integer.") from None
 
 
 def local_apps_without_migrations(base_dir, app_configs):
@@ -174,23 +200,23 @@ LOGOUT_REDIRECT_URL = "core:home"
 # Throttle for POSTs to log in, sign up and password reset (accounts.throttle): at most
 # AUTH_THROTTLE_LIMIT per client address (and username or email) per window of
 # AUTH_THROTTLE_WINDOW seconds; further posts get 429 until the window ends.
-AUTH_THROTTLE_LIMIT = int(os.environ.get("AUTH_THROTTLE_LIMIT", "10"))
+AUTH_THROTTLE_LIMIT = env_int("AUTH_THROTTLE_LIMIT", 10)
 # Log in and password reset also cap all posts from one address, whatever account they
 # name, so rotating usernames or emails does not get past the limit.
-AUTH_THROTTLE_CLIENT_LIMIT = int(os.environ.get("AUTH_THROTTLE_CLIENT_LIMIT", "50"))
-AUTH_THROTTLE_WINDOW = int(os.environ.get("AUTH_THROTTLE_WINDOW", "300"))
+AUTH_THROTTLE_CLIENT_LIMIT = env_int("AUTH_THROTTLE_CLIENT_LIMIT", 50)
+AUTH_THROTTLE_WINDOW = env_int("AUTH_THROTTLE_WINDOW", 300)
 
 # Email Configuration
 # ====================
 # Production email settings (configure via environment variables)
 EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "localhost")
-EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "25"))
-EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "False") == "True"
-EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "False") == "True"
+EMAIL_PORT = env_int("EMAIL_PORT", 25)
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", False)
+EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
-EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "30"))
+EMAIL_TIMEOUT = env_int("EMAIL_TIMEOUT", 30)
 
 # Default sender for password resets and other system emails
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "noreply@tellurian-games.com")
@@ -198,7 +224,7 @@ SERVER_EMAIL = os.environ.get("SERVER_EMAIL", DEFAULT_FROM_EMAIL)
 
 # Password reset token expiration (in seconds, default 1 hour = 3600)
 # Reduced from 3 days for improved security - password reset links should be used promptly
-PASSWORD_RESET_TIMEOUT = int(os.environ.get("PASSWORD_RESET_TIMEOUT", "3600"))
+PASSWORD_RESET_TIMEOUT = env_int("PASSWORD_RESET_TIMEOUT", 3600)
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.0/ref/settings/#default-auto-field

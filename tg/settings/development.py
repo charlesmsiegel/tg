@@ -8,7 +8,7 @@ DO NOT use these settings in production.
 import os
 
 from .base import *  # noqa: F403, F401
-from .base import env_list
+from .base import env_bool, env_list
 
 # SECURITY WARNING: keep the secret key used in production secret!
 # For development, we can use a default key if not provided
@@ -63,7 +63,7 @@ LOGGING["loggers"]["django"]["level"] = "INFO"  # noqa: F405
 
 # SQL queries: django.db.backends logs every statement at DEBUG while DEBUG is on. That is
 # very noisy, so the console prints them only when DJANGO_LOG_SQL=True.
-if os.environ.get("DJANGO_LOG_SQL", "False") == "True":
+if env_bool("DJANGO_LOG_SQL", False):
     LOGGING["handlers"]["console_sql"] = {  # noqa: F405
         "level": "DEBUG",
         "class": "logging.StreamHandler",
