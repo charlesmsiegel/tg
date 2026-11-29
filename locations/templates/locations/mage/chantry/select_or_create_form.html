@@ -2,17 +2,17 @@
 Chantry step of the Mage-family character wizards (ChantrySelectOrCreateForm): join an
 existing chantry with the background's points, or found a new one. create_or_select.js
 swaps the two data-create-or-select-container blocks (keep those attributes and the
-initial d-none) when create_new changes.
+initial d-none) when select_or_create changes.
 {% endcomment %}
 <div class="tl-locform">
     <p class="tl-lede">
         Add the {{ current_background.rating }} points of your Chantry Background to an existing chantry, or found a new one.
     </p>
-    {% include "core/misc/check.html" with field=form.create_new label="Create a new chantry" %}
-    <div data-create-or-select-container="{{ form.create_new.name }}" data-create-or-select-mode="select">
+    {% include "core/misc/check.html" with field=form.select_or_create label="Create a new chantry" %}
+    <div data-create-or-select-container="{{ form.select_or_create.html_name }}" data-create-or-select-mode="select">
         {% include "core/tl/field.html" with field=form.existing_chantry label="Existing chantry" %}
     </div>
-    <div data-create-or-select-container="{{ form.create_new.name }}" data-create-or-select-mode="create" class="d-none tl-locform">
+    <div data-create-or-select-container="{{ form.select_or_create.html_name }}" data-create-or-select-mode="create" class="d-none tl-locform">
         <p class="tl-note">The new chantry starts with {{ current_background.rating }} points; you spend them in the chantry generator.</p>
         <div class="tl-formgrid tl-formgrid--2">
             {% include "locations/tl/field.html" with field=form.name %}

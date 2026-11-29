@@ -7,6 +7,7 @@ from pathlib import Path
 from django import forms
 from django.contrib.staticfiles import finders
 from django.template import Context, Template
+from django.templatetags.static import static
 from django.test import TestCase
 
 from widgets.templatetags.formset_tags import (
@@ -16,31 +17,30 @@ from widgets.templatetags.formset_tags import (
     formset_script,
 )
 from widgets.templatetags.widget_media import page_media
-from widgets.widgets.formset_manager import (
-    render_formset_manager_script,
-)
+from widgets.widgets.formset_manager import formset_manager_script_tag
 
 
 class TestFormsetManagerScript(TestCase):
     """Tests for FormsetManager JavaScript rendering."""
 
-    def test_render_formset_manager_script(self):
-        """Test render_formset_manager_script returns script tag."""
-        html = render_formset_manager_script()
-        self.assertIn("widgets/formset_manager.js", html)
+    def test_formset_manager_script_tag(self):
+        self.assertHTMLEqual(
+            formset_manager_script_tag(),
+            f'<script src="{static("widgets/formset_manager.js")}"></script>',
+        )
 
-    def test_render_formset_manager_script_is_independent(self):
+    def test_formset_manager_script_tag_is_independent(self):
         """Test repeated rendering returns the same external script."""
-        html1 = render_formset_manager_script()
-        html2 = render_formset_manager_script()
+        html1 = formset_manager_script_tag()
+        html2 = formset_manager_script_tag()
 
         self.assertIn("widgets/formset_manager.js", html1)
         self.assertEqual(html2, html1)
 
     def test_repeated_script_render(self):
         """Test repeated rendering needs no global flag."""
-        render_formset_manager_script()
-        html = render_formset_manager_script()
+        formset_manager_script_tag()
+        html = formset_manager_script_tag()
         self.assertIn("widgets/formset_manager.js", html)
 
     def test_js_contains_formset_manager_class(self):

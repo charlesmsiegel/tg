@@ -15,7 +15,7 @@ REGISTERED_FORMS = {
 
 
 @require_GET
-def auto_chained_ajax_view(request):
+def chained_select_options(request):
     """Return choices only for explicitly registered form fields and parents."""
     if not request.user.is_authenticated:
         return JsonResponse({"error": "Authentication required"}, status=401)

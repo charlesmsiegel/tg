@@ -328,12 +328,11 @@ class ChantrySelectOrCreateForm(CreateOrSelectMixin, forms.ModelForm):
     """
 
     create_or_select_config = {
-        "toggle_field": "create_new",
         "select_field": "existing_chantry",
         "error_message": "Please select an existing Chantry.",
     }
 
-    create_new = CreateOrSelectField(label="Create a new Chantry?")
+    select_or_create = CreateOrSelectField(label="Create a new Chantry?")
     existing_chantry = forms.ModelChoiceField(
         queryset=Chantry.objects.none(),
         required=False,
@@ -342,20 +341,26 @@ class ChantrySelectOrCreateForm(CreateOrSelectMixin, forms.ModelForm):
 
     class Meta:
         model = Chantry
-        fields = ["create_new", "existing_chantry", "name", *_CHANTRY_DETAIL_FIELDS]
+        fields = ["select_or_create", "existing_chantry", "name", *_CHANTRY_DETAIL_FIELDS]
         widgets = _CHANTRY_WIDGETS
 
     def __init__(self, *args, character, points=0, **kwargs):
         self.character = character
         self.points = points
         super().__init__(*args, **kwargs)
+        # Accept submissions from Chantry forms rendered before the toggle was renamed.
+        toggle = self.add_prefix("select_or_create")
+        legacy_toggle = self.add_prefix("create_new")
+        if legacy_toggle in self.data and toggle not in self.data:
+            self.data = self.data.copy()
+            self.data[toggle] = self.data[legacy_toggle]
         for field in self.fields.values():
             field.required = False
         self.fields["existing_chantry"].queryset = joinable_chantries(character)
 
     def clean(self):
         cleaned_data = super().clean()
-        if cleaned_data.get("create_new") and not (cleaned_data.get("name") or "").strip():
+        if self.is_creating() and not (cleaned_data.get("name") or "").strip():
             self.add_error("name", "A new Chantry needs a name.")
         return cleaned_data
 

@@ -54,7 +54,7 @@ import json
 from django import forms
 from django.utils.html import format_html
 
-from widgets.utils import config_script
+from ..utils import config_script
 
 
 class ConditionalFieldsMixin:

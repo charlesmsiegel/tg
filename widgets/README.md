@@ -3,9 +3,10 @@
 The `widgets` app holds the project's reusable form components: cascading ("chained")
 selects, declarative show/hide rules for form fields, a create-or-select toggle,
 clickable dot ratings, selects whose options carry metadata, dynamic formsets and a
-client-side list filter. Each component is a Django widget, field, form mixin or
-template tag on the server plus a small plain-JavaScript manager in
-[`static/widgets/`](static/widgets/). It has no models.
+client-side list filter. Django widgets, fields, form mixins, and template tags keep
+rendering and submission rules close to the forms. The controls use browser code in
+[`static/widgets/`](static/widgets/) or, for Alpine dot ratings, the characters
+chargen component. It has no models.
 
 Read this before you build a form with dependent fields or repeating rows; the pages
 under [`docs/`](docs/) are the detailed reference.
@@ -30,12 +31,12 @@ under [`docs/`](docs/) are the detailed reference.
 
 | Path | Responsibility |
 |------|----------------|
-| [`__init__.py`](__init__.py) | Public exports: `ChainedSelect`, `CreateOrSelectWidget`, `OptionMetadataSelect`, `ChainedChoiceField`, `ChainedModelChoiceField`, `CreateOrSelectField`, `ChainedSelectMixin`, `ConditionalFieldsMixin`, `CreateOrSelectMixin`, `auto_chained_ajax_view`, `render_filterable_list_script` |
+| [`__init__.py`](__init__.py) | Public exports: `ChainedSelect`, `CreateOrSelectWidget`, `OptionMetadataSelect`, `ChainedChoiceField`, `ChainedModelChoiceField`, `CreateOrSelectField`, `ChainedSelectMixin`, `ConditionalFieldsMixin`, `CreateOrSelectMixin`, `chained_select_options`, `filterable_list_script_tag` |
 | [`fields/`](fields/) | `ChainedChoiceField`, `ChainedModelChoiceField`, `CreateOrSelectField` |
 | [`mixins/`](mixins/) | `ChainedSelectMixin`, `ConditionalFieldsMixin`, `CreateOrSelectMixin` (form mixins) |
-| [`widgets/`](widgets/) | `ChainedSelect`, `HtmxChainedSelect`, `CreateOrSelectWidget`, `DotRatingInput`, `OptionMetadataSelect`, script helpers for the formset manager and filterable list |
+| [`widgets/`](widgets/) | `ChainedSelect`, `HtmxChainedSelect`, `CreateOrSelectWidget`, `DotRatingInput`, `OptionMetadataSelect`, `formset_manager_script_tag`, and `filterable_list_script_tag` |
 | [`templatetags/`](templatetags/) | `widget_media` (`{% page_media %}`), `formset_tags` (`{% formset %}`), `filterable_list` |
-| [`views.py`](views.py) | `auto_chained_ajax_view`: the chained-select JSON endpoint |
+| [`views.py`](views.py) | The `chained_select_options` JSON endpoint |
 | [`apps.py`](apps.py) | `WidgetsConfig.ready()` adds the endpoint's URL to the root URLconf |
 | [`utils.py`](utils.py) | `config_script()` (inert JSON script tag), `normalize_choices()` |
 | [`templates/widgets/dot_rating.html`](templates/widgets/dot_rating.html) | Markup of `DotRatingInput` |

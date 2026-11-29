@@ -56,6 +56,6 @@ Example usage:
 from django import forms
 
 
-def render_filterable_list_script():
+def filterable_list_script_tag():
     """Return external script markup without any request-global state."""
     return forms.Media(js=("widgets/filterable.js",)).render_js()[0]

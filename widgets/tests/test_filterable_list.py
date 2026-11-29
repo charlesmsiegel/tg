@@ -9,9 +9,10 @@ from pathlib import Path
 
 from django.contrib.staticfiles import finders
 from django.template import Context, Template
+from django.templatetags.static import static
 from django.test import TestCase
 
-from widgets import render_filterable_list_script
+from widgets import filterable_list_script_tag
 from widgets.widgets import filterable
 
 
@@ -25,11 +26,11 @@ class TestFilterableListScript(TestCase):
         self.assertIn("FilterableListManager", js)
         self.assertIn("window.FilterableList", js)
 
-    def test_render_filterable_list_script(self):
-        """Test that render_filterable_list_script returns script tag."""
-        html = render_filterable_list_script()
-        self.assertIn("<script", html)
-        self.assertIn("widgets/filterable.js", html)
+    def test_filterable_list_script_tag(self):
+        self.assertHTMLEqual(
+            filterable_list_script_tag(),
+            f'<script src="{static("widgets/filterable.js")}"></script>',
+        )
 
     def test_script_contains_key_features(self):
         """Test that the JavaScript includes key functionality."""
@@ -120,11 +121,11 @@ class TestFilterableListImports(TestCase):
 
     def test_imports_from_widgets_package(self):
         """Test that functions can be imported from widgets package."""
-        self.assertIsNotNone(render_filterable_list_script)
+        self.assertIsNotNone(filterable_list_script_tag)
 
     def test_imports_from_widgets_filterable_module(self):
         """Test direct import from filterable module."""
         self.assertIsNotNone(
             Path(finders.find("widgets/filterable.js")).read_text(encoding="utf-8")
         )
-        self.assertIsNotNone(render_filterable_list_script)
+        self.assertIsNotNone(filterable_list_script_tag)

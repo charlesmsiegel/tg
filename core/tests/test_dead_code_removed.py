@@ -30,6 +30,7 @@ import widgets.widgets
 from characters.views.changeling import ctdhuman
 from characters.views.vampire import vtmhuman
 from core import context_processors
+from core.access_policy import route_policy
 from core.constants import GameLine
 from core.route_policy_manifest import POLICIES, VIEW_POLICIES
 from core.templatetags import dots, json_filters, sanitize_text
@@ -112,7 +113,16 @@ class D3ChainedSelectRemovedTest(RemovalAssertions, SimpleTestCase):
         self.assertAttributesRemoved("widgets.widgets.chained", "ChainedSelectMultiple")
 
     def test_live_widget_endpoint_kept(self):
-        self.assertEqual(reverse("__chained_select_ajax__"), "/__chained_select__/")
+        url = reverse("__chained_select_ajax__")
+        self.assertEqual(url, "/__chained_select__/")
+        view = resolve(url).func
+        self.assertEqual(view.__name__, "chained_select_options")
+        self.assertIs(view, widgets.chained_select_options)
+        self.assertEqual(route_policy(view), "WIDGET")
+
+    def test_obsolete_widget_api_removed(self):
+        self.assertAttributesRemoved("widgets", "auto_chained_ajax_view", "__version__")
+        self.assertAttributesRemoved("widgets.views", "auto_chained_ajax_view")
 
 
 class D4AjaxEndpointsRemovedTest(RemovalAssertions, SimpleTestCase):

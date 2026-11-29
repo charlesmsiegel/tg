@@ -4,9 +4,10 @@ The ``<input type="number">`` stays the real form control, so the form posts
 the same value with or without JavaScript. The dot range comes from the
 server (the step's allocation rules); the browser only renders it.
 
-Two drivers render the same control: the Alpine ``tgDots`` component on
-interactive (htmx) pages (``alpine=True``), and ``widgets/dot_rating.js``, plain
-JavaScript declared as the widget's media, everywhere else. Without JavaScript
+On interactive chargen pages (``alpine=True``), the characters app loads its
+Alpine ``tgDots`` component from ``characters/js/chargen-components.js``. For
+``alpine=False``, widget media loads ``widgets/dot_rating.js`` from the widgets app,
+which exposes the plain JavaScript driver as ``window.TGDots``. Without JavaScript
 the dots stay hidden and the number input is the control.
 """
 

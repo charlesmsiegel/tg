@@ -91,7 +91,9 @@ API: `CreateOrSelect.setMode(group, createMode)`, `CreateOrSelect.getMode(group)
 
 ## Dot ratings
 
-`dot_rating.js` enhances `[data-dot-rating][data-min][data-max]` containers holding a
+The widgets app owns the plain JavaScript driver `window.TGDots` in `widgets/dot_rating.js`.
+`DotRatingInput(alpine=False)` loads it through widget media. The driver enhances
+`[data-dot-rating][data-min][data-max]` containers holding a
 number `<input>` and a hidden `.tg-dot-buttons` group of `button.tg-dot[data-value]`:
 
 - enhancing hides the input and shows the dots;
@@ -101,11 +103,13 @@ number `<input>` and a hidden `.tg-dot-buttons` group of `button.tg-dot[data-val
 - typing in the input, or a script changing it and firing `input`/`change`, repaints the
   dots (`is-filled`, `aria-pressed`).
 
-Click, input and change listeners are delegated to `document`. API:
-`TGDots.enhance(root)`, `TGDots.paint(control)`.
+Click, input and change listeners are delegated to `document`. The driver exposes
+`window.TGDots.enhance(root)` and `window.TGDots.paint(control)`.
 
-With `DotRatingInput(alpine=True)` the same markup is driven by the Alpine component
-`tgDots` in `characters/static/characters/js/chargen-components.js` instead.
+The characters app owns the Alpine component `tgDots` in
+[`chargen-components.js`](../../characters/static/characters/js/chargen-components.js).
+The interactive chargen shell loads the script, which registers `tgDots` on
+`alpine:init`. `DotRatingInput(alpine=True)` binds the control with `x-data="tgDots"`.
 
 ## Option metadata
 

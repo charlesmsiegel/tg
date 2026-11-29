@@ -56,7 +56,7 @@ matches:
 - **Debug toolbar**: when `DEBUG` is true and `debug_toolbar` can be imported,
   `__debug__/` is added in front of the other patterns.
 - **Chained-select endpoint**: at startup `widgets.apps.WidgetsConfig.ready()` inserts
-  `path("__chained_select__/", auto_chained_ajax_view, name="__chained_select_ajax__")`
+  `path("__chained_select__/", chained_select_options, name="__chained_select_ajax__")`
   at the start of `urlpatterns`. It does not appear in `tg/urls.py`. See
   [chained selects](../../widgets/docs/chained-selects.md#json-endpoint).
 

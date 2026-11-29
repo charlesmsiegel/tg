@@ -15,7 +15,7 @@ It is for developers writing forms with dependent choices.
 | `ChainedSelect` | [`widgets/chained.py`](../widgets/chained.py) | The `<select>` for the classic (embedded tree or endpoint) modes; declares `widgets/chained.js` |
 | `HtmxChainedSelect` | same | The `<select>` for htmx mode; declares no script |
 | `ChainedSelectMixin` | [`mixins/chained.py`](../mixins/chained.py) | Links the fields of a form into chains, configures the widgets, populates children and validates |
-| `auto_chained_ajax_view` | [`views.py`](../views.py) | JSON options for registered forms |
+| `chained_select_options` | [`views.py`](../views.py) | JSON options for registered forms |
 
 ## Declaring a chain
 
@@ -103,7 +103,7 @@ root URLconf with the name `__chained_select_ajax__`, so no URL module lists it.
 route policy is `WIDGET`: anonymous callers get `{"error": "Authentication required"}`
 with status 401 from the middleware (and from the view itself).
 
-`auto_chained_ajax_view` accepts GET only and answers only for forms and fields listed
+`chained_select_options` accepts GET only and answers only for forms and fields listed
 in `widgets.views.REGISTERED_FORMS` (dotted form path to its chained fields). It never
 imports a class named in the request: the registered path is resolved with `import_string`,
 the form is built with the requesting user, and the form's own
