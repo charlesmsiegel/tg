@@ -16,6 +16,7 @@ from characters.models.mage.sphere import Sphere
 from core.constants import CharacterStatus
 from core.models import Language, Noun
 from core.utils import weighted_choice
+from items.models.core.item import background_cost_for_rating
 from items.models.core.material import Material
 from items.models.core.medium import Medium
 from items.models.mage.wonder import Wonder
@@ -453,7 +454,7 @@ class Grimoire(Wonder):
         try:
             with transaction.atomic():
                 self.random_rank(rank)
-                self.background_cost = 2 * self.rank
+                self.background_cost = background_cost_for_rating(self.rank, multiplier=2)
                 self.quintessence_max = 5 * self.rank
                 self.random_is_primer(is_primer)
                 self.random_faction(faction)

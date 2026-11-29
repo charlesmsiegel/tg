@@ -1350,15 +1350,7 @@ registry = ModelRegistry(
                 "create": "items:werewolf:create:fetish",
                 "list": "items:werewolf:list:fetish",
             },
-            fields=(
-                "name",
-                "rank",
-                "background_cost",
-                "quintessence_max",
-                "description",
-                "gnosis",
-                "spirit",
-            ),
+            fields=("name", "rank", "description", "gnosis", "spirit"),
             templates={
                 "detail": "items/werewolf/fetish/detail.html",
                 "create": "items/werewolf/fetish/form.html",
@@ -1402,15 +1394,7 @@ registry = ModelRegistry(
                 "create": "items:werewolf:create:talen",
                 "list": "items:werewolf:list:talen",
             },
-            fields=(
-                "name",
-                "rank",
-                "background_cost",
-                "quintessence_max",
-                "description",
-                "gnosis",
-                "spirit",
-            ),
+            fields=("name", "rank", "description", "gnosis", "spirit"),
             templates={
                 "detail": "items/werewolf/talen/detail.html",
                 "create": "items/werewolf/talen/form.html",

@@ -1,6 +1,7 @@
 """Tests for Vessel model."""
 
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from characters.models.mummy.mummy import Mummy
@@ -29,10 +30,93 @@ class TestVessel(TestCase):
         vessel = Vessel.objects.create(name="Background Test", rank=4)
         self.assertEqual(vessel.background_cost, 4)
 
-    def test_save_clamps_current_ba_to_max(self):
-        """Test save() ensures current_ba doesn't exceed max_ba."""
-        vessel = Vessel.objects.create(name="Clamp Test", rank=2, current_ba=100)
-        self.assertEqual(vessel.current_ba, 20)  # max_ba = rank * 10 = 20
+    def test_save_rejects_ba_above_capacity(self):
+        with self.assertRaises(ValidationError) as error:
+            Vessel.objects.create(name="Overfilled vessel", rank=2, current_ba=100)
+        self.assertIn("current_ba", error.exception.message_dict)
+        self.assertFalse(Vessel.objects.filter(name="Overfilled vessel").exists())
+
+    def test_validation_uses_rank_instead_of_stale_capacity(self):
+        self.vessel.rank = 1
+
+        with self.assertRaises(ValidationError) as error:
+            self.vessel.full_clean()
+
+        self.assertIn("current_ba", error.exception.message_dict)
+        self.vessel.refresh_from_db()
+        self.assertEqual(
+            (self.vessel.rank, self.vessel.max_ba, self.vessel.current_ba), (3, 30, 20)
+        )
+
+    def test_saving_only_rank_updates_capacity_and_cost(self):
+        self.vessel.rank = 4
+        self.vessel.save(update_fields=iter(["rank"]))
+
+        self.vessel.refresh_from_db()
+        self.assertEqual(
+            (self.vessel.rank, self.vessel.max_ba, self.vessel.background_cost), (4, 40, 4)
+        )
+        self.assertEqual(self.vessel.current_ba, 20)
+
+    def test_saving_only_rank_checks_stored_ba(self):
+        self.vessel.rank = 1
+        self.vessel.current_ba = 0
+
+        with self.assertRaises(ValidationError) as error:
+            self.vessel.save(update_fields=["rank"])
+
+        self.assertIn("current_ba", error.exception.message_dict)
+        self.vessel.refresh_from_db()
+        self.assertEqual(
+            (self.vessel.rank, self.vessel.max_ba, self.vessel.current_ba), (3, 30, 20)
+        )
+
+    def test_saving_only_ba_checks_stored_rank(self):
+        self.vessel.rank = 5
+        self.vessel.current_ba = 40
+
+        with self.assertRaises(ValidationError) as error:
+            self.vessel.save(update_fields=["current_ba"])
+
+        self.assertIn("current_ba", error.exception.message_dict)
+        self.vessel.refresh_from_db()
+        self.assertEqual(
+            (self.vessel.rank, self.vessel.max_ba, self.vessel.current_ba), (3, 30, 20)
+        )
+
+    def test_saving_only_ba_ignores_unsaved_lower_rank(self):
+        self.vessel.rank = 1
+        self.vessel.current_ba = 25
+        self.vessel.save(update_fields=["current_ba"])
+
+        self.assertEqual(self.vessel.rank, 1)
+        self.vessel.refresh_from_db()
+        self.assertEqual(
+            (self.vessel.rank, self.vessel.max_ba, self.vessel.current_ba), (3, 30, 25)
+        )
+
+    def test_saving_only_ba_repairs_stale_capacity(self):
+        Vessel.objects.filter(pk=self.vessel.pk).update(max_ba=10)
+        self.vessel.refresh_from_db()
+        self.vessel.current_ba = 25
+        self.vessel.save(update_fields=["current_ba"])
+
+        self.vessel.refresh_from_db()
+        self.assertEqual((self.vessel.max_ba, self.vessel.current_ba), (30, 25))
+
+    def test_description_only_save_validates_the_stored_capacity_pair(self):
+        self.vessel.rank = 1
+        self.vessel.current_ba = 25
+        self.vessel.max_ba = -1
+        self.vessel.description = "A new inscription"
+        self.vessel.save(update_fields=["description"])
+
+        self.assertEqual((self.vessel.rank, self.vessel.current_ba), (1, 25))
+        self.vessel.refresh_from_db()
+        self.assertEqual(self.vessel.description, "A new inscription")
+        self.assertEqual(
+            (self.vessel.rank, self.vessel.max_ba, self.vessel.current_ba), (3, 30, 20)
+        )
 
 
 class TestVesselStoreBa(TestCase):

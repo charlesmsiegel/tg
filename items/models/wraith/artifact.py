@@ -1,11 +1,12 @@
 from django.db import models
 
-from items.models.core import ItemModel
+from items.models.core.item import DerivedBackgroundCostMixin, ItemModel, background_cost_for_rating
 
 
-class WraithArtifact(ItemModel):
+class WraithArtifact(DerivedBackgroundCostMixin, ItemModel):
     type = "wraith_artifact"
     gameline = "wto"
+    background_cost_rating_field = "level"
 
     level = models.IntegerField(default=1)
     background_cost = models.IntegerField(default=0)
@@ -42,12 +43,8 @@ class WraithArtifact(ItemModel):
 
     def set_level(self, level):
         self.level = level
-        self.background_cost = level
+        self.background_cost = background_cost_for_rating(level)
         return True
 
     def has_level(self):
         return self.level != 0
-
-    def save(self, *args, **kwargs):
-        self.background_cost = self.level
-        return super().save(*args, **kwargs)

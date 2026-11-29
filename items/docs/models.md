@@ -97,8 +97,10 @@ django.db.models.Model
 └── RelicResonanceRating              (through model)
 ```
 
-Fetish and Talen are Wonders (they inherit `rank`, `background_cost`,
-`quintessence_max` and Resonance) but override `gameline` to `wta`.
+Fetish and Talen reuse Wonder's existing rank and background-cost fields under the
+Werewolf gameline (`wta`). They retain inherited Quintessence and Resonance storage
+for compatibility with saved items. Their create and update forms offer rank, Gnosis,
+spirit and basic details, leaving out inherited Quintessence and the derived cost.
 
 ## Generic (World of Darkness) items
 
@@ -210,9 +212,10 @@ the state of the book instance supplied by the caller.
 The generator uses supplied overrides and rolls the remaining values in order.
 It chooses rank, primer flag, faction, medium, materials, length, focus
 (practices and instruments), date, abilities, language, spheres, rotes, and name.
-It sets `background_cost = 2 * rank` and `quintessence_max = 5 * rank`. The date
-falls between the faction's `founded` year and now when that year is current or
-earlier. Otherwise it falls within the last 100 years.
+Generation uses `background_cost_for_rating` for a background cost of twice the
+rank and sets `quintessence_max = 5 * rank`. Ordinary saves preserve the authored
+background cost. The date falls between the faction's `founded` year and now
+when that year is current or earlier. Otherwise it falls within the last 100 years.
 `random_rotes()` creates Rotes from matching Effects
 and calls `Rote.random(book=self)` on them. It drops excess Spheres, practices or
 Abilities to fit the book's rank.
@@ -240,7 +243,6 @@ Source: [`items/models/werewolf/`](../models/werewolf/).
 | `Fetish` | `fetish` | `gnosis` (int), `spirit` (text, 100 chars) | `save()` sets `background_cost = rank` |
 | `Talen` | `talen` | `gnosis` (int), `spirit` (text, 200 chars) | `save()` sets `background_cost = rank` |
 
-Both inherit the Wonder fields and Resonance methods.
 `characters` Garou, Fera and Kinfolk models import `Fetish` for their fetish
 backgrounds.
 
@@ -351,8 +353,11 @@ A store of Ba. Fields: `rank` 1–10, `background_cost`, `max_ba` 1–100, `curr
 `is_portable`, `requires_ritual`, `is_attuned`, `attuned_to` (FK `characters.Mummy`,
 related name `attuned_vessels`), `material`, `inscriptions`.
 
-- `save()` sets `max_ba = rank * 10`, `background_cost = rank`, and clamps
-  `current_ba` to `max_ba`. Any `max_ba` you set yourself is overwritten.
+- The rank determines capacity (`max_ba = rank * 10`) and background cost. If
+  stored Ba exceeds the capacity for the rank, `clean()` raises a field error
+  on `current_ba`. A rank-only or Ba-only save checks the other value in storage.
+  Saving rank also saves its derived capacity and cost. A validated Ba-only save
+  refreshes capacity from the stored rank.
 - `store_ba(amount)` stores `min(amount, transfer_rate, free space)` scaled by
   `efficiency` and truncated to a whole number, saves, and returns the amount stored.
 - `withdraw_ba(amount)` removes `min(amount, transfer_rate, current_ba)`, saves, and
@@ -379,15 +384,17 @@ clay, wood, stone, gold, bone, wax), `size_description`, `appearance`,
 
 ## Computed fields at a glance
 
-Several models overwrite fields in `save()`. Forms that expose these fields cannot set
-them.
+[`background_cost_for_rating`](../models/core/item.py) calculates cost from rank
+for Fetish, Talen, MummyRelic and Vessel, and from level for WraithArtifact and
+WraithRelic. Grimoire generation uses the same rule with a multiplier of two.
+Authored Grimoire, VampireArtifact and HunterRelic costs are stored as entered.
 
-| Model | Field overwritten on save | Value |
-|-------|---------------------------|-------|
+| Model | Derived field | Value |
+|-------|---------------|-------|
 | `Fetish`, `Talen` | `background_cost` | `rank` |
 | `WraithArtifact`, `WraithRelic` | `background_cost` | `level` |
 | `MummyRelic` | `background_cost` | `rank` |
-| `Vessel` | `max_ba`, `background_cost`, `current_ba` | `rank * 10`, `rank`, clamped to `max_ba` |
+| `Vessel` | `max_ba`, `background_cost` | `rank * 10`, `rank` |
 | `Ushabti` | `ba_to_animate`, `ba_per_day` | `rank` |
 
 ## See also

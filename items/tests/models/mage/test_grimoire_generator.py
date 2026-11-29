@@ -73,6 +73,7 @@ class GrimoireGeneratorTest(TestCase):
                 grimoire.refresh_from_db()
                 self.assertTrue(grimoire.name)
                 self.assertTrue(1 <= grimoire.rank <= 5)
+                self.assertEqual(grimoire.background_cost, 2 * grimoire.rank)
                 self.assertTrue(grimoire.has_focus())
                 self.assertTrue(grimoire.spheres.exists())
 
