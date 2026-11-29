@@ -321,14 +321,119 @@ class ProductionSettingsTest(SimpleTestCase):
         with self.assertRaisesRegex(ImproperlyConfigured, "SECURE_SSL_REDIRECT"):
             load_settings({**PRODUCTION_ENV, "SECURE_SSL_REDIRECT": "tru"})
 
-    def test_conn_max_age_set_in_production(self):
-        """Production keeps database connections for 600 seconds by default."""
-        module = load_settings({**PRODUCTION_ENV, "DB_CONN_MAX_AGE": None})
-        self.assertEqual(module.DATABASES["default"]["CONN_MAX_AGE"], 600)
+    def test_postgresql_database_is_configured_from_environment(self):
+        module = load_settings(
+            {
+                **PRODUCTION_ENV,
+                "DB_ENGINE": "django.db.backends.postgresql",
+                "DB_NAME": "tg_test",
+                "DB_USER": "tg_app",
+                "DB_PASSWORD": "test-only-password",
+                "DB_HOST": "db.example.test",
+                "DB_PORT": "15432",
+                "DB_SSLMODE": "verify-full",
+                "DB_CONN_MAX_AGE": "41",
+            },
+            module_name="tg.settings.production",
+        )
+        default = module.DATABASES["default"]
+        self.assertEqual(default["ENGINE"], "django.db.backends.postgresql")
+        self.assertEqual(default["NAME"], "tg_test")
+        self.assertEqual(default["USER"], "tg_app")
+        self.assertEqual(default["PASSWORD"], "test-only-password")
+        self.assertEqual(default["HOST"], "db.example.test")
+        self.assertEqual(default["PORT"], "15432")
+        self.assertEqual(default["OPTIONS"]["sslmode"], "verify-full")
+        self.assertEqual(default["CONN_MAX_AGE"], 41)
+        self.assertIs(default["ATOMIC_REQUESTS"], True)
+        self.assertIsNone(default.get("TEST", {}).get("NAME"))
+
+    def test_server_database_options_are_optional_and_backend_specific(self):
+        cases = (
+            ("postgresql", None, "require"),
+            ("postgresql", " ", "require"),
+            ("postgresql_psycopg2", None, "require"),
+            ("mysql", "verify-full", None),
+        )
+        for backend, sslmode, expected_sslmode in cases:
+            with self.subTest(backend=backend, sslmode=sslmode):
+                module = load_settings(
+                    {
+                        **PRODUCTION_ENV,
+                        "DB_ENGINE": f"django.db.backends.{backend}",
+                        "DB_NAME": "tg_test",
+                        "DB_SSLMODE": sslmode,
+                    }
+                )
+                default = module.DATABASES["default"]
+                self.assertEqual(default["ENGINE"], f"django.db.backends.{backend}")
+                for field in ("USER", "PASSWORD", "HOST", "PORT"):
+                    self.assertEqual(default[field], "")
+                self.assertEqual(default.get("OPTIONS", {}).get("sslmode"), expected_sslmode)
+
+    def test_empty_database_engine_raises(self):
+        for value in ("", " "):
+            with self.subTest(DB_ENGINE=value):
+                with self.assertRaisesRegex(ImproperlyConfigured, "DB_ENGINE"):
+                    load_settings({**PRODUCTION_ENV, "DB_ENGINE": value})
+
+    def test_server_database_requires_a_name(self):
+        for value in (None, "", " "):
+            with self.subTest(DB_NAME=value):
+                with self.assertRaisesRegex(ImproperlyConfigured, "DB_NAME"):
+                    load_settings(
+                        {
+                            **PRODUCTION_ENV,
+                            "DB_ENGINE": "django.db.backends.postgresql",
+                            "DB_NAME": value,
+                        }
+                    )
+
+    def test_sqlite_database_remains_the_default(self):
+        module = load_settings(PRODUCTION_ENV, module_name="tg.settings.production")
+        self.assertEqual(
+            module.DATABASES["default"],
+            {
+                "ENGINE": "django.db.backends.sqlite3",
+                "NAME": module.BASE_DIR / "db.sqlite3",
+                "TEST": {"NAME": module.BASE_DIR / "db_test.sqlite3"},
+                "ATOMIC_REQUESTS": True,
+                "CONN_MAX_AGE": 600,
+            },
+        )
 
     def test_conn_max_age_from_environment(self):
         module = load_settings({**PRODUCTION_ENV, "DB_CONN_MAX_AGE": "30"})
         self.assertEqual(module.DATABASES["default"]["CONN_MAX_AGE"], 30)
+
+    def test_production_sqlite_config_is_independent_of_base(self):
+        chooser = load_settings({**PRODUCTION_ENV, "DB_CONN_MAX_AGE": "41"})
+        production = chooser.DATABASES["default"]
+        base = chooser.base.DATABASES["default"]
+        self.assertNotIn("CONN_MAX_AGE", base)
+        self.assertIsNot(production, base)
+        self.assertEqual(production["TEST"], base["TEST"])
+        self.assertIsNot(production["TEST"], base["TEST"])
+
+    def test_development_keeps_sqlite_after_production_database_selection(self):
+        module = load_settings(
+            {
+                **PRODUCTION_ENV,
+                "DB_ENGINE": "django.db.backends.postgresql",
+                "DB_NAME": "tg_test",
+                "DB_CONN_MAX_AGE": "41",
+            },
+            module_name="tg.settings.development",
+        )
+        self.assertEqual(
+            module.DATABASES["default"],
+            {
+                "ENGINE": "django.db.backends.sqlite3",
+                "NAME": module.BASE_DIR / "db.sqlite3",
+                "TEST": {"NAME": module.BASE_DIR / "db_test.sqlite3"},
+                "ATOMIC_REQUESTS": True,
+            },
+        )
 
     def test_missing_secret_key_is_improperly_configured(self):
         for value in (None, ""):

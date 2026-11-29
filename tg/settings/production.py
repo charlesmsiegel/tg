@@ -6,6 +6,7 @@ All sensitive values MUST be provided via environment variables.
 """
 
 import os
+from copy import deepcopy
 from email.utils import parseaddr
 
 from django.core.exceptions import ImproperlyConfigured
@@ -86,48 +87,36 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = env_bool("SESSION_EXPIRE_AT_BROWSER_CLOSE", Fa
 # Referrer Policy - control how much referrer information is sent
 SECURE_REFERRER_POLICY = "same-origin"
 
-# Database Configuration for Production
-# ======================================
-# Override the SQLite database with PostgreSQL or MySQL for production
-# Uncomment and configure based on your database choice:
+# Production can select a server database. Other environments keep the SQLite default.
+_sqlite = DATABASES["default"]  # noqa: F405
+_database_engine = os.environ.get("DB_ENGINE", _sqlite["ENGINE"]).strip()
+if not _database_engine:
+    raise ImproperlyConfigured("DB_ENGINE must name a Django database backend.")
 
-# Keep database connections open for reuse up to this many seconds.
-DATABASES["default"]["CONN_MAX_AGE"] = env_int("DB_CONN_MAX_AGE", 600)  # noqa: F405
+if _database_engine == _sqlite["ENGINE"]:
+    _database = deepcopy(_sqlite)
+else:
+    _database_name = os.environ.get("DB_NAME", "")
+    if not _database_name.strip():
+        raise ImproperlyConfigured("DB_NAME must be set for a non-SQLite DB_ENGINE.")
+    _database = {
+        "ENGINE": _database_engine,
+        "NAME": _database_name,
+        "USER": os.environ.get("DB_USER", ""),
+        "PASSWORD": os.environ.get("DB_PASSWORD", ""),
+        "HOST": os.environ.get("DB_HOST", ""),
+        "PORT": os.environ.get("DB_PORT", ""),
+        "ATOMIC_REQUESTS": _sqlite["ATOMIC_REQUESTS"],
+    }
+    if _database_engine in (
+        "django.db.backends.postgresql",
+        "django.db.backends.postgresql_psycopg2",
+    ):
+        _sslmode = os.environ.get("DB_SSLMODE", "").strip() or "require"
+        _database["OPTIONS"] = {"sslmode": _sslmode}
 
-# PostgreSQL example:
-# DATABASES = {
-#     "default": {
-#         "ENGINE": "django.db.backends.postgresql",
-#         "NAME": os.environ.get("DB_NAME"),
-#         "USER": os.environ.get("DB_USER"),
-#         "PASSWORD": os.environ.get("DB_PASSWORD"),
-#         "HOST": os.environ.get("DB_HOST", "localhost"),
-#         "PORT": os.environ.get("DB_PORT", "5432"),
-#         "CONN_MAX_AGE": env_int("DB_CONN_MAX_AGE", 600),
-#         "ATOMIC_REQUESTS": True,
-#         "OPTIONS": {
-#             "sslmode": os.environ.get("DB_SSLMODE", "require"),
-#         },
-#     }
-# }
-
-# MySQL example:
-# DATABASES = {
-#     "default": {
-#         "ENGINE": "django.db.backends.mysql",
-#         "NAME": os.environ.get("DB_NAME"),
-#         "USER": os.environ.get("DB_USER"),
-#         "PASSWORD": os.environ.get("DB_PASSWORD"),
-#         "HOST": os.environ.get("DB_HOST", "localhost"),
-#         "PORT": os.environ.get("DB_PORT", "3306"),
-#         "CONN_MAX_AGE": env_int("DB_CONN_MAX_AGE", 600),
-#         "ATOMIC_REQUESTS": True,
-#         "OPTIONS": {
-#             "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
-#             "charset": "utf8mb4",
-#         },
-#     }
-# }
+_database["CONN_MAX_AGE"] = env_int("DB_CONN_MAX_AGE", 600)
+DATABASES = {"default": _database}
 
 # Static and Media Files for Production
 # ======================================
@@ -139,18 +128,6 @@ STORAGES = {
         "BACKEND": "django.contrib.staticfiles.storage.ManifestStaticFilesStorage",
     },
 }
-
-# Consider using a CDN or cloud storage for static/media files in production
-# For AWS S3 example, install django-storages and boto3, then configure:
-# STORAGES = {
-#     "default": {"BACKEND": "storages.backends.s3.S3Storage"},
-#     "staticfiles": {"BACKEND": "storages.backends.s3.S3Storage"},
-# }
-# AWS_ACCESS_KEY_ID = os.environ.get("AWS_ACCESS_KEY_ID")
-# AWS_SECRET_ACCESS_KEY = os.environ.get("AWS_SECRET_ACCESS_KEY")
-# AWS_STORAGE_BUCKET_NAME = os.environ.get("AWS_STORAGE_BUCKET_NAME")
-# AWS_S3_REGION_NAME = os.environ.get("AWS_S3_REGION_NAME", "us-east-1")
-# AWS_S3_CUSTOM_DOMAIN = f"{AWS_STORAGE_BUCKET_NAME}.s3.amazonaws.com"
 
 # Admin Email Notifications
 # =========================
