@@ -1,9 +1,8 @@
 {% extends "core/tl_base.html" %}
 {% comment %}
 Items index for staff (Spread M3). Ink cover: the chronicle (switch with ?chronicle=),
-the gameline filter (?line=) and the create form; the pages hold one table per group
-(Wonders, Grimoires, Fetishes & Talens, then the other lines). Non-staff visitors get
-core/public_object_list.html from the same view.
+the gameline filter (?line=) and the create form. Each page shows its item groups.
+Non-staff visitors get core/public_object_list.html from the same view.
 {% endcomment %}
 {% load tl %}
 {% block title %}Items{% endblock title %}
@@ -122,4 +121,15 @@ core/public_object_list.html from the same view.
     {% empty %}
         {% include "core/tl/empty.html" with text="No items found for this chronicle." %}
     {% endfor %}
+    {% if page_obj.has_other_pages %}
+        <nav class="tl-pager" aria-label="Pages">
+            {% if page_obj.has_previous %}
+                <a href="?chronicle={{ chronicle_key }}&amp;line={{ selected_line|urlencode }}&amp;page={{ page_obj.previous_page_number }}">Previous</a>
+            {% endif %}
+            <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}
+                <a href="?chronicle={{ chronicle_key }}&amp;line={{ selected_line|urlencode }}&amp;page={{ page_obj.next_page_number }}">Next</a>
+            {% endif %}
+        </nav>
+    {% endif %}
 {% endblock content %}

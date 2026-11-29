@@ -151,17 +151,26 @@ Relic, Hunter Relic, Mummy Relic and Wraith Relic.
 `/items/index/` (URL name `items:index`) is `ItemIndexView`
 ([`items/views/core/__init__.py`](../views/core/__init__.py)).
 
-- Staff and superusers get `items/index.html`: one chronicle at a time (`?chronicle=<pk>`
-  or `?chronicle=none`; default: the first chronicle that has items), optionally
-  narrowed to one gameline (`?line=<code>`). Items come from
-  `ItemModel.objects.visible()`. The tabs start with All lines and show populated
-  lines in `IMPLEMENTED_GAMELINES` order, with `UMBRELLA_GAMELINE` last when it has items.
-  The tables show Wonders (every Mage item except grimoires), Grimoires,
-  Fetishes & Talens (all Werewolf items), each other implemented line in the same
-  order as the tabs, populated groups for other registered lines, then Weapons and Other
-  items (generic items whose `type` does or does not contain "weapon"). Existing items
-  for a line without a tab remain visible in All lines and through direct filters.
-  The helpers are `item_group()` and `group_items()`.
+- Staff and superusers get `items/index.html`. `?chronicle=<pk>` selects a
+  chronicle, including an empty one, and `?chronicle=none` selects unassigned
+  items. The default uses counts from `ItemModel.objects.visible()` to pick the
+  first chronicle with visible items, or the unassigned scope when none has any.
+- The service counts the selected scope by content type. The totals describe
+  the selected chronicle across all pages. Tabs start
+  with All lines, then populated lines in `IMPLEMENTED_GAMELINES` order,
+  with `UMBRELLA_GAMELINE` last when populated. Items in a line without a tab
+  remain visible in All lines and through a direct `?line=<code>` filter.
+  An empty or unknown line selection opens All lines.
+- The item query applies the selected chronicle and game-line filters in SQL.
+  It orders by item name and primary key, then loads a page of up to 200 rows
+  using `?page=`. Pagination links carry the chronicle and line filters.
+  Each table heading counts the items in that group on the current page.
+- `item_group()` and `group_items()` classify the current page. The existing
+  groups are Wonders (Mage items other than grimoires), Grimoires, Fetishes
+  & Talens, other implemented game lines, and other populated registered
+  lines. Weapons includes `Weapon` and its subclasses plus `HunterGear` with
+  `gear_type="weapon"`. Weapons and the remaining generic Other items group
+  appear last. See [the grouping service](../services/index.py).
 - Everyone else gets the shared public list of items (`render_public_object_list`),
   with the creation form in the context when logged in.
 
