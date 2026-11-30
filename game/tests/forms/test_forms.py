@@ -1,6 +1,7 @@
 """Tests for game app forms."""
 
-from datetime import date
+from datetime import date, datetime, timezone
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -452,6 +453,7 @@ class TestWeeklyXPRequestForm(TestCase):
             chronicle=self.chronicle,
         )
         self.week = Week.objects.create(end_date=date(2024, 1, 14))
+        self.week.characters.add(self.character)
         self.scene = Scene.objects.create(
             name="Test Scene",
             chronicle=self.chronicle,
@@ -459,57 +461,55 @@ class TestWeeklyXPRequestForm(TestCase):
             finished=True,
         )
         self.scene.characters.add(self.character)
-        # Need to add a post so the scene counts as finished for the week
-
         Post.objects.create(
             character=self.character,
             display_name="Test",
             scene=self.scene,
             message="Test post",
-            datetime_created=now(),
+            datetime_created=datetime(2024, 1, 10, tzinfo=timezone.utc),
         )
 
     def test_form_initialization(self):
         """Test form initializes with correct querysets."""
         form = WeeklyXPRequestForm(character=self.character, week=self.week)
 
-        # Verify scene querysets are filtered correctly
-        self.assertIsNotNone(form.fields["learning_scene"].queryset)
-        self.assertIsNotNone(form.fields["rp_scene"].queryset)
-        self.assertIsNotNone(form.fields["focus_scene"].queryset)
-        self.assertIsNotNone(form.fields["standingout_scene"].queryset)
+        self.assertEqual(
+            list(form.fields),
+            [
+                "finishing",
+                "learning",
+                "rp",
+                "focus",
+                "standingout",
+                "learning_scene",
+                "rp_scene",
+                "focus_scene",
+                "standingout_scene",
+            ],
+        )
+        for field in ("learning_scene", "rp_scene", "focus_scene", "standingout_scene"):
+            with self.subTest(field=field):
+                self.assertQuerySetEqual(form.fields[field].queryset, [self.scene])
 
-    def test_form_clean_learning_requires_scene(self):
-        """Test that claiming learning XP requires a scene."""
+    def test_claimed_criteria_without_scenes_get_model_errors_on_each_scene_field(self):
         form = WeeklyXPRequestForm(
-            data={
-                "finishing": True,
-                "learning": True,
-                "learning_scene": "",
-                "rp": False,
-                "focus": False,
-                "standingout": False,
-            },
+            data={"learning": True, "rp": True, "focus": True, "standingout": True},
             character=self.character,
             week=self.week,
         )
-        self.assertFalse(form.is_valid())
 
-    def test_form_clean_rp_requires_scene(self):
-        """Test that claiming RP XP requires a scene."""
-        form = WeeklyXPRequestForm(
-            data={
-                "finishing": True,
-                "learning": False,
-                "rp": True,
-                "rp_scene": "",
-                "focus": False,
-                "standingout": False,
-            },
-            character=self.character,
-            week=self.week,
-        )
         self.assertFalse(form.is_valid())
+        self.assertEqual(
+            dict(form.errors),
+            {
+                "learning_scene": ["Learning scene required when learning XP is claimed"],
+                "rp_scene": ["RP scene required when RP XP is claimed"],
+                "focus_scene": ["Focus scene required when focus XP is claimed"],
+                "standingout_scene": [
+                    "Standing out scene required when standing out XP is claimed"
+                ],
+            },
+        )
 
     def test_form_player_save(self):
         """Test player_save sets finishing and creates request."""
@@ -533,36 +533,80 @@ class TestWeeklyXPRequestForm(TestCase):
         self.assertFalse(request.approved)
 
     def test_form_st_save_approves_and_awards_xp(self):
-        """Test st_save approves request and awards XP."""
-        # First create a request via player_save
         request = WeeklyXPRequest.objects.create(
             week=self.week,
             character=self.character,
             finishing=True,
         )
-
-        initial_xp = self.character.xp
-
-        # st_save only works with finishing XP in the basic case
-        # since the scene filtering is complex
+        data = {"finishing": False}
+        for criterion in ("learning", "rp", "focus", "standingout"):
+            data[criterion] = True
+            data[f"{criterion}_scene"] = str(self.scene.pk)
         form = WeeklyXPRequestForm(
-            data={
-                "finishing": True,
-                "learning": False,
-                "rp": False,
-                "focus": False,
-                "standingout": False,
-            },
+            data=data,
             character=self.character,
             week=self.week,
             instance=request,
         )
-        self.assertTrue(form.is_valid())
-        form.st_save()
 
+        self.assertTrue(form.is_valid(), form.errors)
+        with patch.object(
+            WeeklyXPRequest, "approve", autospec=True, side_effect=WeeklyXPRequest.approve
+        ) as approve:
+            self.assertIs(form.st_save(), request)
+        approve.assert_called_once_with(
+            request,
+            xp_data={
+                "finishing": False,
+                "learning": True,
+                "learning_scene": self.scene,
+                "rp": True,
+                "rp_scene": self.scene,
+                "focus": True,
+                "focus_scene": self.scene,
+                "standingout": True,
+                "standingout_scene": self.scene,
+            },
+        )
         request.refresh_from_db()
         self.character.refresh_from_db()
 
         self.assertTrue(request.approved)
-        # finishing (1) = 1 XP
-        self.assertEqual(self.character.xp, initial_xp + 1)
+        self.assertFalse(request.finishing)
+        self.assertEqual(self.character.xp, 4)
+        for criterion in ("learning", "rp", "focus", "standingout"):
+            with self.subTest(criterion=criterion):
+                self.assertTrue(getattr(request, criterion))
+                self.assertEqual(getattr(request, f"{criterion}_scene"), self.scene)
+
+    def test_invalid_scene_choice_and_st_save_leave_request_and_xp_untouched(self):
+        outside_week = Scene.objects.create(
+            name="Outside this week", finished=True, chronicle=self.chronicle
+        )
+        outside_week.characters.add(self.character)
+        Post.objects.create(
+            scene=outside_week,
+            character=self.character,
+            display_name="Test",
+            datetime_created=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        )
+        request = WeeklyXPRequest.objects.create(week=self.week, character=self.character)
+        form = WeeklyXPRequestForm(
+            data={"learning": True, "learning_scene": str(outside_week.pk)},
+            character=self.character,
+            week=self.week,
+            instance=request,
+        )
+
+        with self.assertRaises(ValueError):
+            form.st_save()
+
+        self.assertEqual(list(form.errors), ["learning_scene"])
+        self.assertIn(
+            "invalid_choice", [error.code for error in form.errors.as_data()["learning_scene"]]
+        )
+        request.refresh_from_db()
+        self.character.refresh_from_db()
+        self.assertFalse(request.approved)
+        self.assertFalse(request.learning)
+        self.assertEqual(self.character.xp, 0)

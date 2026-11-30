@@ -90,7 +90,7 @@ it re-renders this page with the bound form (`ObjectActionView.render_host`), an
 | `scene/<pk>/close/` | `scene_close` | `actions.SceneCloseView` | `can_manage_scope(user, scene.chronicle, scene.gameline)` | Locks the scene, `Scene.close()`, broadcasts `scene.closed` |
 | `scene-manage/create/` | `scene_manage:create` | `SceneCreateView` | Staff (no chronicle to scope to) | `SceneForm`; the scene has no chronicle |
 | `scene-manage/create/<chronicle_pk>/` | `scene_manage:create_for_chronicle` | `SceneCreateView` | GET: head ST, staff or any ST of the chronicle. POST: `can_manage_scope` for the submitted gameline | `SceneForm` with locations of that chronicle |
-| `scene-manage/<pk>/update/` | `scene_manage:update` | `SceneUpdateView` | `can_manage_scope` for the scene, and again for the submitted gameline | Edits `finished` and `xp_given` directly, without `close()` |
+| `scene-manage/<pk>/update/` | `scene_manage:update` | `SceneUpdateView` | `can_manage_scope` for the scene, and again for the submitted gameline | Saves changed scene details. The close and XP award actions manage workflow state. |
 | `commands/` | `commands` | `CommandsView` | Signed in | The dice and point command reference |
 
 Scene actions extend `actions.SceneActionView`: a caller who cannot read the scene gets
@@ -136,9 +136,14 @@ which applies point tags and dice commands). `JournalResponseView` loads the ent
 | `week/create/`, `week/<pk>/update/` | `week:create`, `week:update` | `WeekCreateView`, `WeekUpdateView` | Staff |
 | `weekly-xp-request/list/` | `weekly_xp_request:list` | `WeeklyXPRequestListView` | Signed in; `filter_private_records`; 50 per page |
 | `weekly-xp-request/<pk>/` | `weekly_xp_request:detail` | `WeeklyXPRequestDetailView` | Owner or anyone with `VIEW_FULL` on the character (`CharacterOwnerOrSTMixin`) |
-| `weekly-xp-request/create/<week_pk>/<character_pk>/` | `weekly_xp_request:create` | `WeeklyXPRequestCreateView` | The character's owner or staff |
+| `weekly-xp-request/create/<week_pk>/<character_pk>/` | `weekly_xp_request:create` | `WeeklyXPRequestCreateView` | The enrolled player character's owner or staff |
 | `weekly-xp-request/<pk>/approve/` | `weekly_xp_request:approve` | `WeeklyXPRequestApproveView` | POST; `require_spending_approver` |
 | `weekly-xp-request/batch-approve/` | `weekly_xp_request:batch_approve` | `WeeklyXPRequestBatchApproveView` | POST; see [XP](xp.md#weekly-xp) |
+
+The week detail page lists enrolled player characters the viewer owns, player
+characters enrolled in the viewer's staffed chronicles, and enrolled characters in
+visible finished scenes. Staff and superusers see all enrolled player characters.
+The viewer can file a new request for an enrolled character they own who has yet to file.
 
 `can_manage_global_records` (staff or superuser) decides whether the week pages show
 edit links and the pending-request table with batch approval. When

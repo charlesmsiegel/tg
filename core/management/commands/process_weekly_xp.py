@@ -1,16 +1,15 @@
 """
 Management command to process weekly XP for characters.
 
-Creates the Week, records the characters who took part in its finished scenes on
-Week.characters (which the storyteller and player XP queues read), and generates a
-WeeklyXPRequest for each of them.
+Creates the Week when needed and generates a WeeklyXPRequest for each enrolled
+player character.
 """
 
 from datetime import datetime, timedelta
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
-from django.utils.timezone import now
+from django.utils.timezone import localdate, now
 
 from game.models import Week, WeeklyXPRequest
 
@@ -29,7 +28,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--week-ending",
             type=str,
-            help="Week ending date (YYYY-MM-DD). Defaults to the most recent Sunday.",
+            help="Week ending date (YYYY-MM-DD). Defaults to the most recent local Sunday.",
         )
         parser.add_argument(
             "--auto-approve",
@@ -63,7 +62,7 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.ERROR("Invalid date format. Use YYYY-MM-DD"))
                 return
         else:
-            week_ending = most_recent_sunday(now().date())
+            week_ending = most_recent_sunday(localdate(now()))
 
         week = Week.objects.filter(end_date=week_ending).first()
         if week:
@@ -80,8 +79,7 @@ class Command(BaseCommand):
                 self.style.SUCCESS(f"\n✓ Created week ending {week_ending} (ID: {week.id})")
             )
 
-        # Characters in scenes finished during the week; an unsaved Week computes the
-        # same set for a dry run.
+        # The player and storyteller queues use the same stored enrollment.
         characters = list((week or Week(end_date=week_ending)).weekly_characters())
 
         # Display summary
@@ -95,10 +93,6 @@ class Command(BaseCommand):
         if not characters:
             self.stdout.write(self.style.WARNING("No characters participated in scenes this week."))
             return
-
-        if not self.dry_run:
-            # The XP queues list (character, week) pairs from Week.characters.
-            week.characters.add(*characters)
 
         # Create XP requests for each character
         created_count = 0

@@ -4,7 +4,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Exists, Q
 
 from characters.forms.xp import xp_form_class
 from characters.models.core import CharacterModel
@@ -474,39 +474,36 @@ class STResponseForm(forms.Form):
 class WeeklyXPRequestForm(forms.ModelForm):
     class Meta:
         model = WeeklyXPRequest
-        fields = [
-            "finishing",
-            "learning",
-            "rp",
-            "focus",
-            "standingout",
-            "learning_scene",
-            "rp_scene",
-            "focus_scene",
-            "standingout_scene",
-        ]
+        fields = WeeklyXPRequest.criterion_fields()
 
     def __init__(self, *args, **kwargs):
         self.character = kwargs.pop("character", None)
         self.week = kwargs.pop("week", None)
         super().__init__(*args, **kwargs)
-        self.fields["learning_scene"].queryset = (
-            self.week.finished_scenes().filter(characters=self.character) if self.week else None
-        )
-        self.fields["rp_scene"].queryset = (
-            self.week.finished_scenes().filter(characters=self.character) if self.week else None
-        )
-        self.fields["focus_scene"].queryset = (
-            self.week.finished_scenes().filter(characters=self.character) if self.week else None
-        )
-        self.fields["standingout_scene"].queryset = (
-            self.week.finished_scenes().filter(characters=self.character) if self.week else None
-        )
-        self.fields["finishing"].required = False
-        self.fields["learning_scene"].required = False
-        self.fields["rp_scene"].required = False
-        self.fields["focus_scene"].required = False
-        self.fields["standingout_scene"].required = False
+        scenes = Scene.objects.none()
+        if self.week is not None and self.character is not None:
+            scenes = self.week.finished_scenes().filter(characters=self.character)
+            if self.instance._state.adding:
+                scenes = scenes.filter(Exists(self._week_member()))
+        for criterion, scene, _ in WeeklyXPRequest.CRITERIA:
+            self.fields[criterion].required = False
+            if scene:
+                self.fields[scene].queryset = scenes
+                self.fields[scene].required = False
+
+    def _week_member(self):
+        return self.week.weekly_characters().filter(pk=self.character.pk)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if (
+            self.instance._state.adding
+            and self.week is not None
+            and self.character is not None
+            and not self._week_member().exists()
+        ):
+            self.add_error(None, "This character is not enrolled for weekly XP in this week.")
+        return cleaned_data
 
     def player_save(self, commit=True):
         if not self.instance.pk:
@@ -544,32 +541,11 @@ class WeeklyXPRequestForm(forms.ModelForm):
 
         Delegates to the model's approve() method for business logic.
         """
-        xp_data = {
-            "finishing": self.cleaned_data["finishing"],
-            "learning": self.cleaned_data["learning"],
-            "learning_scene": self.cleaned_data["learning_scene"],
-            "rp": self.cleaned_data["rp"],
-            "rp_scene": self.cleaned_data["rp_scene"],
-            "focus": self.cleaned_data["focus"],
-            "focus_scene": self.cleaned_data["focus_scene"],
-            "standingout": self.cleaned_data["standingout"],
-            "standingout_scene": self.cleaned_data["standingout_scene"],
-        }
+        if not self.is_bound or self.errors:
+            raise ValueError("A valid weekly XP request form is required for approval.")
+        xp_data = {field: self.cleaned_data[field] for field in self._meta.fields}
         self.instance.approve(xp_data=xp_data)
         return self.instance
-
-    def clean(self):
-        cleaned_data = super().clean()
-        for criterion in ("learning", "rp", "focus", "standingout"):
-            scene_field = f"{criterion}_scene"
-            # A rejected choice already has a field error and is absent from cleaned_data.
-            if (
-                cleaned_data.get(criterion)
-                and scene_field in cleaned_data
-                and cleaned_data[scene_field] is None
-            ):
-                raise forms.ValidationError("Must include scene for any XP claimed")
-        return cleaned_data
 
 
 class XPSpendingRequestCorrectionForm(forms.ModelForm):
@@ -816,8 +792,6 @@ class SceneForm(forms.ModelForm):
             "date_of_scene",
             "gameline",
             "visibility",
-            "finished",
-            "xp_given",
         ]
         widgets = {
             "date_of_scene": forms.DateInput(attrs={"type": "date"}),
@@ -840,3 +814,11 @@ class SceneForm(forms.ModelForm):
 
     def clean_visibility(self):
         return self.cleaned_data.get("visibility") or Scene.Visibility.CHRONICLE
+
+    def save(self, commit=True):
+        if not commit or self.instance._state.adding:
+            return super().save(commit=commit)
+        scene = super().save(commit=False)
+        # Closing and awarding XP update their own fields independently.
+        scene.save(update_fields=self.changed_data)
+        return scene

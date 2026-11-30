@@ -25,7 +25,14 @@ from core.mixins import MessageMixin
 from core.permissions import PermissionManager
 from core.services import ApprovalService
 from game.forms import WeeklyXPRequestForm
-from game.models import Scene, UserSceneReadStatus, Week, WeeklyXPRequest, XPSpendingRequest
+from game.models import (
+    Scene,
+    UserSceneReadStatus,
+    Week,
+    WeeklyXPAlreadyApproved,
+    WeeklyXPRequest,
+    XPSpendingRequest,
+)
 from game.security import can_view_scene, filter_scenes, staffed_chronicles
 from game.spending_approval import require_spending_approver
 
@@ -261,11 +268,13 @@ class WeeklyXPApprovalView(LoginRequiredMixin, View):
         if form.is_valid():
             try:
                 form.st_save()
-            except ValueError:
+            except WeeklyXPAlreadyApproved:
                 # WeeklyXPRequest.approve raises if already approved
                 messages.error(
                     request, f"Weekly XP request for '{char.name}' was already approved."
                 )
+            except ValidationError as exc:
+                messages.error(request, " ".join(exc.messages))
             else:
                 messages.success(request, f"Weekly XP request approved for '{char.name}'!")
         else:

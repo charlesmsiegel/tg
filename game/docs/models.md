@@ -179,9 +179,10 @@ Methods:
 - `add_post(character, display, message)` returns the new `Post` or `None` for a
   storyteller note. `MalformedDiceCommand` (a subclass of `ValueError`) rolls back
   the posting transaction. See [scenes](scenes.md#posting).
-- `close()` sets `finished`, enrolls every character in the `Week` ending on the
-  Sunday on or after the greatest post timestamp's date (today if there are no posts),
-  and saves.
+- `close()` atomically sets `finished` and enrolls every character in the `Week`
+  ending on the Sunday on or after the latest post's local date (the current local
+  date for an empty scene). Repeated calls leave a finished scene and its enrollments
+  untouched. The scene save writes only `finished`.
 - `award_xp(character_awards)`: `{character: bool}`; 1 XP per `True`, atomic, raises
   `ValidationError` when `xp_given` is already set.
 - `most_recent_post()` returns the final post in transcript order.
@@ -233,13 +234,14 @@ to write read markers through `enroll`, `record_post`, `mark_read` and
 | Field | Notes |
 |-------|-------|
 | `end_date` | Required date |
-| `characters` | `ManyToManyField("characters.CharacterModel")`: characters enrolled by closed scenes |
+| `characters` | `ManyToManyField("characters.CharacterModel")` holding the authoritative enrollment recorded by scene closure |
 
 - Ordered by `-end_date`.
 - `start_date` (property) is `end_date - 7 days`. The week's range is `start_date`
   through `end_date`, both inclusive, so a Sunday belongs to two consecutive weeks.
-- `finished_scenes()`: finished scenes whose latest post's date falls in that range.
-- `weekly_characters()`: non-NPC `Human` characters in those scenes, ordered by name.
+- `finished_scenes()` returns finished scenes whose latest post's date falls in that
+  range. The week page and XP scene selectors use these results.
+- `weekly_characters()` returns enrolled player characters, ordered by name.
 - `get_absolute_url()` → `game:week:detail`.
 
 ### WeeklyXPRequest
@@ -254,12 +256,14 @@ A player's weekly XP claim for one character and week.
 | `learning_scene`, `rp_scene`, `focus_scene`, `standingout_scene` | The scene that earned each criterion (optional `Scene` links) |
 | `approved` | Default `False` |
 
-- `clean()` requires the matching scene for each claimed criterion.
+- `CRITERIA` names each claim, its optional paired scene field, and its validation
+  label. `clean()` puts a missing-scene error on the paired field. The form uses
+  the same declaration for editing and submitting approval values.
 - `total_xp()` is the number of true criteria, `finishing` included (0 to 5).
 - `approve(xp_data=None)` is atomic: it locks the row, raises `ValueError` if the row
-  was not saved or is already approved, applies any updated fields from `xp_data`, marks
+  was not saved or is already approved, applies criterion values from `xp_data`, marks
   it approved and adds `total_xp()` to the character's `xp` under a row lock on the
-  character. Returns the XP added.
+  character. It returns the XP added. Invalid criterion data rolls back the award.
 - Indexed on `(character, week)` and `approved`. Unique on `(week, character)`
   (constraint `unique_weekly_xp_request`; `tg_schema` 0010 removed older duplicates).
 

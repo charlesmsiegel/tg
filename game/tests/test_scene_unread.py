@@ -130,11 +130,16 @@ class ReaderEnrollmentTests(ReadMarkerBase):
                 "location": location.pk,
                 "st_message": "Waiting for the cast.",
                 "gameline": self.scene.gameline,
+                "finished": "on",
+                "xp_given": "on",
                 "_save": "Save",
             },
         )
 
         self.assertEqual(response.status_code, 302)
+        self.scene.refresh_from_db()
+        self.assertFalse(self.scene.finished)
+        self.assertFalse(self.scene.xp_given)
         self.assertIn(character, self.scene.characters.all())
         status = self.status("player")
         self.assertFalse(status.read)

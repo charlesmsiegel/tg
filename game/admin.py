@@ -55,12 +55,19 @@ class SceneAdmin(admin.ModelAdmin):
         "total_posts",
     )
     list_filter = ("chronicle", "finished", "xp_given", "waiting_for_st")
+    readonly_fields = ("finished", "xp_given")
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            return super().save_model(request, obj, form, change)
+        obj._lock_for_posting()
+        obj.save(update_fields=[field for field in form.changed_data if field != "characters"])
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
         if "characters" in form.changed_data:
             scene = form.instance
-            # The admin saves the scene before the cast in the same transaction.
+            # The admin locks the scene before saving the cast in the same transaction.
             owner_ids = (
                 scene.characters.exclude(owner_id=None)
                 .order_by("owner_id")
@@ -144,11 +151,7 @@ class WeeklyXPRequestAdmin(admin.ModelAdmin):
         "character",
         "week",
         "total_xp",
-        "finishing",
-        "learning",
-        "rp",
-        "focus",
-        "standingout",
+        *(criterion for criterion, _, _ in WeeklyXPRequest.CRITERIA),
         "approved",
     )
     list_filter = ("approved", "week")
@@ -160,12 +163,9 @@ class WeeklyXPRequestAdmin(admin.ModelAdmin):
         (
             "XP Categories",
             {
-                "fields": (
-                    "finishing",
-                    ("learning", "learning_scene"),
-                    ("rp", "rp_scene"),
-                    ("focus", "focus_scene"),
-                    ("standingout", "standingout_scene"),
+                "fields": tuple(
+                    (criterion, scene) if scene else criterion
+                    for criterion, scene, _ in WeeklyXPRequest.CRITERIA
                 )
             },
         ),

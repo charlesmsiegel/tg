@@ -5,6 +5,7 @@ from datetime import date
 from unittest import mock, skipUnless
 
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.db import OperationalError, connection
 from django.test import TestCase
 from django.urls import reverse
@@ -35,6 +36,7 @@ class WeeklyXPRequestPagesTests(TestCase):
             name="Claimant", owner=self.player, chronicle=chronicle, status="App"
         )
         self.week = Week.objects.create(end_date=date(2024, 1, 14))
+        self.week.characters.add(self.char)
 
     def messages(self, response):
         return [str(m) for m in response.context["messages"]]
@@ -90,6 +92,25 @@ class WeeklyXPRequestPagesTests(TestCase):
         )
         self.assertIn("Weekly XP request submitted successfully!", self.messages(response))
         self.assertTrue(WeeklyXPRequest.objects.get(character=self.char).finishing)
+
+    def test_validation_failure_during_approval_redirects_to_the_pending_request(self):
+        request = WeeklyXPRequest.objects.create(character=self.char, week=self.week)
+        detail_url = reverse("game:weekly_xp_request:detail", args=[request.pk])
+        self.client.force_login(self.st)
+        with mock.patch.object(
+            WeeklyXPRequest,
+            "approve",
+            side_effect=ValidationError({"learning_scene": "That scene is unavailable."}),
+        ):
+            response = self.client.post(
+                reverse("game:weekly_xp_request:approve", args=[request.pk]),
+                {"finishing": "on"},
+                follow=True,
+            )
+
+        self.assertRedirects(response, detail_url)
+        self.assertIn("That scene is unavailable.", self.messages(response))
+        self.assert_request_state(request, approved=False, xp=0)
 
     def make_batch_request(self, name, **character_fields):
         character_fields.setdefault("owner", self.player)

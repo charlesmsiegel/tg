@@ -28,8 +28,8 @@ WebSocket protocol is in [websockets](websockets.md).
    (`accounts:scene_xp_award`); `Scene.award_xp` sets `xp_given`.
 
 `views.SceneUpdateView` (`game:scene_manage:update`) edits name, location, date,
-gameline, visibility, `finished` and `xp_given` directly. Setting `finished` there does
-not run `Scene.close()`, so it neither enrolls characters in a week nor broadcasts.
+gameline and visibility. The close and XP award actions manage `finished` and
+`xp_given`. Both workflow fields are read-only in Django admin.
 
 ## Who can do what
 

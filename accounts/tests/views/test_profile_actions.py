@@ -5,6 +5,7 @@ from unittest import mock
 
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
@@ -414,6 +415,7 @@ class TestWeeklyXPRequestView(TestCase):
         )
         self.week = Week.objects.create(end_date=date.today())
         # A claimable scene: finished, character attached, latest post in week
+        self.week.characters.add(self.char)
         self.scene = Scene.objects.create(
             name="Weekly Scene", chronicle=self.chronicle, finished=True
         )
@@ -467,7 +469,7 @@ class TestWeeklyXPRequestView(TestCase):
         self.char.refresh_from_db()
         self.assertEqual(self.char.xp, 0)
 
-    def test_missing_learning_scene_flashes_form_wide_error_and_field_error(self):
+    def test_missing_learning_scene_flashes_the_field_error_once(self):
         self.client.force_login(self.user)
         url = reverse(
             "accounts:weekly_xp_request",
@@ -478,13 +480,28 @@ class TestWeeklyXPRequestView(TestCase):
         response = self.client.post(url, {"learning": "on"}, follow=True)
 
         self.assertRedirects(response, f"{profile}?tab=experience")
-        self.assertIn(
+        self.assertNotIn(
             "Must include scene for any XP claimed",
             [str(message) for message in response.context["messages"]],
         )
         self.assertContains(
             response, "Learning scene: Learning scene required when learning XP is claimed"
         )
+        self.assertFalse(
+            WeeklyXPRequest.objects.filter(character=self.char, week=self.week).exists()
+        )
+
+    def test_unenrolled_owner_cannot_file_finishing_xp(self):
+        self.week.characters.remove(self.char)
+        self.client.force_login(self.user)
+        url = reverse(
+            "accounts:weekly_xp_request",
+            kwargs={"week_pk": self.week.pk, "character_pk": self.char.pk},
+        )
+
+        response = self.client.post(url, {}, follow=True)
+
+        self.assertContains(response, "This character is not enrolled for weekly XP in this week.")
         self.assertFalse(
             WeeklyXPRequest.objects.filter(character=self.char, week=self.week).exists()
         )
@@ -595,6 +612,25 @@ class TestWeeklyXPApprovalView(TestCase):
         self.assertTrue(self.xp_request.approved)
         self.char.refresh_from_db()
         self.assertEqual(self.char.xp, 1)  # 1 XP for the finishing category
+
+    def test_validation_failure_during_approval_keeps_the_request_pending(self):
+        self.client.force_login(self.st_user)
+        url = reverse(
+            "accounts:weekly_xp_approval",
+            kwargs={"week_pk": self.week.pk, "character_pk": self.char.pk},
+        )
+        with mock.patch.object(
+            WeeklyXPRequest,
+            "approve",
+            side_effect=ValidationError({"learning_scene": "That scene is unavailable."}),
+        ):
+            response = self.client.post(url, {"finishing": "on"}, follow=True)
+
+        self.assertContains(response, "That scene is unavailable.")
+        self.xp_request.refresh_from_db()
+        self.char.refresh_from_db()
+        self.assertFalse(self.xp_request.approved)
+        self.assertEqual(self.char.xp, 0)
 
     def test_invalid_learning_scene_redirects_with_field_error_and_no_approval(self):
         stale_scene = Scene.objects.create(

@@ -105,11 +105,11 @@ bulk-approved.
 
 ### `process_weekly_xp`
 
-`--week-ending YYYY-MM-DD` (default: the most recent Sunday). Creates the `Week` if it
-does not exist, finds non-NPC `Human` characters in scenes finished during the seven
-days before (by latest post date), adds them to `Week.characters` (which the XP queues
-read), and creates a `WeeklyXPRequest` with `finishing=True` for each character that has
-none for the week. `--auto-approve` approves each request through
+`--week-ending YYYY-MM-DD` defaults to the most recent local Sunday. The command
+creates the `Week` if needed, reads the player characters enrolled in `Week.characters`,
+and creates a `WeeklyXPRequest` with `finishing=True` for each who has none for the
+week. Enrollment is recorded by closing scenes or by an explicit Week admin edit.
+`--auto-approve` approves each new request through
 `WeeklyXPRequest.approve()`. `--dry-run` creates nothing. `--notify` only prints the
 number of new requests; nothing is sent.
 

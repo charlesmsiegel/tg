@@ -125,7 +125,7 @@ class TestNotificationCountContextProcessor(TestCase):
                 },
             },
         )
-        self.assertEqual(len(queries), 21)
+        self.assertEqual(len(queries), 20)
 
     def test_cache_hit_returns_the_original_context_without_queries(self):
         """A cache hit must not rerun database-backed notification aggregation."""
