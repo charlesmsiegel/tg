@@ -4,7 +4,7 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.db import models, transaction
+from django.db import connection, models, transaction
 from django.db.models import Exists, Max, OuterRef, Subquery, Value
 from django.db.models.functions import Coalesce, Greatest
 from django.urls import reverse
@@ -458,7 +458,6 @@ class Scene(models.Model):
         "characters.CharacterModel", related_name="scenes", blank=True
     )
     location = models.ForeignKey("locations.LocationModel", on_delete=models.SET_NULL, null=True)
-    user_read_status = models.ManyToManyField(User, blank=True, through="UserSceneReadStatus")
     finished = models.BooleanField(default=False, db_index=True)
     xp_given = models.BooleanField(default=False)
     waiting_for_st = models.BooleanField(default=False)
@@ -506,10 +505,23 @@ class Scene(models.Model):
     def total_characters(self):
         return self.characters.count()
 
+    def _lock_for_posting(self):
+        # Keep enrollment, marker creation and posting in the same scene-first lock order.
+        if self.pk is not None and connection.features.has_select_for_update:
+            Scene.objects.select_for_update(
+                no_key=connection.features.has_select_for_no_key_update
+            ).only("pk").get(pk=self.pk)
+
+    @transaction.atomic
     def add_character(self, character):
+        characters = self.characters.model.objects
         if isinstance(character, str):
-            character = self.characters.model.objects.get(name=character)
+            character = characters.get(name=character)
+        self._lock_for_posting()
         self.characters.add(character)
+        owner_id = characters.values_list("owner_id", flat=True).get(pk=character.pk)
+        if owner_id is not None:
+            UserSceneReadStatus.objects.enroll(self, owner_id)
         return character
 
     def total_posts(self):
@@ -526,6 +538,7 @@ class Scene(models.Model):
             raise ValueError("Save the scene before adding a post.")
         if character is not None and (character.pk is None or character._state.adding):
             raise ValueError("Save the character before adding a post.")
+        self._lock_for_posting()
         storyteller_note = message.lower().startswith("@storyteller")
         if not storyteller_note:
             message, roll = process_message(character, message, sync_on_commit=True)
@@ -578,6 +591,22 @@ LATEST_POST = object()
 
 
 class UserSceneReadStatusManager(models.Manager):
+    def enroll(self, scene, user_id):
+        """Start a marker at the beginning of the transcript for a new cast owner."""
+        row, _ = self.get_or_create(
+            scene=scene,
+            user_id=user_id,
+            defaults={"read": lambda: not Post.objects.filter(scene=scene).exists()},
+        )
+        return row
+
+    @transaction.atomic
+    def mark_read_through(self, scene, user_id, post=LATEST_POST):
+        """Ensure a marker exists and advance it through the window the reader saw."""
+        scene._lock_for_posting()
+        self.get_or_create(scene=scene, user_id=user_id, defaults={"read": False})
+        return self.mark_read(scene, user_id, post)
+
     def record_post(self, scene, post, author):
         """A new post: unread for the scene's other players, read up to it for its author.
 
@@ -632,7 +661,9 @@ class UserSceneReadStatusManager(models.Manager):
         if post is LATEST_POST:
             post = Post.objects.filter(scene=scene).order_by("-pk").only("pk").first()
         if post is None:
-            return rows.update(read=~Exists(Post.objects.filter(scene=scene)))
+            return rows.filter(last_read_post__isnull=True).update(
+                read=~Exists(Post.objects.filter(scene=scene))
+            )
         # Already read through ``post`` (e.g. its author, or a re-sent live post): no write.
         rows = rows.exclude(read=True, last_read_post__gte=post.pk)
         if shown_from is not None:

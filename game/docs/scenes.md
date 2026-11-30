@@ -189,6 +189,12 @@ dashboard's unread-scene count and the "New" divider on the scene page come from
 
 ### Writing
 
+Scene chat and profile read-marker writes go through `UserSceneReadStatusManager`.
+
+- `enroll(scene, user_id)` starts tracking the owner of a character added to the cast.
+  A new row starts unread when the scene has posts and read when it is empty. The
+  marker starts empty. Enrolling another character for the same owner keeps their
+  existing read state and marker.
 - `UserSceneReadStatusManager.record_post(scene, post, author)` runs for every new
   post. Every user who owns a character in the scene gets a row (created if missing).
   The author's row is marked read through `post`; every other participant's row is set
@@ -198,12 +204,15 @@ dashboard's unread-scene count and the "New" divider on the scene page come from
   post exists, and, with `shown_from`, skips the update when unread posts before
   `shown_from` have not been shown yet. `post=None` means an empty window was shown: the
   row becomes read only if the scene still has no posts.
+- `mark_read_through(scene, user_id, post=LATEST_POST)` creates a status row if needed
+  and advances it through the supplied post. Pass the last post in the displayed
+  window, or `None` for an empty window, so later arrivals stay unread.
 
 ### Who marks what read
 
 | Trigger | Effect |
 |---------|--------|
-| Opening the scene's latest window (`SceneDetailView.read_latest`) | Marks read through the latest post, unless unread posts run back past the window; creates a row for a participant who has none |
+| Opening the scene's latest window (`SceneDetailView.read_latest`) | Marks read through the last shown post, unless unread posts run back past the window. Uses `mark_read_through` for a participant whose status row is missing. |
 | Loading earlier windows from the live page with `reading=1` (`read_back_to`) | Once the window reaches the first unread post, marks the scene read through its latest post |
 | A live post delivered over the socket (`SceneChatConsumer.render_posts`) | `mark_read(..., posts[-1], shown_from=posts[0])` |
 | "Mark read" on the profile (`accounts:mark_scene_read`) | Marks read through the latest post |
