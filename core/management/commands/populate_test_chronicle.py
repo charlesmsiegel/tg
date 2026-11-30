@@ -213,7 +213,7 @@ class Command(BaseCommand):
             participants = [characters[j] for j in range(participant_count)]
 
             for char in participants:
-                scene.characters.add(char)
+                scene.add_character(char)
 
             scenes.append(scene)
 

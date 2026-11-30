@@ -153,7 +153,6 @@ and no method that awards XP; the admin shows a computed total.
 | `date_of_scene` | In-game date, default today, nullable |
 | `characters` | `ManyToManyField("characters.CharacterModel")`, related name `scenes` |
 | `location` | `ForeignKey("locations.LocationModel", SET_NULL, null=True)` |
-| `user_read_status` | `ManyToManyField(User, through="UserSceneReadStatus")` |
 | `finished` | Closed scenes are read-only; indexed |
 | `xp_given` | Scene XP awarded |
 | `waiting_for_st` | A player addressed the storyteller with `@storyteller` |
@@ -175,7 +174,8 @@ Ordering: `-date_of_scene`, `-date_played`.
 
 Methods:
 
-- `add_character(character)`: adds a character (or looks one up by name).
+- `add_character(character)`: adds a character (or looks one up by name) and
+  enrolls its owner in [read tracking](scenes.md#read-markers).
 - `add_post(character, display, message)` returns the new `Post` or `None` for a
   storyteller note. `MalformedDiceCommand` (a subclass of `ValueError`) rolls back
   the posting transaction. See [scenes](scenes.md#posting).
@@ -221,9 +221,10 @@ One row per `(user, scene)`: whether the user has read the scene and how far.
 | `last_read_post` | `ForeignKey("game.Post", SET_NULL, null=True)`: the newest post the user has seen |
 
 Unique on `(user, scene)` (`unique_user_scene_read_status`), indexed on the pair.
-The manager `UserSceneReadStatusManager` provides `record_post(scene, post, author)` and
-`mark_read(scene, user_id, post=LATEST_POST, shown_from=None)`; both are described in
-[scenes](scenes.md#read-markers).
+The reverse foreign key `scene.user_read_statuses` exposes a scene's rows.
+Scene chat, profile actions and admin cast edits use `UserSceneReadStatusManager`
+to write read markers through `enroll`, `record_post`, `mark_read` and
+`mark_read_through`. See [read markers](scenes.md#read-markers).
 
 ## Weeks and weekly XP
 

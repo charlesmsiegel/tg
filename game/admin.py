@@ -56,6 +56,20 @@ class SceneAdmin(admin.ModelAdmin):
     )
     list_filter = ("chronicle", "finished", "xp_given", "waiting_for_st")
 
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        if "characters" in form.changed_data:
+            scene = form.instance
+            # The admin saves the scene before the cast in the same transaction.
+            owner_ids = (
+                scene.characters.exclude(owner_id=None)
+                .order_by("owner_id")
+                .values_list("owner_id", flat=True)
+                .distinct()
+            )
+            for owner_id in owner_ids:
+                UserSceneReadStatus.objects.enroll(scene, owner_id)
+
     def num_pcs(self, obj):
         return obj.characters.player_characters().count()
 

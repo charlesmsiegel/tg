@@ -4,6 +4,7 @@ from datetime import date
 from unittest import mock
 
 from django.contrib.auth.models import User
+from django.contrib.messages import get_messages
 from django.test import TestCase
 from django.urls import reverse
 
@@ -695,14 +696,29 @@ class TestMarkSceneReadView(TestCase):
             name="Test Scene", chronicle=self.chronicle, finished=True
         )
 
-    def test_logged_in_user_can_mark_read(self):
+    def test_first_mark_read_records_the_latest_post(self):
+        Post.objects.create(scene=self.scene, display_name="Storyteller", message="Earlier post")
+        latest = Post.objects.create(
+            scene=self.scene, display_name="Storyteller", message="Latest post"
+        )
+        self.assertFalse(
+            UserSceneReadStatus.objects.filter(scene=self.scene, user=self.user).exists()
+        )
         self.client.force_login(self.user)
+
         url = reverse("accounts:mark_scene_read", kwargs={"scene_pk": self.scene.pk})
         response = self.client.post(url)
-        self.assertEqual(response.status_code, 302)
-        self.assertTrue(
-            UserSceneReadStatus.objects.filter(scene=self.scene, user=self.user, read=True).exists()
+
+        self.assertRedirects(
+            response, self.user.profile.get_absolute_url(), fetch_redirect_response=False
         )
+        self.assertEqual(
+            [str(message) for message in get_messages(response.wsgi_request)],
+            ["Scene 'Test Scene' marked as read!"],
+        )
+        status = UserSceneReadStatus.objects.get(scene=self.scene, user=self.user)
+        self.assertTrue(status.read)
+        self.assertEqual(status.last_read_post_id, latest.pk)
 
     def test_not_logged_in_redirects(self):
         url = reverse("accounts:mark_scene_read", kwargs={"scene_pk": self.scene.pk})
@@ -717,6 +733,18 @@ class TestMarkSceneReadView(TestCase):
         url = reverse("accounts:mark_scene_read", kwargs={"scene_pk": 99999})
         response = self.client.post(url)
         self.assertEqual(response.status_code, 404)
+
+    def test_user_outside_chronicle_cannot_mark_scene_read(self):
+        outsider = User.objects.create_user("outsider")
+        self.client.force_login(outsider)
+
+        url = reverse("accounts:mark_scene_read", kwargs={"scene_pk": self.scene.pk})
+        response = self.client.post(url)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(
+            UserSceneReadStatus.objects.filter(scene=self.scene, user=outsider).exists()
+        )
 
     def test_marking_already_read_scene_is_idempotent(self):
         self.client.force_login(self.user)

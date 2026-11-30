@@ -2,7 +2,6 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import LoginView, PasswordResetView
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
 from django.db.models import Prefetch
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
@@ -275,23 +274,15 @@ class WeeklyXPApprovalView(LoginRequiredMixin, View):
 
 
 class MarkSceneReadView(LoginRequiredMixin, View):
-    """Mark a scene as read. Any logged-in user.
-
-    Uses request.user (the old ProfileView handler used the viewed
-    profile's user — always the same person, since ProfileView only
-    allows viewing your own profile).
-    """
+    """Mark a visible scene as read for the signed-in user."""
 
     http_method_names = ["post"]
 
     def post(self, request, scene_pk):
-        with transaction.atomic():
-            scene = get_object_or_404(Scene, pk=scene_pk)
-            if not can_view_scene(request.user, scene):
-                raise Http404("Scene not found")
-            UserSceneReadStatus.objects.get_or_create(scene=scene, user=request.user)
-            # Read through the latest post, so the scene shows no unread divider.
-            UserSceneReadStatus.objects.mark_read(scene, request.user.pk)
+        scene = get_object_or_404(Scene, pk=scene_pk)
+        if not can_view_scene(request.user, scene):
+            raise Http404("Scene not found")
+        UserSceneReadStatus.objects.mark_read_through(scene, request.user.pk)
         messages.success(request, f"Scene '{scene.name}' marked as read!")
         return redirect("accounts:profile", pk=request.user.profile.pk)
 

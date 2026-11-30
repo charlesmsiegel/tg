@@ -16,6 +16,7 @@ from characters.models.core.human import Human
 from game.models import Post, UserSceneReadStatus
 from game.selectors import SCENE_POST_WINDOW, scene_post, scene_read_marker, unread_divider
 from game.tests.test_scene_chat import SceneChatBase
+from locations.models.core import LocationModel
 
 DIVIDER = re.compile(r'<div class="tl-unread" id="unread-divider"[^>]*>New · (\d+)</div>')
 
@@ -43,6 +44,101 @@ class ReadMarkerBase(SceneChatBase):
             return None
         following = re.search(r'data-post-id="(\d+)"', html[match.end() :])
         return int(match.group(1)), int(following.group(1))
+
+
+class ReaderEnrollmentTests(ReadMarkerBase):
+    def add_player_character(self, who):
+        character = Human.objects.create(
+            name="New cast member", owner=self.users[who], chronicle=self.chronicle
+        )
+        self.scene.add_character(character)
+
+    def test_enrolling_in_empty_scene_creates_read_row(self):
+        self.add_player_character("player")
+
+        status = self.status("player")
+        self.assertTrue(status.read)
+        self.assertIsNone(status.last_read_post)
+
+    def test_enrolling_in_scene_with_posts_marks_transcript_unread(self):
+        self.post(self.st_character, "Already in the transcript")
+        self.add_player_character("player")
+
+        status = self.status("player")
+        self.assertFalse(status.read)
+        self.assertIsNone(status.last_read_post)
+
+    def test_enrolling_another_character_keeps_existing_owner_marker(self):
+        shown = self.post(self.character, "Already read")
+        self.post(self.st_character, "Still unread")
+        self.set_status(read=False, marker=shown)
+        original = self.status()
+
+        self.add_player_character("owner")
+
+        status = self.status()
+        self.assertEqual(status.pk, original.pk)
+        self.assertFalse(status.read)
+        self.assertEqual(status.last_read_post, shown)
+
+    def test_enrolling_uses_the_stored_owner_of_a_stale_character(self):
+        character = Human.objects.create(
+            name="Transferred character", owner=self.users["player"], chronicle=self.chronicle
+        )
+        current_owner = get_user_model().objects.create_user("current-owner")
+        Human.objects.filter(pk=character.pk).update(owner=current_owner)
+
+        self.scene.add_character(character)
+
+        self.assertTrue(UserSceneReadStatus.objects.get(scene=self.scene, user=current_owner).read)
+        self.assertFalse(
+            UserSceneReadStatus.objects.filter(scene=self.scene, user=self.users["player"]).exists()
+        )
+
+    def test_enrolling_by_name_returns_the_character_and_creates_a_marker(self):
+        character = Human.objects.create(
+            name="Named cast member", owner=self.users["player"], chronicle=self.chronicle
+        )
+
+        self.assertEqual(self.scene.add_character(character.name), character)
+        self.assertTrue(self.status("player").read)
+
+    def test_enrolling_an_ownerless_character_creates_no_marker(self):
+        character = Human.objects.create(name="Ownerless NPC", chronicle=self.chronicle)
+
+        self.scene.add_character(character)
+
+        self.assertIn(character, self.scene.characters.all())
+        self.assertFalse(self.scene.user_read_statuses.exists())
+
+    def test_admin_cast_edit_enrolls_the_new_owner(self):
+        self.post(self.st_character, "Old transcript")
+        character = Human.objects.create(
+            name="Admin-added cast member", owner=self.users["player"], chronicle=self.chronicle
+        )
+        location = LocationModel.objects.create(name="Crossroads", chronicle=self.chronicle)
+        admin = get_user_model().objects.create_superuser("scene-admin")
+        self.client.force_login(admin)
+
+        response = self.client.post(
+            reverse("admin:game_scene_change", args=[self.scene.pk]),
+            {
+                "name": self.scene.name,
+                "visibility": self.scene.visibility,
+                "chronicle": self.chronicle.pk,
+                "characters": [self.character.pk, self.st_character.pk, character.pk],
+                "location": location.pk,
+                "st_message": "Waiting for the cast.",
+                "gameline": self.scene.gameline,
+                "_save": "Save",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(character, self.scene.characters.all())
+        status = self.status("player")
+        self.assertFalse(status.read)
+        self.assertIsNone(status.last_read_post)
 
 
 class RecordPostTests(ReadMarkerBase):
@@ -155,6 +251,16 @@ class MarkReadTests(ReadMarkerBase):
         UserSceneReadStatus.objects.mark_read(self.scene, self.users["owner"].pk, None)
         self.assertTrue(self.status().read)
 
+    def test_stale_empty_window_keeps_an_existing_read_marker(self):
+        shown = self.post(self.character, "Shown by a different window")
+        self.set_status(read=True, marker=shown)
+
+        UserSceneReadStatus.objects.mark_read_through(self.scene, self.users["owner"].pk, None)
+
+        status = self.status()
+        self.assertTrue(status.read)
+        self.assertEqual(status.last_read_post, shown)
+
     def test_a_reader_already_through_the_post_is_not_rewritten(self):
         shown = self.post(self.character, "Shown")
         self.set_status(read=True, marker=shown)
@@ -238,6 +344,25 @@ class ScenePageDividerTests(ReadMarkerBase):
         self.assertEqual(self.status().last_read_post.message, "Before")
         later = self.scene.add_post(self.st_character, "", "After")
         self.assertEqual(self.divider(self.view()), (1, later.pk))
+
+    def test_first_view_reads_only_through_the_shown_post(self):
+        shown = self.post(self.st_character, "Already shown")
+        arrival = "Arrived during first view"
+
+        def read_marker_then_post(scene, user):
+            marker = scene_read_marker(scene, user)
+            self.assertEqual(marker, (False, True, None))
+            self.scene.add_post(self.st_character, "", arrival)
+            return marker
+
+        with mock.patch("game.views.scene_read_marker", side_effect=read_marker_then_post):
+            response = self.view()
+
+        self.assertContains(response, shown.message)
+        self.assertNotContains(response, arrival)
+        status = self.status()
+        self.assertEqual(status.last_read_post, shown)
+        self.assertFalse(status.read)
 
     def test_own_post_moves_the_marker(self):
         theirs = self.scene.add_post(self.st_character, "", "Theirs")
