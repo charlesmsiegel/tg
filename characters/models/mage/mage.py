@@ -28,6 +28,7 @@ from core.utils import add_dot
 
 class Mage(MtAHuman):
     type = "mage"
+    PARADOX_LIMIT = 20
 
     allowed_backgrounds = [
         "contacts",

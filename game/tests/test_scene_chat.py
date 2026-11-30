@@ -237,17 +237,52 @@ class CreatePostTests(SceneChatBase):
         self.assertEqual(result.object.character, self.character)
         self.assertEqual(result.object.display_name, "Scene Hero")
 
-    def test_storyteller_message_is_a_success_without_a_post(self):
-        result = scene_chat.create_post(
-            self.scene, self.form("@storyteller Is /roll abc a valid command?")
-        )
-        self.assertTrue(result.success)
-        self.assertIsNone(result.object)
-        self.assertEqual(result.message, "Message sent to the storyteller.")
+    def test_latest_storyteller_note_is_private_and_has_no_point_effects(self):
+        self.character.temporary_willpower = 2
+        self.character.save(update_fields=["temporary_willpower"])
+        latest = "Updated request #WP-5 and /roll abc"
+        with self.captureOnCommitCallbacks() as callbacks:
+            for message in ("@storyteller First request #WP", f"@Storyteller {latest}"):
+                result = scene_chat.create_post(self.scene, self.form(message))
+                self.assertTrue(result.success)
+                self.assertIsNone(result.object)
+                self.assertEqual(result.message, "Message sent to the storyteller.")
+        self.assertEqual(callbacks, [])
         self.assertFalse(Post.objects.filter(scene=self.scene).exists())
         self.scene.refresh_from_db()
         self.assertTrue(self.scene.waiting_for_st)
-        self.assertEqual(self.scene.st_message, "Is /roll abc a valid command?")
+        self.assertEqual(self.scene.st_message, latest)
+        self.character.refresh_from_db()
+        self.assertEqual(self.character.temporary_willpower, 2)
+
+    def test_point_spend_uses_the_newest_balance_without_saving_unrelated_traits(self):
+        self.character.temporary_willpower = 3
+        self.character.strength = 2
+        self.character.save()
+        add_post = self.scene.add_post
+        save = Human.save
+        update_fields = []
+
+        def change_character_after_read(character, *args, **kwargs):
+            self.assertEqual((character.temporary_willpower, character.strength), (3, 2))
+            Human.objects.filter(pk=character.pk).update(temporary_willpower=2, strength=4)
+            return add_post(character, *args, **kwargs)
+
+        def record_save(character, *args, **kwargs):
+            update_fields.append(kwargs.get("update_fields"))
+            return save(character, *args, **kwargs)
+
+        with (
+            patch.object(self.scene, "add_post", side_effect=change_character_after_read),
+            patch.object(Human, "save", autospec=True, side_effect=record_save),
+        ):
+            result = scene_chat.create_post(self.scene, self.form("Hold fast #WP"))
+
+        self.assertTrue(result.success)
+        self.character.refresh_from_db()
+        self.assertEqual((self.character.temporary_willpower, self.character.strength), (1, 4))
+        self.assertEqual(len(update_fields), 1)
+        self.assertCountEqual(update_fields[0], ["temporary_willpower"])
 
     def test_malformed_command_is_refused_regression(self):
         with self.assertRaisesMessage(ActionFailed, "Command does not match"):

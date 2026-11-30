@@ -520,26 +520,34 @@ class Scene(models.Model):
         """Return the new post, or None for a note addressed to the storyteller.
 
         The caller supplies ``storyteller`` when the poster can answer requests in
-        this scope. A malformed command raises MalformedDiceCommand and rolls back the post.
+        this scope. A malformed command raises MalformedDiceCommand before scene writes.
         """
+        if self.pk is None or self._state.adding:
+            raise ValueError("Save the scene before adding a post.")
+        if character is not None and (character.pk is None or character._state.adding):
+            raise ValueError("Save the character before adding a post.")
+        storyteller_note = message.lower().startswith("@storyteller")
+        if not storyteller_note:
+            message, roll = process_message(character, message, sync_on_commit=True)
+
         if character is not None:
             if character not in self.characters.all():
                 self.add_character(character)
             if display == "":
                 display = character.name
-        if message.lower().startswith("@storyteller"):
+
+        if storyteller_note:
             self.waiting_for_st = True
             self.st_message = message[len("@storyteller ") :]
-            self.save()
+            self.save(update_fields=["waiting_for_st", "st_message"])
             return None
-        message, roll = process_message(character, message)
-        if character is not None and self.waiting_for_st and storyteller:
-            self.waiting_for_st = False
-            self.save()
         post = Post.objects.create(
             character=character, message=message, display_name=display, scene=self, roll=roll
         )
         UserSceneReadStatus.objects.record_post(self, post, character.owner if character else None)
+        if character is not None and self.waiting_for_st and storyteller:
+            self.waiting_for_st = False
+            self.save(update_fields=["waiting_for_st"])
         return post
 
     def most_recent_post(self):
@@ -775,7 +783,9 @@ class Journal(models.Model):
     @transaction.atomic
     def add_post(self, date, message):
         """Create a journal entry or raise MalformedDiceCommand."""
-        message, _ = process_message(self.character.get_real_instance(), message)
+        message, _ = process_message(
+            self.character.get_real_instance(), message, sync_on_commit=True
+        )
         # Convert date to timezone-aware datetime if needed
         if isinstance(date, datetime):
             aware_date = date if date.tzinfo is not None else make_aware(date)

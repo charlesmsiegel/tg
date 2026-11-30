@@ -78,9 +78,10 @@ consumer and the HTTP fallback both use it:
 `Scene.add_post()`:
 
 - adds the character to the scene if needed and defaults `display_name` to its name;
-- treats a message starting with `@storyteller` as a note to the storytellers: it sets
-  `waiting_for_st` and `st_message`, creates **no** post and returns `None` (the scene then
-  appears under "Scenes Needing Attention" on storytellers' dashboards);
+- treats a message starting with `@storyteller` as a private note. It sets
+  `waiting_for_st`, replaces any pending `st_message`, skips dice and point effects, and
+  returns `None` without creating a post. The scene appears under "Scenes Needing
+  Attention" on storytellers' dashboards.
 - runs `process_message()` for transcript posts. A malformed dice command raises
   `MalformedDiceCommand`, leaves point totals intact, and rolls back cast additions;
 - clears `waiting_for_st` when a character owned by a storyteller of the scene's chronicle
@@ -97,19 +98,21 @@ notice. A successful transcript post calls
 [`game.commands`](../../game/commands.py) defines the dice command registry and the
 point and damage tags. Its `process_message(character, message)` runs inside a
 transaction and returns `(text_to_store, roll_data)`. A malformed command raises
-`MalformedDiceCommand`, a subclass of `ValueError`. The point update and dice roll
-share a transaction. A refusal rolls back the database update and leaves the caller's
-character instance unchanged.
+`MalformedDiceCommand`, a subclass of `ValueError`. The parser reads the current
+character with `select_for_update()` for tagged messages. The point update and roll
+share a transaction, and the character save writes only changed point or health fields.
+A refusal rolls back the database update and leaves the caller's instance unchanged.
 
-**Point spends** anywhere in the message change the character before the roll:
+Point tags anywhere in the message change the character before the roll. Signed
+amounts, overdraws and increases above a pool's limit reject the post.
 
 | Token | Effect |
 |-------|--------|
 | `#WP` | Spend 1 temporary Willpower; a `/roll` or `/stat` in the same message gets one automatic success |
-| `#WP<n>` | Spend `n` temporary Willpower (no automatic success) |
-| `#Q<n>` | Spend `n` Quintessence (characters that have it) |
-| `#P<n>` | Gain `n` Paradox (characters that have it) |
-| `#<n>B`, `#<n>L`, `#<n>A` | Take `n` bashing, lethal or aggravated damage |
+| `#WP<n>` | Spend `n` temporary Willpower without an automatic success. Temporary Willpower stays between 0 and permanent Willpower. |
+| `#Q<n>` | Spend `n` Quintessence (characters that have it) without going below 0 |
+| `#P<n>` | Gain `n` Paradox (characters that have it), up to 20 for Mages |
+| `#<n>B`, `#<n>L`, `#<n>A` | Take `n` bashing, lethal or aggravated damage, with a per-tag limit based on the health track |
 
 Each message can end with one dice command that starts after whitespace or at the
 beginning of the message. The text before the command stays as prose. See

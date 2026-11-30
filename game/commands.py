@@ -1,7 +1,6 @@
 """Dice rolls and point commands for native scene posts and journals."""
 
 import re
-from copy import copy
 from dataclasses import dataclass
 
 from django.db import transaction
@@ -32,11 +31,18 @@ ROLLABLE_STAT_POOLS = (
 )
 
 
-# Each pool maps to its sheet field, direction of change and lower limit.
+@dataclass(frozen=True)
+class _PointPool:
+    field: str
+    label: str
+    direction: int
+    ceiling: str | None = None
+
+
 POINT_POOLS = {
-    "WP": ("temporary_willpower", -1, 0),
-    "Q": ("quintessence", -1, None),
-    "P": ("paradox", 1, None),
+    "WP": _PointPool("temporary_willpower", "temporary Willpower", -1, "willpower"),
+    "Q": _PointPool("quintessence", "Quintessence", -1),
+    "P": _PointPool("paradox", "Paradox", 1, "PARADOX_LIMIT"),
 }
 DAMAGE_HANDLERS = {
     "B": "add_bashing",
@@ -45,10 +51,17 @@ DAMAGE_HANDLERS = {
 }
 POINT_TAG = re.compile(
     r"#(?:"
-    rf"(?P<pool>{'|'.join(POINT_POOLS)})(?P<amount>-?\d+)"
-    r"|(?P<bare_wp>WP)"
-    rf"|(?P<damage_amount>-?\d+)(?P<damage_type>{'|'.join(DAMAGE_HANDLERS)}))"
+    rf"(?P<pool>{'|'.join(POINT_POOLS)})(?P<amount>[+-]?\d+)"
+    r"|(?P<bare_wp>WP)(?![+-])"
+    rf"|(?P<damage_amount>[+-]?\d+)(?P<damage_type>{'|'.join(DAMAGE_HANDLERS)}))"
 )
+
+
+@dataclass(frozen=True)
+class _PointTag:
+    code: str
+    amount: int
+    willpower: bool = False
 
 
 class MalformedDiceCommand(ValueError):
@@ -65,65 +78,124 @@ class DiceCommandUsageError(MalformedDiceCommand):
         return str(self)
 
 
-def process_message(character, message):
+def process_message(character, message, *, sync_on_commit=False):
     """Apply a message's point spends and roll its dice command.
 
     Returns ``(message, roll)``: the text to store, with the roll written out in
     it as before, and the roll as data (``roll_record``) for the roll strip, or
     ``None`` when the message has no dice command. A malformed command raises
     ``MalformedDiceCommand`` and leaves the character's original state intact.
+
+    Posts and journals pass ``sync_on_commit=True`` so a later failure in their
+    transaction leaves the caller's character instance intact as well.
     """
-    # Point tags change scalar fields while resolving the roll. Use a separate
-    # model instance so even a failed parse on an unsaved character is harmless.
-    roller = copy(character) if "#" in message else character
+    roll = _parse_roll(message)
+    tags = _parse_point_tags(message)
+    if not tags:
+        return _render_message(character, message, roll)
+    if character is None or character.pk is None or character._state.adding:
+        raise DiceCommandUsageError("Point tags require a saved character.")
+
     with transaction.atomic():
-        try:
-            expenditures, wp_spend, needs_save = _apply_point_tags(roller, message)
-        except ValueError as exc:
-            raise MalformedDiceCommand(str(exc)) from exc
-        if needs_save:
-            # Save hooks may update derived traits that the roll reads.
-            roller.save()
-        try:
-            result = _roll_message(roller, message, expenditures, wp_spend)
-        except MalformedDiceCommand:
-            raise
-        except ValueError as exc:
-            raise MalformedDiceCommand(str(exc)) from exc
-    if needs_save:
-        # Keep the caller's instance in sync with the successfully saved copy.
-        vars(character).update(vars(roller))
+        roller = type(character).objects.select_for_update().get(pk=character.pk)
+        spent, wp_spend, changed_fields = _apply_point_tags(roller, tags)
+        if changed_fields and hasattr(roller, "_prepare_for_save"):
+            # Some rollable ratings are derived from the saved sheet.
+            roller._prepare_for_save()
+        result = _render_message(roller, message, roll, spent, wp_spend)
+        if changed_fields:
+            roller.save(update_fields=changed_fields)
+    if changed_fields:
+        if sync_on_commit:
+            pk = character.pk
+
+            def synchronize():
+                if character.pk != pk:
+                    return
+                try:
+                    character.refresh_from_db(fields=changed_fields)
+                except type(character).DoesNotExist:
+                    pass
+
+            transaction.on_commit(synchronize, robust=True)
+        else:
+            for field in changed_fields:
+                setattr(character, field, getattr(roller, field))
     return result
 
 
-def _apply_point_tags(character, message):
+def _parse_point_tags(message):
+    tags = []
+    for match in POINT_TAG.finditer(message):
+        if match["bare_wp"]:
+            tags.append(_PointTag("WP", 1, willpower=True))
+            continue
+        code = match["pool"] or match["damage_type"]
+        numeral = match["amount"] or match["damage_amount"]
+        if numeral.startswith(("+", "-")):
+            label = POINT_POOLS[code].label if code in POINT_POOLS else "damage"
+            raise DiceCommandUsageError(f"Use an unsigned number for {label} tags.")
+        try:
+            amount = int(numeral)
+        except ValueError as exc:
+            raise MalformedDiceCommand(str(exc)) from exc
+        tags.append(_PointTag(code, amount))
+    return tags
+
+
+def _apply_damage_tag(character, tag):
+    if not hasattr(character, "max_health_levels"):
+        raise DiceCommandUsageError("Damage tags require a character with a health track.")
+    health_field = character._meta.get_field("current_health_levels")
+    # Bashing can fill a box, then raise its damage twice.
+    limit = 3 * max(0, min(character.max_health_levels, health_field.max_length))
+    if tag.amount > limit:
+        raise DiceCommandUsageError(f"Use at most {limit} damage points in a single tag.")
+    before = character.current_health_levels
+    for _ in range(tag.amount):
+        current = character.current_health_levels
+        getattr(character, DAMAGE_HANDLERS[tag.code])()
+        updated = character.current_health_levels
+        if len(updated) > health_field.max_length:
+            raise DiceCommandUsageError("This tag would exceed the stored health track capacity.")
+        if updated == current:
+            break
+    return character.current_health_levels != before
+
+
+def _apply_point_tags(character, tags):
     wp_spend = False
     expenditures = []
+    changed_fields = set()
 
-    for match in POINT_TAG.finditer(message):
-        if damage_type := match["damage_type"]:
-            amount = int(match["damage_amount"])
-            for _ in range(amount):
-                getattr(character, DAMAGE_HANDLERS[damage_type])()
-            expenditures.append(f"{amount}{damage_type}")
+    for tag in tags:
+        if tag.code in DAMAGE_HANDLERS:
+            if _apply_damage_tag(character, tag):
+                changed_fields.add("current_health_levels")
+            expenditures.append(f"{tag.amount}{tag.code}")
             continue
 
-        pool = match["pool"] or "WP"
-        field, direction, lower_limit = POINT_POOLS[pool]
-        if pool != "WP" and not hasattr(character, field):
+        pool = POINT_POOLS[tag.code]
+        if not hasattr(character, pool.field):
+            if tag.code == "WP":
+                raise DiceCommandUsageError("Willpower tags require temporary Willpower.")
             continue
-        bare_wp = match["bare_wp"] is not None
-        amount = 1 if bare_wp else int(match["amount"])
-        value = getattr(character, field) + direction * amount
-        setattr(character, field, max(value, lower_limit) if lower_limit is not None else value)
-        if bare_wp:
-            wp_spend = True
-            expenditures.append(pool)
-        else:
-            expenditures.append(f"{amount}{pool}")
+        current = getattr(character, pool.field)
+        value = current + pool.direction * tag.amount
+        if value < 0:
+            raise DiceCommandUsageError(f"This tag would leave {pool.label} below zero.")
+        if pool.ceiling is not None:
+            limit = getattr(character, pool.ceiling)
+            if value > limit:
+                raise DiceCommandUsageError(f"This tag would leave {pool.label} above {limit}.")
+        if value != current:
+            setattr(character, pool.field, value)
+            changed_fields.add(pool.field)
+        wp_spend = wp_spend or tag.willpower
+        expenditures.append(tag.code if tag.willpower else f"{tag.amount}{tag.code}")
 
     spent = ", ".join(f"#{expenditure}" for expenditure in expenditures)
-    return spent, wp_spend, bool(expenditures)
+    return spent, wp_spend, changed_fields
 
 
 def _rollable_traits(character):
@@ -351,22 +423,37 @@ COMMAND_KINDS = frozenset(DICE_COMMANDS)
 ROLL_COMMAND = re.compile(rf"(?<!\S)/(?P<command>{'|'.join(DICE_COMMANDS)})(?=\s|$)")
 
 
-def _roll_message(character, message, expenditures, wp_spend):
+def _parse_roll(message):
     command = ROLL_COMMAND.search(message)
     if command is None:
-        return message, None
+        return None
     if ROLL_COMMAND.search(message, command.end()):
         raise DiceCommandUsageError("Use one dice command per message.")
     text = message[: command.start()].strip()
     arguments = POINT_TAG.sub(" ", message[command.end() :]).strip()
     kind = command["command"]
-    pattern, run = DICE_COMMANDS[kind]
+    pattern, _ = DICE_COMMANDS[kind]
     match = re.fullmatch(pattern, arguments, re.IGNORECASE)
     if match is None:
-        raise ValueError(MalformedDiceCommand.user_message)
+        raise MalformedDiceCommand(MalformedDiceCommand.user_message)
+    return kind, text, match
 
+
+def _render_message(character, message, roll, expenditures="", wp_spend=False):
+    if roll is None:
+        return message, None
+    try:
+        return _roll_message(character, *roll, expenditures, wp_spend)
+    except MalformedDiceCommand:
+        raise
+    except ValueError as exc:
+        raise MalformedDiceCommand(str(exc)) from exc
+
+
+def _roll_message(character, kind, text, match, expenditures, wp_spend):
     difficulty = int(match["difficulty"] or 6)
     specialty = (match["specialty"] or "").lower() == "true"
+    _, run = DICE_COMMANDS[kind]
     output = run(match, character, difficulty, specialty, wp_spend)
     description = output.description + (" with relevant specialty" if specialty else "")
     record = roll_record(

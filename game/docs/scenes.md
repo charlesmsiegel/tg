@@ -79,10 +79,10 @@ with `scene_chat.create_post(scene, form)` inside a transaction.
 
 - Adds the character to the scene if missing, and uses the character's name when the
   display name is empty.
-- A message starting with `@storyteller` (any case) is not posted. It sets
-  `waiting_for_st=True` and stores the rest of the message in `st_message`; the caller
-  reports "Message sent to the storyteller." The scene then appears under "Scenes
-  needing attention" on storytellers' profiles.
+- A message starting with `@storyteller` (any case) sets `waiting_for_st=True` and
+  replaces the pending private note in `st_message`. Dice commands and point tags
+  in the note stay as text. The caller reports "Message sent to the storyteller"
+  and the scene appears under "Scenes needing attention" on storytellers' profiles.
 - Runs `process_message` for transcript posts. A malformed command raises
   `MalformedDiceCommand`, leaves point totals intact, and rolls back cast additions.
 - A later post by a character whose owner can manage the scene's scope clears
@@ -100,18 +100,20 @@ applies tags and rolls dice inside one transaction. Existing imports from
 
 ### Point tags
 
-Tags may appear anywhere in the message and stay in the stored text. They change the
-character and save it once:
+Tags may appear anywhere in the message and stay in the stored text. Use unsigned
+numbers. A tag that would overdraw a pool or exceed its limit rejects the message.
 
 | Tag | Effect |
 |-----|--------|
-| `#WP` | Spend 1 temporary Willpower (not below 0); also adds one success to a `/roll` or `/stat` in the same message |
-| `#WP<n>` | Spend `n` temporary Willpower; a negative `n` regains it; no extra success |
-| `#Q<n>` | Subtract `n` from `quintessence`, if the character has it |
-| `#P<n>` | Add `n` to `paradox`, if the character has it |
-| `#<n>B`, `#<n>L`, `#<n>A` | Take `n` bashing, lethal or aggravated damage (`add_bashing`, `add_lethal`, `add_aggravated`) |
+| `#WP` | Spend 1 temporary Willpower and add one success to a `/roll` or `/stat` in the same message |
+| `#WP<n>` | Spend `n` temporary Willpower with no extra success. Temporary Willpower must stay between 0 and permanent Willpower. |
+| `#Q<n>` | Spend `n` Quintessence, if the character has it. Quintessence cannot fall below 0. |
+| `#P<n>` | Gain `n` Paradox, if the character has it. Mage Paradox is capped at 20. |
+| `#<n>B`, `#<n>L`, `#<n>A` | Take `n` bashing, lethal or aggravated damage, up to three points per health box in a single tag. The stored health track bounds the box count. |
 
-The spent tags are summarised (for example `#WP, #3L`) and written into the roll line.
+For a tagged command, the parser reads the current character using
+`select_for_update()` and saves only the point or health fields that changed.
+The spent tags are summarised (for example `#WP, #3L`) in the roll line.
 
 ### Dice commands
 

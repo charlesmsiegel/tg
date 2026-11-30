@@ -6,6 +6,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 
 from characters.models.core.human import Human
+from characters.models.mage.mage import Mage
 from characters.models.mummy.mummy import Mummy
 from characters.models.werewolf.wtahuman import WtAHuman
 from game.commands import MalformedDiceCommand, process_message
@@ -236,7 +237,7 @@ class RollParsingTests(SceneChatBase):
         self.assertIsNone(character.pk)
         self.assertEqual(character.temporary_willpower, 3)
 
-    def test_point_tag_roll_uses_traits_updated_by_saving_the_character(self):
+    def test_point_tag_roll_uses_saved_sekhem_without_saving_a_pending_edit(self):
         mummy = Mummy.objects.create(
             name="Roller", owner=self.character.owner, web="isis", sekhem=2
         )
@@ -244,8 +245,10 @@ class RollParsingTests(SceneChatBase):
 
         _, roll = process_message(mummy, "#WP /stat Ka Rating")
 
-        self.assertEqual(roll["pool"], 30)
-        self.assertEqual(mummy.ka_rating, 30)
+        self.assertEqual(roll["pool"], 20)
+        self.assertEqual(mummy.sekhem, 3)
+        mummy.refresh_from_db()
+        self.assertEqual((mummy.sekhem, mummy.ka_rating), (2, 20))
 
     def test_refused_command_preserves_cast_and_storyteller_request(self):
         self.scene.characters.remove(self.character)
@@ -305,6 +308,89 @@ class RollParsingTests(SceneChatBase):
         post = Post.objects.get(scene=self.scene)
         self.assertEqual(post.roll["kind"], "roll")
         self.assertEqual(post.roll["rolls"][0]["dice"], [4, 4, 4])
+
+
+class PointEffectTests(SceneChatBase):
+    def make_mage(self, **points):
+        values = {"temporary_willpower": 2, "quintessence": 3, "paradox": 4}
+        return Mage.objects.create(name="Scene Mage", arete=1, **{**values, **points})
+
+    @staticmethod
+    def pools(character):
+        return character.temporary_willpower, character.quintessence, character.paradox
+
+    def test_negative_and_overdrawn_spends_refuse_without_any_changes(self):
+        for tag, affected_pool in (
+            ("#WP-5", "Willpower"),
+            ("#WP+1", "Willpower"),
+            ("#Q-10", "Quintessence"),
+            ("#P-5", "Paradox"),
+            ("#WP3", "Willpower"),
+            ("#Q5", "Quintessence"),
+        ):
+            with self.subTest(tag=tag):
+                mage = self.make_mage()
+                with self.assertRaises(MalformedDiceCommand) as raised:
+                    self.scene.add_post(mage, "", f"#2B {tag} /roll 2")
+
+                self.assertIn(affected_pool, raised.exception.user_message)
+                self.assertEqual(self.pools(mage), (2, 3, 4))
+                self.assertEqual(mage.current_health_levels, "")
+                mage.refresh_from_db()
+                self.assertEqual(self.pools(mage), (2, 3, 4))
+                self.assertEqual(mage.current_health_levels, "")
+                self.assertFalse(Post.objects.filter(scene=self.scene).exists())
+
+    def test_valid_willpower_quintessence_paradox_and_damage_apply(self):
+        mage = self.make_mage()
+        with dice_sequence(2):
+            post = self.scene.add_post(mage, "", "Hold on #WP #Q2 #P1 #2B /roll 1")
+
+        mage.refresh_from_db()
+        self.assertEqual(self.pools(mage), (1, 1, 5))
+        self.assertEqual(mage.current_health_levels, "BB")
+        self.assertTrue(post.roll["willpower"])
+        self.assertEqual(post.roll["successes"], 1)
+
+    def test_excessive_damage_is_refused_without_spending_willpower(self):
+        mage = self.make_mage()
+        limit = 3 * mage.max_health_levels
+
+        with self.assertRaisesMessage(MalformedDiceCommand, f"at most {limit} damage points"):
+            self.scene.add_post(mage, "", f"#WP #{limit + 1}B")
+
+        mage.refresh_from_db()
+        self.assertEqual(self.pools(mage), (2, 3, 4))
+        self.assertEqual(mage.current_health_levels, "")
+        self.assertFalse(Post.objects.filter(scene=self.scene).exists())
+
+    def test_damage_cannot_exceed_the_stored_health_track(self):
+        mage = self.make_mage()
+        track_length = mage._meta.get_field("current_health_levels").max_length
+        mage.max_health_levels = track_length + 1
+        mage.save(update_fields=["max_health_levels"])
+
+        with self.assertRaisesMessage(MalformedDiceCommand, "stored health track capacity"):
+            self.scene.add_post(mage, "", f"#WP #{track_length + 1}L")
+
+        mage.refresh_from_db()
+        self.assertEqual(self.pools(mage), (2, 3, 4))
+        self.assertEqual(mage.current_health_levels, "")
+        self.assertFalse(Post.objects.filter(scene=self.scene).exists())
+
+    def test_paradox_can_reach_but_not_exceed_twenty(self):
+        mage = self.make_mage(paradox=19)
+        self.scene.add_post(mage, "", "#P1")
+        mage.refresh_from_db()
+        self.assertEqual(mage.paradox, 20)
+
+        with self.assertRaises(MalformedDiceCommand) as raised:
+            self.scene.add_post(mage, "", "#P1")
+
+        self.assertIn("Paradox", raised.exception.user_message)
+        mage.refresh_from_db()
+        self.assertEqual(mage.paradox, 20)
+        self.assertEqual(Post.objects.filter(scene=self.scene).count(), 1)
 
 
 class RollStripTests(SceneChatBase):

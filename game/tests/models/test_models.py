@@ -10,18 +10,22 @@ Tests cover:
 """
 
 from datetime import date, timedelta
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.admin import AdminSite
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.test import RequestFactory, TestCase
+from django.db import connection, transaction
+from django.test import RequestFactory, TestCase, TransactionTestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils.timezone import now
 
 from characters.models.core import Human
 from core.constants import GameLine, XPApprovalStatus
 from core.models import CharacterTemplate
 from game.admin import PostAdmin
+from game.commands import MalformedDiceCommand
 from game.models import (
     Chronicle,
     FreebieSpendingRecord,
@@ -891,12 +895,18 @@ class TestSceneModel(TestCase):
             location=self.location,
         )
         scene.characters.add(self.character)
+        self.character.temporary_willpower = 3
+        self.character.save(update_fields=["temporary_willpower"])
 
-        result = scene.add_post(self.character, "", "@storyteller Need ST help")
+        note = "Need ST help #WP /roll invalid"
+        result = scene.add_post(self.character, "", f"@storyteller {note}")
         self.assertIsNone(result)
         scene.refresh_from_db()
+        self.character.refresh_from_db()
         self.assertTrue(scene.waiting_for_st)
-        self.assertEqual(scene.st_message, "Need ST help")
+        self.assertEqual(scene.st_message, note)
+        self.assertEqual(self.character.temporary_willpower, 3)
+        self.assertFalse(Post.objects.filter(scene=scene).exists())
 
     def test_scene_close_creates_week(self):
         """Test Scene close creates/uses Week for XP tracking."""
@@ -928,6 +938,87 @@ class TestSceneModel(TestCase):
         with self.assertRaises(ValidationError) as context:
             scene.award_xp({self.character: True})
         self.assertEqual(context.exception.code, "xp_already_given")
+
+
+class ScenePostTransactionTests(TransactionTestCase):
+    def test_malformed_command_is_rejected_before_any_scene_write(self):
+        character = Human.objects.create(name="Unenrolled storyteller character")
+        scene = Scene.objects.create(waiting_for_st=True, st_message="Pending request")
+
+        self.assertFalse(connection.in_atomic_block)
+        with CaptureQueriesContext(connection) as queries:
+            with self.assertRaises(MalformedDiceCommand):
+                scene.add_post(character, "", "/roll invalid", storyteller=True)
+
+        writes = [
+            query["sql"]
+            for query in queries.captured_queries
+            if query["sql"].lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE"))
+        ]
+        self.assertEqual(writes, [])
+        scene.refresh_from_db()
+        self.assertTrue(scene.waiting_for_st)
+        self.assertEqual(scene.st_message, "Pending request")
+        self.assertFalse(scene.characters.exists())
+        self.assertFalse(Post.objects.filter(scene=scene).exists())
+
+    def test_successful_post_syncs_actor_balance_when_its_transaction_commits(self):
+        character = Human.objects.create(name="Storyteller character", temporary_willpower=3)
+        scene = Scene.objects.create()
+
+        self.assertFalse(connection.in_atomic_block)
+        post = scene.add_post(character, "", "Focus #WP")
+
+        self.assertEqual(character.temporary_willpower, 2)
+        self.assertFalse(connection.in_atomic_block)
+        character.refresh_from_db()
+        self.assertEqual(character.temporary_willpower, 2)
+        self.assertEqual(Post.objects.get(pk=post.pk).character_id, character.pk)
+        self.assertTrue(scene.characters.filter(pk=character.pk).exists())
+
+    def test_post_syncs_final_balance_after_later_write_in_outer_transaction(self):
+        character = Human.objects.create(name="Storyteller character", temporary_willpower=3)
+        scene = Scene.objects.create()
+
+        self.assertFalse(connection.in_atomic_block)
+        with transaction.atomic():
+            scene.add_post(character, "", "Focus #WP")
+            self.assertEqual(Human.objects.get(pk=character.pk).temporary_willpower, 2)
+            self.assertEqual(character.temporary_willpower, 3)
+            Human.objects.filter(pk=character.pk).update(temporary_willpower=1)
+
+        self.assertEqual(character.temporary_willpower, 1)
+        self.assertEqual(Human.objects.get(pk=character.pk).temporary_willpower, 1)
+
+    def test_failed_post_leaves_caller_balance_and_rolls_back_scene_writes(self):
+        character = Human.objects.create(name="Storyteller character", temporary_willpower=3)
+        scene = Scene.objects.create(waiting_for_st=True, st_message="Pending request")
+
+        def fail_post_insert(**kwargs):
+            self.assertEqual(Human.objects.get(pk=character.pk).temporary_willpower, 2)
+            self.assertTrue(scene.characters.filter(pk=character.pk).exists())
+            self.assertTrue(Scene.objects.get(pk=scene.pk).waiting_for_st)
+            raise RuntimeError("Post insert failed")
+
+        self.assertFalse(connection.in_atomic_block)
+        with patch.object(Post.objects, "create", side_effect=fail_post_insert):
+            with self.assertRaisesMessage(RuntimeError, "Post insert failed"):
+                scene.add_post(character, "", "Focus #WP", storyteller=True)
+
+        self.assertEqual(character.temporary_willpower, 3)
+        self.assertTrue(scene.waiting_for_st)
+        self.assertEqual(Human.objects.get(pk=character.pk).temporary_willpower, 3)
+        stored_scene = Scene.objects.get(pk=scene.pk)
+        self.assertTrue(stored_scene.waiting_for_st)
+        self.assertEqual(stored_scene.st_message, "Pending request")
+        self.assertFalse(scene.characters.exists())
+        self.assertFalse(Post.objects.filter(scene=scene).exists())
+
+        post = scene.add_post(character, "", "Focus #WP", storyteller=True)
+
+        self.assertEqual(Post.objects.get(scene=scene).pk, post.pk)
+        self.assertEqual(character.temporary_willpower, 2)
+        self.assertFalse(Scene.objects.get(pk=scene.pk).waiting_for_st)
 
 
 class TestSceneQuerySet(TestCase):
