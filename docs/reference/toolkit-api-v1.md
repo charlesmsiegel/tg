@@ -196,7 +196,7 @@ ST response, not an ST-private note; the scene field is an `@storyteller` reques
 explicit entry-detail route below now exposes the owner-visible response under native
 journal permissions. No separate ST-private note model is invented.
 
-GETs never invoke `message_processing`, execute stored commands, add entries/posts,
+GETs never invoke `game.commands.process_message`, execute stored commands, add entries/posts,
 award XP, spend points, close scenes or update `UserSceneReadStatus`. The HTML scene
 view's read-marker behavior is not reused. Scene participation, general journal editing,
 true ST-private notes, WebSockets, XP/dice workflows and Rust UI/transport integration
@@ -232,11 +232,12 @@ text/date value is limited to10,000 characters and the request to65,536 bytes. N
 media types fail415. Neither timestamps, parent links, author/owner fields nor player
 prose can be supplied through the response action.
 
-Prose append deliberately bypasses `Journal.add_post`/`message_processing`: **no dice or
-resource command executes**. Native reserved substrings `/roll`, `/rolls`, `/extended`,
-`/stat`, `#WP`, `#Q`/`#P` with signed digit amounts, and signed damage tags ending in
-`B`, `L`, `A` are rejected with `unsupported_command`, even embedded in prose or after
-whitespace; case variants are rejected too. Other prose/URLs/markup are stored as text.
+Prose append stores text directly, bypassing `Journal.add_post` and
+`game.commands.process_message`. The API rejects the command-like substrings `/roll`,
+`/rolls`, `/extended`, `/stat`, `#WP`, `#Q<n>`, `#P<n>`, `#<n>B`, `#<n>L` and `#<n>A`
+with `unsupported_command`. Here `<n>` is digits with an optional leading minus sign.
+This check applies within prose and ignores case. Other prose, URLs and markup are
+stored as text.
 Use the native site for journal commands. ST responses follow their native literal-text
 semantics; command-looking response text is stored without processing.
 

@@ -8,7 +8,7 @@ journal policies. Execute inline; no push/PR/subagents; preserve auth contracts.
 - POST `/api/v1/journals/{pk}/entries/append/`: JSON `{date:"YYYY-MM-DD",message}`.
   Native journal full-read gate and exact owner-only append policy (no staff/ST override).
   Bounded prose only, native JournalEntryForm validation/stripping/date semantics, but
-  no Journal.add_post/message_processing/dice/resource execution. Reject native reserved
+  no `Journal.add_post` or `game.commands.process_message` execution. Reject reserved
   command/spend syntax as unsupported, preserving other prose.201 projected new entry.
 - GET `/api/v1/journals/{pk}/entries/{entry_pk}/`: native private journal/entry read
   audience, canonical parent binding; explicit entry fields plus owner-visible st_message.
