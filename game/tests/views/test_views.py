@@ -1148,6 +1148,8 @@ class TestCommandsView(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "game/scene/commands.html")
         self.assertContains(response, "Put one dice command after any prose")
+        self.assertContains(response, "Use unsigned amounts")
+        self.assertContains(response, "Mages can hold up to 20 Paradox.")
         self.assertContains(response, "Dexterity, Firearms or Animal Ken")
         self.assertContains(response, "Instinct, Ka Rating, Pathos")
 
