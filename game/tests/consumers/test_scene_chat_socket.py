@@ -96,11 +96,15 @@ class SocketTestBase(ActionAudienceMixin, TransactionTestCase):
     def posts(self):
         return list(Post.objects.filter(scene=self.scene).order_by("pk"))
 
-    def expected_post_html(self, post, viewer):
+    def expected_post_html(self, post, viewer, previous_post_id=0):
         post = scene_post(self.scene, post.pk)
         return render_to_string(
             "game/scene/ws/_posts.html",
-            {"posts": [post], "viewer_id": getattr(self.users.get(viewer), "pk", None)},
+            {
+                "posts": [post],
+                "viewer_id": getattr(self.users.get(viewer), "pk", None),
+                "previous_post_id": previous_post_id,
+            },
         )
 
 
@@ -363,7 +367,10 @@ class SyncTests(SocketTestBase):
             return first, await self.drain(owner)
 
         text, nothing = self.run_async(scenario)
-        self.assertTrue(text.startswith('<div hx-swap-oob="beforeend:#posts-container">'))
+        wrapper = text.partition(">")[0]
+        self.assertIn('hx-swap-oob="beforeend:#posts-container"', wrapper)
+        self.assertIn(f'data-scene-sync-after="{posts[0].pk}"', wrapper)
+        self.assertNotIn("data-scene-previous-post-id", text)
         self.assertNotIn(f'id="post-{posts[0].pk}"', text)
         self.assertIn(f'id="post-{posts[1].pk}"', text)
         self.assertIn(f'id="post-{posts[2].pk}"', text)
@@ -382,6 +389,7 @@ class SyncTests(SocketTestBase):
         self.assertIn("You missed more posts than can be shown here.", text)
         self.assertIn(f'href="{self.scene.get_absolute_url()}"', text)
         self.assertNotIn("post-item", text)
+        self.assertNotIn("data-scene-sync-after", text)
 
     def test_invalid_cursor(self):
         async def scenario():
@@ -397,6 +405,26 @@ class SyncTests(SocketTestBase):
 
 
 class SceneEventTests(SocketTestBase):
+    def test_old_group_event_still_renders_the_same_scene_predecessor(self):
+        previous = Post.objects.create(scene=self.scene, message="Earlier in the scene")
+        post = Post.objects.create(scene=self.scene, message="Legacy group event")
+
+        async def scenario():
+            owner = await self.open("owner")
+            try:
+                await get_channel_layer().group_send(
+                    scene_chat.group_name(self.scene.pk),
+                    {"type": "scene.post", "post_id": post.pk},
+                )
+                return self.text(await self.receive_until(owner, bool))
+            finally:
+                await owner.disconnect()
+
+        text = self.run_async(scenario)
+        self.assertIn(f'data-scene-previous-post-id="{previous.pk}"', text.partition(">")[0])
+        self.assertNotIn("data-scene-sync-after", text)
+        self.assertEqual(text, self.expected_post_html(post, "owner", previous.pk))
+
     def test_character_joining_updates_each_viewers_own_regions(self):
         self.scene.visibility = Scene.Visibility.PUBLIC
         self.scene.save()
@@ -455,10 +483,14 @@ class SceneEventTests(SocketTestBase):
     def test_viewer_who_loses_access_is_disconnected(self):
         async def scenario():
             player = await self.open("player")
+            owner = await self.open("owner")
+            await self.send(owner, action="post", message="Visible before change")
+            await self.receive_until(
+                player, lambda frames: "Visible before change" in self.text(frames)
+            )
             await database_sync_to_async(Scene.objects.filter(pk=self.scene.pk).update)(
                 visibility=Scene.Visibility.PARTICIPANTS
             )
-            owner = await self.open("owner")
             await self.send(owner, action="post", message="Secret now")
             return await self.drain(player)
 

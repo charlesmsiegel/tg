@@ -4,6 +4,7 @@ The HTML protocol itself is covered in ``test_scene_chat_socket``.
 """
 
 import json
+from unittest.mock import AsyncMock
 
 from asgiref.sync import async_to_sync
 from channels.testing import WebsocketCommunicator
@@ -13,6 +14,37 @@ from django.test import TestCase, TransactionTestCase
 from characters.models.core import Human
 from game.consumers import CLOSE_DENIED, CLOSE_OUTDATED, SceneChatConsumer
 from game.models import Chronicle, Post, Scene
+from game.tests.test_scene_chat import SceneChatBase
+
+
+class LivePostQueryTests(SceneChatBase):
+    def test_three_cast_viewers_render_in_twelve_queries(self):
+        third_character = Human.objects.create(
+            name="Third cast owner", owner=self.users["player"], chronicle=self.chronicle
+        )
+        self.scene.add_character(third_character)
+        previous = self.scene.add_post(self.st_character, "", "Previous turn")
+        post = self.scene.add_post(self.character, "", "Count this live event")
+        event = {
+            "type": "scene.post",
+            "post_id": post.pk,
+            "previous_post_id": previous.pk,
+        }
+        viewers = []
+        for role in ("owner", "st", "player"):
+            consumer = SceneChatConsumer()
+            consumer.user = self.users[role]
+            consumer.scene_id = self.scene.pk
+            consumer.send = AsyncMock()
+            viewers.append(consumer)
+
+        with self.assertNumQueries(12):
+            for consumer in viewers:
+                async_to_sync(consumer.scene_post)(event)
+                consumer.send.assert_awaited_once()
+                html = consumer.send.call_args.kwargs["text_data"]
+                self.assertIn(post.message, html)
+                self.assertIn(f'data-scene-previous-post-id="{previous.pk}"', html)
 
 
 class TestSceneChatConsumerStraightenQuotes(TestCase):

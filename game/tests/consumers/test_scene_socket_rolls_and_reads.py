@@ -35,6 +35,7 @@ class LiveRollStripTests(SocketTestBase):
             with self.subTest(viewer=viewer):
                 text = self.text(frames)
                 self.assertIn(self.expected_post_html(post, viewer), text)
+                self.assertIn('data-scene-previous-post-id="0"', text)
                 self.assertIn('data-roll="roll"', text)
                 self.assertIn('<span class="tl-roll__result">Failure</span>', text)
                 self.assertIn('<span class="tl-die is-hit" aria-hidden="true">9</span>', text)
@@ -47,10 +48,10 @@ class LiveRollStripTests(SocketTestBase):
     def test_delayed_roll_broadcast_is_not_mistaken_for_end_of_stream(self):
         original = SceneChatConsumer.__dict__["post_html"]
 
-        async def delayed(consumer, post_id):
+        async def delayed(consumer, post_id, previous_post_id=None):
             # Deliberately exceed the harness's old 0.3s quiet-window heuristic.
             await asyncio.sleep(0.5)
-            return await original.__get__(consumer, type(consumer))(post_id)
+            return await original.__get__(consumer, type(consumer))(post_id, previous_post_id)
 
         with mock.patch.object(SceneChatConsumer, "post_html", delayed):
             self._assert_live_roll_strip()
@@ -104,8 +105,15 @@ class LiveRollStripTests(SocketTestBase):
                 posts = self.posts()
                 self.assertEqual(len(posts), before + 1)
                 self.assertEqual(posts[-1].message, "Still playing")
-                self.assertIn(self.expected_post_html(posts[-1], "owner"), self.text(owner_after))
-                self.assertEqual(self.text(witness_after), self.expected_post_html(posts[-1], "st"))
+                previous_post_id = posts[-2].pk if before else 0
+                self.assertIn(
+                    self.expected_post_html(posts[-1], "owner", previous_post_id),
+                    self.text(owner_after),
+                )
+                self.assertEqual(
+                    self.text(witness_after),
+                    self.expected_post_html(posts[-1], "st", previous_post_id),
+                )
 
     def test_synced_old_roll_renders_as_text(self):
         old = Post.objects.create(
@@ -121,6 +129,7 @@ class LiveRollStripTests(SocketTestBase):
             return self.text(await self.drain(owner))
 
         text = self.run_async(scenario)
+        self.assertIn('data-scene-sync-after="0"', text.partition(">")[0])
         self.assertIn(f'id="post-{old.pk}"', text)
         self.assertIn("7, 8: <b>2</b>", text)
         self.assertNotIn("tl-roll", text)

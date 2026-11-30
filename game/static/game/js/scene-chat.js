@@ -2,7 +2,7 @@
  *
  * Posts, notices and form regions arrive as server-rendered HTML over htmx's
  * ws extension and are swapped out of band; this file never builds markup.
- * It shows the connection state, asks for missed posts on every (re)connect,
+ * It shows the connection state and reconciles missed posts on an open socket,
  * posts over plain HTTP while the socket is down, drops duplicate posts and
  * keeps posts in id order, and sends on Enter (Shift+Enter for a newline).
  */
@@ -16,7 +16,10 @@
         4403: 'Live updates are unavailable. Reload the page.'
     };
 
-    var socketOpen = false;
+    var SYNC_INTERVAL_MS = 30000;
+    var socketWrapper = null;
+    var syncTimer = null;
+    var gap = null;
     var scrollTo = null;
 
     function postId(element) {
@@ -33,6 +36,43 @@
         return pagePosts().reduce(function (max, post) {
             return Math.max(max, postId(post));
         }, 0);
+    }
+
+    function sendSync() {
+        var after = gap === null ? lastPostId() : gap.after;
+        socketWrapper.send(JSON.stringify({ action: 'sync', after: after }));
+    }
+
+    function syncVisible() {
+        if (socketWrapper && !document.hidden) {
+            sendSync();
+        }
+    }
+
+    function stopSync() {
+        socketWrapper = null;
+        if (syncTimer !== null) {
+            window.clearInterval(syncTimer);
+            syncTimer = null;
+        }
+    }
+
+    function postsFrame(message) {
+        if (typeof message !== 'string' ||
+                (message.indexOf('data-scene-previous-post-id') === -1 &&
+                    message.indexOf('data-scene-sync-after') === -1)) {
+            return null;
+        }
+        var template = document.createElement('template');
+        template.innerHTML = message;
+        var frame = template.content.firstElementChild;
+        return frame && frame.getAttribute('hx-swap-oob') === 'beforeend:#posts-container'
+            ? frame : null;
+    }
+
+    function frameCursor(frame, attribute) {
+        var value = frame.getAttribute(attribute);
+        return value !== null && /^[0-9]+$/.test(value) ? Number(value) : null;
     }
 
     function setState(live, state, text) {
@@ -74,10 +114,12 @@
         if (!live) {
             return;
         }
-        socketOpen = true;
+        stopSync();
+        socketWrapper = event.detail.socketWrapper;
         setState(live, 'open', '');
         // Posts made since the page rendered, or while the socket was down.
-        event.detail.socketWrapper.send(JSON.stringify({ action: 'sync', after: lastPostId() }));
+        sendSync();
+        syncTimer = window.setInterval(syncVisible, SYNC_INTERVAL_MS);
     });
 
     document.addEventListener('htmx:wsClose', function (event) {
@@ -85,11 +127,42 @@
         if (!live) {
             return;
         }
-        socketOpen = false;
+        stopSync();
         setBusy(false);
         var code = event.detail.event.code;
         setState(live, CLOSED[code] ? 'closed' : 'reconnecting',
             CLOSED[code] || 'Connection lost. Reconnecting…');
+    });
+
+    document.addEventListener('visibilitychange', syncVisible);
+
+    document.addEventListener('htmx:wsBeforeMessage', function (event) {
+        if (!liveRoot(event) || !socketWrapper) {
+            return;
+        }
+        var frame = postsFrame(event.detail.message);
+        if (!frame || !frame.lastElementChild) {
+            return;
+        }
+        var through = postId(frame.lastElementChild);
+        var previous = frameCursor(frame, 'data-scene-previous-post-id');
+        if (previous !== null) {
+            if (gap !== null) {
+                gap.through = Math.max(gap.through, through);
+            } else {
+                var after = lastPostId();
+                if (previous > after) {
+                    // Keep the repair cursor while live posts continue to appear.
+                    gap = { after: after, through: through };
+                    sendSync();
+                }
+            }
+            return;
+        }
+        var syncAfter = frameCursor(frame, 'data-scene-sync-after');
+        if (gap !== null && syncAfter !== null && syncAfter <= gap.after && through >= gap.through) {
+            gap = null;
+        }
     });
 
     // While the socket is down, post the form to its HTTP action instead of
@@ -102,7 +175,7 @@
         if (form.id !== 'post-form') {
             return;
         }
-        if (!socketOpen) {
+        if (!socketWrapper) {
             event.preventDefault();
             form.submit();
             return;

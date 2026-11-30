@@ -301,7 +301,10 @@ class CreatePostTests(SceneChatBase):
         self.assertEqual(listener.events(), [])
         for callback in callbacks:
             callback()
-        self.assertEqual(listener.events(), [{"type": "scene.post", "post_id": result.object.pk}])
+        self.assertEqual(
+            listener.events(),
+            [{"type": "scene.post", "post_id": result.object.pk, "previous_post_id": 0}],
+        )
 
     def test_can_post(self):
         self.assertTrue(scene_chat.can_post(self.users["owner"], self.scene))
@@ -324,14 +327,20 @@ class HttpActionBroadcastTests(SceneChatBase):
         return [str(m) for m in get_messages(response.wsgi_request)]
 
     def test_http_post_is_broadcast_regression(self):
+        previous = self.post(self.st_character, "Previous in this scene")
+        other = Scene.objects.create(name="Other scene", chronicle=self.chronicle)
+        Post.objects.create(scene=other, message="Interleaved in another scene")
         self.client.force_login(self.users["owner"])
         with self.captureOnCommitCallbacks(execute=True):
             response = self.client.post(
                 reverse("game:scene_post", kwargs={"pk": self.scene.pk}), {"message": "Hello"}
             )
-        post = Post.objects.get(scene=self.scene)
+        post = Post.objects.filter(scene=self.scene).latest("pk")
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(self.listener.events(), [{"type": "scene.post", "post_id": post.pk}])
+        self.assertEqual(
+            self.listener.events(),
+            [{"type": "scene.post", "post_id": post.pk, "previous_post_id": previous.pk}],
+        )
 
     def test_http_storyteller_message_is_reported_as_such(self):
         self.client.force_login(self.users["owner"])
