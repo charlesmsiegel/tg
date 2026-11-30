@@ -3,7 +3,6 @@
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
-from django.utils import timezone
 
 from characters.models.core.human import Human
 from game.models import Chronicle, Post, Scene, Week, WeeklyXPRequest
@@ -16,10 +15,11 @@ class WeekRequestLinkTests(TestCase):
         chronicle = Chronicle.objects.create(name="Ashes")
         self.mine = Human.objects.create(name="Mine", owner=self.player, chronicle=chronicle)
         self.theirs = Human.objects.create(name="Theirs", owner=self.other, chronicle=chronicle)
-        scene = Scene.objects.create(name="Harbour", chronicle=chronicle, finished=True)
+        scene = Scene.objects.create(name="Harbour", chronicle=chronicle)
         scene.characters.add(self.mine, self.theirs)
         Post.objects.create(scene=scene, character=self.mine, display_name="Mine", message="hi")
-        self.week = Week.objects.create(end_date=timezone.localdate())
+        scene.close()
+        self.week = Week.objects.get(characters=self.mine)
         self.client.force_login(self.player)
 
     def create_url(self, character):

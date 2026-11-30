@@ -28,7 +28,7 @@ Things that hold for all of them:
 | [`reset_demo_data`](#reset_demo_data) | core | yes, destructive | Delete all game data and create a demo storyteller, player and chronicle. |
 | [`populate_test_chronicle`](#populate_test_chronicle) | core | yes | Add sample characters and scenes to a chronicle. |
 | [`approve_pending_items`](#approve_pending_items) | core | yes | Bulk-approve submitted characters, images, freebies and weekly XP requests. |
-| [`process_weekly_xp`](#process_weekly_xp) | core | yes | Create a `Week` and a `WeeklyXPRequest` for each character who played that week. |
+| [`process_weekly_xp`](#process_weekly_xp) | core | yes | Create a `Week` and file missing weekly XP requests for enrolled player characters. |
 | [`audit_xp_spending`](#audit_xp_spending) | core | CSV only | Report negative XP balances and stale or unusually many XP spends. |
 | [`cleanup_old_weeks`](#cleanup_old_weeks) | core | yes | Delete old `Week` rows. |
 | [`cleanup_orphaned_data`](#cleanup_orphaned_data) | core | yes | Delete XP requests without a character and, optionally, unowned drafts, empty scenes and unused setting elements. |
@@ -166,16 +166,14 @@ on the trait. When: clearing a backlog by hand, with `--list-only` first.
 
 ### `process_weekly_xp`
 
-Creates the `Week` ending on the given Sunday if it does not exist, finds the non-NPC
-`Human` characters in finished scenes whose latest post is dated between seven days
-before the end date and the end date (both inclusive) (`Week.weekly_characters()`),
-adds them to `Week.characters`, and creates a `WeeklyXPRequest` (`finishing=True`) for
-each one that has none for that week. `Week.characters` is what the player and
-storyteller XP queues read, so the new requests appear there.
+Creates the `Week` for the given end date if needed and reads its existing enrollment.
+`Week.weekly_characters()` returns the enrolled player characters. The
+command creates a `WeeklyXPRequest` (`finishing=True`) for each who has none that
+week. See the enrollment workflow in [Weekly XP](../../game/docs/xp.md#weekly-xp).
 
 | Option | Effect |
 |--------|--------|
-| `--week-ending YYYY-MM-DD` | The week's end date. Default: the most recent Sunday (today when today is a Sunday). |
+| `--week-ending YYYY-MM-DD` | The week's end date. Defaults to the most recent local Sunday. |
 | `--auto-approve` | Approve each new request with `WeeklyXPRequest.approve()`, which awards its XP. |
 | `--notify` | Print how many requests were created; nothing is sent (storytellers see them in their queue). |
 | `--dry-run` | Report without creating the week or requests. |

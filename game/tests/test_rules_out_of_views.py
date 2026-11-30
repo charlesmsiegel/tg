@@ -65,6 +65,7 @@ class WeeklyXPRequestCreateTests(TestCase):
         user = get_user_model().objects.create_user("xp-owner")
         character = Human.objects.create(name="Claimant", owner=user)
         week = Week.objects.create(end_date=date(2024, 1, 14))
+        week.characters.add(character)
         self.client.force_login(user)
         original = WeeklyXPRequest.save
         with mock.patch.object(
@@ -82,6 +83,7 @@ class WeeklyXPRequestCreateTests(TestCase):
         user = get_user_model().objects.create_user("xp-owner-2")
         character = Human.objects.create(name="Claimant", owner=user)
         week = Week.objects.create(end_date=date(2024, 1, 14))
+        week.characters.add(character)
         WeeklyXPRequest.objects.create(character=character, week=week, finishing=True)
         self.client.force_login(user)
         response = self.client.post(

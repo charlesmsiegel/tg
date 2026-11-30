@@ -36,8 +36,9 @@ Plain `Form` behind NEW SCENE on the chronicle page (`ChronicleDetailView` rende
 `ModelForm` on `Scene` for `SceneCreateView` and `SceneUpdateView`.
 
 - Constructor: `SceneForm(data=None, *, chronicle=None, instance=None)`.
-- Fields: `name`, `location`, `date_of_scene` (date input), `gameline`, `visibility`,
-  `finished`, `xp_given`.
+- The form edits `name`, `location`, `date_of_scene` (date input), `gameline` and
+  `visibility`. The update view saves only changed fields. The close and XP award
+  actions own `finished` and `xp_given`.
 - `location` is limited to the given chronicle's locations, or the instance's
   chronicle's when editing; with neither, every location is offered.
 - `visibility` is optional; `clean_visibility` turns an empty value into
@@ -143,19 +144,21 @@ The template hides a form whose `gameline` choices are empty.
 
 - Constructor: `WeeklyXPRequestForm(data=None, *, character=None, week=None,
   instance=None)`.
-- Fields: `finishing`, `learning`, `rp`, `focus`, `standingout`, and the four scene
-  fields. With a `week`, each scene field offers `week.finished_scenes()` that
-  `character` played in. A submitted scene outside these choices raises a field
-  validation error. `finishing` and the scene fields are optional.
-- `clean()` raises "Must include scene for any XP claimed" when a claimed criterion has
-  no scene.
+- `WeeklyXPRequest.CRITERIA` supplies the five optional checkboxes and their four
+  paired scene fields. With a week and character, each scene field offers
+  `week.finished_scenes()` that the character played in. A submitted scene outside
+  those choices raises a field validation error.
+- A new request requires the character's weekly enrollment. Existing requests can
+  still be approved without a historical enrollment. Model validation reports a
+  missing scene on the paired field whenever its claim is selected.
 - `player_save(commit=True)`: sets `finishing=True`, `week` and `character` on the
   instance and saves it when `commit`.
 - `submit()`: files the player's request once through `player_save`; returns `None`
   when the character already has a request for the week, including when a concurrent
   submit wins the `(week, character)` unique constraint. Both create views call it.
-- `st_save()`: passes the cleaned criteria and scenes to `WeeklyXPRequest.approve`,
-  which awards the XP. It raises `ValueError` if the request is already approved.
+- `st_save()` passes the cleaned criterion fields to `WeeklyXPRequest.approve`,
+  which awards the XP. It raises `ValueError` for an invalid or unbound form or when
+  the request is already approved.
 
 Templates render it through `game/tl/fields.html` with `skip="finishing"` or the
 profile's `accounts/includes/xp_weekly_rows.html`.

@@ -1,4 +1,5 @@
 from datetime import date
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
@@ -33,7 +34,7 @@ from game.models import (
     WeeklyXPRequest,
     XPSpendingRequest,
 )
-from game.views import SceneDetailView
+from game.views import SceneDetailView, SceneUpdateView
 from locations.models.core import LocationModel
 
 
@@ -1111,23 +1112,52 @@ class TestSceneCreateUpdateViews(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "game/scene/form.html")
 
-    def test_update_view_updates_scene(self):
-        """Test that update view updates a scene."""
-        self.client.login(username="stuser", password="password")
+    def update_scene_metadata(self, **fields):
+        self.client.force_login(self.st_user)
+        data = {
+            "name": "Updated Scene Name",
+            "location": self.location.pk,
+            "date_of_scene": "2024-01-15",
+            "gameline": "wod",
+            "visibility": Scene.Visibility.CHRONICLE,
+        }
+        data.update(fields)
         response = self.client.post(
-            reverse("game:scene_manage:update", kwargs={"pk": self.scene.pk}),
-            {
-                "name": "Updated Scene Name",
-                "location": self.location.pk,
-                "date_of_scene": "2024-01-15",
-                "gameline": "wod",
-                "finished": False,
-                "xp_given": False,
-            },
+            reverse("game:scene_manage:update", kwargs={"pk": self.scene.pk}), data
         )
-        self.assertEqual(response.status_code, 302)
+        self.assertRedirects(response, self.scene.get_absolute_url(), fetch_redirect_response=False)
         self.scene.refresh_from_db()
         self.assertEqual(self.scene.name, "Updated Scene Name")
+
+    def test_update_view_cannot_close_scene(self):
+        self.update_scene_metadata(finished="on")
+
+        self.assertFalse(self.scene.finished)
+        self.assertFalse(self.scene.xp_given)
+
+    def test_update_view_preserves_closed_and_awarded_scene(self):
+        self.scene.close()
+        self.scene.award_xp({})
+
+        self.update_scene_metadata(finished="on")
+
+        self.assertTrue(self.scene.finished)
+        self.assertTrue(self.scene.xp_given)
+
+    def test_update_view_preserves_workflow_changes_after_loading(self):
+        original_form_valid = SceneUpdateView.form_valid
+
+        def close_and_award_then_save(view, form):
+            current_scene = Scene.objects.get(pk=form.instance.pk)
+            current_scene.close()
+            current_scene.award_xp({})
+            return original_form_valid(view, form)
+
+        with patch.object(SceneUpdateView, "form_valid", close_and_award_then_save):
+            self.update_scene_metadata()
+
+        self.assertTrue(self.scene.finished)
+        self.assertTrue(self.scene.xp_given)
 
 
 class TestCommandsView(TestCase):

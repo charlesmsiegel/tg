@@ -47,11 +47,18 @@ Unticked characters get nothing, but the scene is still marked awarded.
 A `Week` is identified by its `end_date` (a Sunday in practice); `start_date` is
 `end_date - 7 days` and both ends are inclusive.
 
-**Enrollment.** `Scene.close()` takes the date of the greatest post timestamp (today if
-there is none), takes `get_next_sunday()` of it (the same day if it is a Sunday),
+**Enrollment.** `Scene.close()` uses the local date of the latest post, or the current
+local date for an empty scene. It takes `get_next_sunday()` of that date,
 gets or creates the `Week` with that `end_date`, and adds every character in the scene
-to `Week.characters`. Marking a scene finished through `SceneUpdateView` does not run
-`close()` and enrolls no one.
+to `Week.characters` in the same transaction that marks the scene finished. Calling
+`close()` again on a finished scene leaves the enrollment as recorded. The scene edit
+form omits `finished` and `xp_given`, and both fields are read-only in Django admin.
+Use the scene close action to finish a scene and the XP award action to set `xp_given`.
+
+`Week.characters` is the source of weekly membership for the week page and the
+player's dashboard filing queue. `Week.finished_scenes()` provides the dated scenes
+shown on the week page and offered as evidence on requests. An administrator can
+record a missing legacy enrollment explicitly in Week admin when warranted.
 
 **Filing.** For each `(character, week)` pair where the user owns the non-NPC character,
 the character is enrolled and no request exists,
@@ -68,13 +75,14 @@ character played in:
 | `focus` | Pursued the character's focus | `focus_scene` |
 | `standingout` | Stood out | `standingout_scene` |
 
-`WeeklyXPRequestForm.clean()` and `WeeklyXPRequest.clean()` both refuse a claimed
-criterion without its scene. Two endpoints create a request:
+`WeeklyXPRequest.CRITERIA` defines the claims and their paired scene fields.
+`WeeklyXPRequest.clean()` requires a scene for each paired claim and the form
+shows the error on that scene field. Both endpoints require weekly enrollment.
 
 - `accounts:weekly_xp_request` (`WeeklyXPRequestView`): the character's owner only.
 - `game:weekly_xp_request:create` (`WeeklyXPRequestCreateView`): the character's owner
   or staff (`OwnerRequiredMixin`). The week page (`game:week:detail`) links it for each
-  of the viewer's characters who played that week and have no request yet
+  of the viewer's enrolled player characters with no request yet
   (`characters_to_file`).
 
 Both file through `WeeklyXPRequestForm.submit()`, and both refuse a second request for
@@ -87,10 +95,11 @@ pending request, if any, before an approved one.
 **Approval.** `WeeklyXPRequest.approve(xp_data=None)` runs in a transaction: it locks
 the row, raises `ValueError` if the request is unsaved or already approved, applies any
 criteria and scenes in `xp_data`, sets `approved=True`, then locks the character row
-(`select_for_update`) and adds `total_xp()` (the count of true criteria, 1 to 5) to its
+(`select_for_update`) and adds `total_xp()` (the count of true criteria, 0 to 5) to its
 `xp`, so a concurrent award or spend is not overwritten. It returns the XP added. The
-single-request endpoints report a request approved meanwhile by another storyteller
-with a flash message.
+single-request endpoints report an already-approved request or invalid approval data
+with a flash message. A validation refusal leaves the request pending and awards no XP.
+Existing requests can still be approved when a historical enrollment is missing.
 
 | Endpoint | Caller check | Notes |
 |----------|--------------|-------|
@@ -108,9 +117,8 @@ retries once. If the retry also meets a lock conflict, the response asks the
 storyteller to try again and returns to the referring page on this site or to
 the week list.
 
-The storyteller's queue is
-`ProfileDashboard.get_unfulfilled_weekly_xp_requests_to_approve`: unapproved requests
-of characters in the user's staffed chronicles.
+`ProfileDashboard.get_unfulfilled_weekly_xp_requests_to_approve` lists unapproved
+requests for enrolled character and week pairs in the user's staffed chronicles.
 
 ### Story XP
 

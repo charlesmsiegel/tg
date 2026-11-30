@@ -10,7 +10,7 @@ from typing import Protocol
 
 from django.contrib.auth.models import User
 from django.db import models
-from django.db.models import Prefetch
+from django.db.models import Exists, OuterRef, Prefetch
 
 from characters.models.core.character import Character
 from characters.models.mage.mage import Mage
@@ -170,14 +170,12 @@ class ProfileDashboard:
 
     def get_unfulfilled_weekly_xp_requests_to_approve(self):
         char_list = Character.objects.for_user_chronicles(self.profile.user)
-        char_week_pairs = Week.characters.through.objects.filter(
-            charactermodel_id__in=char_list
-        ).values_list("charactermodel_id", "week_id")
+        enrollment = Week.characters.through.objects.filter(
+            charactermodel_id=OuterRef("character_id"), week_id=OuterRef("week_id")
+        )
         result_pairs = list(
             WeeklyXPRequest.objects.filter(
-                approved=False,
-                character_id__in=[character for character, _week in char_week_pairs],
-                week_id__in=[week for _character, week in char_week_pairs],
+                Exists(enrollment), approved=False, character__in=char_list
             ).values_list("character_id", "week_id")
         )
         if not result_pairs:

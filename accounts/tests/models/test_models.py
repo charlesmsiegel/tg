@@ -687,3 +687,15 @@ class TestUnfulfilledWeeklyXPRequestsToApprove(TestCase):
 
         results = self.st_user.profile.get_unfulfilled_weekly_xp_requests_to_approve()
         self.assertEqual(len(results), 0)
+
+    def test_enrollment_matches_the_character_and_week_as_a_pair(self):
+        other = Human.objects.create(
+            name="Other participant", owner=self.player, chronicle=self.chronicle, status="App"
+        )
+        self.week_old.characters.add(other)
+        WeeklyXPRequest.objects.create(character=self.character, week=self.week_old)
+        WeeklyXPRequest.objects.create(character=other, week=self.week_old)
+
+        results = self.st_user.profile.get_unfulfilled_weekly_xp_requests_to_approve()
+
+        self.assertEqual(results, [(other, self.week_old)])

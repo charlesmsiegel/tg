@@ -154,26 +154,32 @@ checkbox per `scene.characters.player_characters()`) and posts it to
 
 ### Weekly XP
 
-`Scene.close()` marks a scene finished and adds its characters to the `Week` ending on the
-Sunday on or after the scene's last post (`get_next_sunday`), creating the week if needed.
-For each `(character, week)` pair:
+`Scene.close()` atomically marks a scene finished and adds its characters to the `Week`
+ending on the Sunday on or after its latest post timestamp's date, using today's date
+if it has no posts. `Week.characters` is the authoritative membership used by the
+dashboard and the week page. Dated scenes determine the evidence that can be selected.
+For each enrolled player character and week:
 
 1. The owner files a `WeeklyXPRequest` from their profile (`accounts:weekly_xp_request`,
    `WeeklyXPRequestView`, owner only). `WeeklyXPRequestForm.player_save()` always sets
    `finishing=True`; the player may also claim `learning`, `rp`, `focus` and
-   `standingout`, each of which needs a finished scene of that week
-   (`WeeklyXPRequest.clean()` and the form's `clean()`). A character has at most one
+   `standingout`, each of which needs a finished scene from that week in which
+   the character played. `WeeklyXPRequest.CRITERIA` pairs those claims with their
+   scene fields, and model validation reports a missing scene on its field.
+   A character has at most one
    request per week (unique constraint `unique_weekly_xp_request`).
 2. The ST reviews it (`accounts:weekly_xp_approval`, `WeeklyXPApprovalView`), may change
    the categories, and saves. The approver must pass `require_spending_approver` (see
    [Deciding a spend](#deciding-a-spend)). `WeeklyXPRequest.approve()` locks the request,
-   raises `ValueError` if it is already approved (the views report it), sets `approved`,
-   and adds `total_xp()` (1 XP per true category) to the character under a row lock.
+   raises `ValueError` if it is already approved, sets `approved`, and adds `total_xp()`
+   (1 XP per true criterion) to the character under a row lock. An invalid approval
+   leaves the request pending and awards no XP. Existing requests remain eligible
+   for review when historical enrollment is missing.
 
-The management command `process_weekly_xp` can create the week, record its
-participating non-NPC characters on `Week.characters`, and create a finishing-only
-request for each, optionally approving them through `WeeklyXPRequest.approve()`
-(`--auto-approve`); see [Management commands](../reference/management-commands.md).
+The `process_weekly_xp` management command creates the week if needed and uses its
+stored enrollments to file missing finishing-only requests. With `--auto-approve`,
+it approves each new request through `WeeklyXPRequest.approve()`.
+See [Management commands](../reference/management-commands.md#process_weekly_xp).
 
 ### Story XP
 

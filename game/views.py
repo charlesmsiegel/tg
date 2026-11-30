@@ -548,9 +548,14 @@ class WeekDetailView(LoginRequiredMixin, DetailView):
             self.object.finished_scenes().with_location(), self.request.user
         )
         visible_scene_ids = context["finished_scenes"].values("pk")
-        context["weekly_characters"] = (
-            self.object.weekly_characters().filter(scenes__pk__in=visible_scene_ids).distinct()
-        )
+        weekly_characters = self.object.weekly_characters()
+        if not context["can_manage_global_records"]:
+            weekly_characters = weekly_characters.filter(
+                Q(owner=self.request.user)
+                | Q(chronicle__in=staffed_chronicles(self.request.user))
+                | Q(scenes__pk__in=visible_scene_ids)
+            ).distinct()
+        context["weekly_characters"] = weekly_characters
 
         # Get XP requests for this week
         context["xp_requests"] = filter_private_records(
@@ -707,10 +712,13 @@ class WeeklyXPRequestApproveView(LoginRequiredMixin, View):
         if form.is_valid():
             try:
                 form.st_save()
-            except ValueError:
+            except WeeklyXPAlreadyApproved:
                 # Approved by another storyteller after the check above (approve() locks
                 # the row and re-checks).
                 messages.warning(request, "This XP request has already been approved.")
+                return redirect("game:weekly_xp_request:detail", pk=xp_request.pk)
+            except ValidationError as exc:
+                messages.error(request, " ".join(exc.messages))
                 return redirect("game:weekly_xp_request:detail", pk=xp_request.pk)
             messages.success(
                 request,

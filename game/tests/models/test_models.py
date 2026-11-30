@@ -9,7 +9,7 @@ Tests cover:
 - Week and XP request edge cases
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import patch
 
 from django.conf import settings
@@ -19,8 +19,9 @@ from django.core.exceptions import ValidationError
 from django.db import connection, transaction
 from django.test import RequestFactory, TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
-from django.utils.timezone import now
+from django.utils.timezone import now, override
 
+from accounts.dashboard import ProfileDashboard
 from characters.models.core import Human
 from core.constants import GameLine, XPApprovalStatus
 from core.models import CharacterTemplate
@@ -1306,6 +1307,106 @@ class TestWeekModel(TestCase):
         weeks = list(Week.objects.all())
         self.assertEqual(weeks, [week3, week2, week1])
 
+    def test_closing_without_posts_enrolls_the_same_cast_on_the_week_and_profile(self):
+        character = Human.objects.create(
+            name="Player character", owner=self.user, chronicle=self.chronicle, status="App"
+        )
+        scene = Scene.objects.create(name="Empty scene", chronicle=self.chronicle)
+        scene.add_character(character)
+        scene.close()
+        week = Week.objects.get(characters=character)
+
+        queue = ProfileDashboard(self.user.profile).get_unfulfilled_weekly_xp_requests()
+        self.assertEqual(queue, [(character, week)])
+        self.client.force_login(self.user)
+        response = self.client.get(week.get_absolute_url())
+        self.assertEqual(response.status_code, 200)
+        with self.subTest("week membership"):
+            self.assertEqual(list(week.weekly_characters()), [character])
+        with self.subTest("visible cast"):
+            self.assertEqual(list(response.context["weekly_characters"]), [character])
+        with self.subTest("filing link"):
+            self.assertEqual(response.context["characters_to_file"], [character])
+
+    def test_transcript_history_does_not_enroll_an_unrecorded_cast_member(self):
+        character = Human.objects.create(
+            name="Unenrolled character", owner=self.user, chronicle=self.chronicle, status="App"
+        )
+        played = now()
+        week = Week.objects.create(end_date=get_next_sunday(played.date()))
+        scene = Scene.objects.create(name="Legacy scene", chronicle=self.chronicle, finished=True)
+        scene.characters.add(character)
+        Post.objects.create(scene=scene, character=character, datetime_created=played)
+
+        self.assertTrue(week.finished_scenes().filter(pk=scene.pk).exists())
+        self.assertFalse(week.weekly_characters().exists())
+
+    def test_close_uses_the_same_local_sunday_as_the_scene_catalog(self):
+        character = Human.objects.create(name="Player", owner=self.user, chronicle=self.chronicle)
+        scene = Scene.objects.create(name="Late Sunday scene", chronicle=self.chronicle)
+        scene.add_character(character)
+        Post.objects.create(
+            scene=scene,
+            character=character,
+            datetime_created=datetime(2026, 9, 28, 3, tzinfo=timezone.utc),
+        )
+
+        with override("America/Los_Angeles"):
+            scene.close()
+
+            week = Week.objects.get(characters=character)
+            self.assertEqual(week.end_date, date(2026, 9, 27))
+            self.assertTrue(week.finished_scenes().filter(pk=scene.pk).exists())
+
+    def test_scoped_storyteller_sees_enrollment_without_a_visible_transcript(self):
+        storyteller = User.objects.create_user("storyteller")
+        self.chronicle.head_st = storyteller
+        self.chronicle.save(update_fields=["head_st"])
+        week = Week.objects.create(end_date=date(2024, 1, 14))
+        character = Human.objects.create(
+            name="Legacy participant", owner=self.user, chronicle=self.chronicle, status="App"
+        )
+        week.characters.add(character)
+        WeeklyXPRequest.objects.create(week=week, character=character)
+
+        queue = ProfileDashboard(
+            storyteller.profile
+        ).get_unfulfilled_weekly_xp_requests_to_approve()
+        self.assertEqual(queue, [(character, week)])
+        self.client.force_login(storyteller)
+        response = self.client.get(week.get_absolute_url())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(response.context["weekly_characters"]), [character])
+
+        self.client.force_login(User.objects.create_user("unrelated-reader"))
+        response = self.client.get(week.get_absolute_url())
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["weekly_characters"].exists())
+
+    def test_closing_a_stale_scene_preserves_an_awarded_xp_flag(self):
+        scene = Scene.objects.create(name="Scene", chronicle=self.chronicle)
+        Scene.objects.filter(pk=scene.pk).update(xp_given=True)
+
+        scene.close()
+
+        scene.refresh_from_db()
+        self.assertTrue(scene.finished)
+        self.assertTrue(scene.xp_given)
+
+    def test_close_rolls_back_enrollment_if_the_scene_cannot_be_saved(self):
+        character = Human.objects.create(name="Player", owner=self.user, chronicle=self.chronicle)
+        scene = Scene.objects.create(name="Scene", chronicle=self.chronicle)
+        scene.add_character(character)
+
+        with patch.object(Scene, "save", side_effect=ValueError("Couldn't save scene")):
+            with self.assertRaisesMessage(ValueError, "Couldn't save scene"):
+                scene.close()
+
+        self.assertFalse(Week.objects.filter(characters=character).exists())
+        self.assertFalse(scene.finished)
+        scene.refresh_from_db()
+        self.assertFalse(scene.finished)
+
 
 class TestJournalModel(TestCase):
     """Comprehensive tests for the Journal model."""
@@ -1768,7 +1869,7 @@ class TestPostModel(TestCase):
         self.assertIn("datetime_created", post_admin.get_readonly_fields(request))
 
     def test_weekly_enrollment_uses_the_greatest_post_timestamp(self):
-        latest = now() - timedelta(days=7)
+        latest = datetime(2026, 9, 25, 20, tzinfo=timezone.utc)
         self.scene.characters.add(self.character)
         Post.objects.create(scene=self.scene, character=self.character, datetime_created=latest)
         Post.objects.create(
@@ -1780,7 +1881,7 @@ class TestPostModel(TestCase):
         self.scene.close()
 
         week = Week.objects.get()
-        self.assertEqual(week.end_date, get_next_sunday(latest.date()))
+        self.assertEqual(week.end_date, date(2026, 9, 27))
         self.assertQuerySetEqual(week.characters.all(), [self.character])
         self.assertQuerySetEqual(week.finished_scenes(), [self.scene])
 

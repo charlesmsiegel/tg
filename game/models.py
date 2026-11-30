@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from django.apps import apps
 from django.conf import settings
@@ -10,6 +10,7 @@ from django.db.models.functions import Coalesce, Greatest
 from django.urls import reverse
 from django.utils.functional import cached_property
 from django.utils.timezone import (  # ensure timezone-aware now if using TIME_ZONE settings
+    localdate,
     make_aware,
     now,
 )
@@ -370,16 +371,14 @@ class Week(ValidatedSaveMixin, models.Model):
         )
 
     def weekly_characters(self):
-        """Get all characters who participated in scenes this week.
-
-        Optimized to avoid N+1 query issues by prefetching owner and chronicle.
-        """
-        scene_ids = self.finished_scenes().values_list("id", flat=True)
+        """Player characters enrolled for this week, with their owner and chronicle."""
+        characters = apps.get_model("characters", "Character").objects
+        if self._state.adding:
+            return characters.none()
         return (
-            apps.get_model("characters", "Human")
-            .objects.filter(scenes__id__in=scene_ids, npc=False)
+            characters.player_characters()
+            .filter(pk__in=self.characters.values("pk"))
             .select_related("owner", "chronicle")
-            .distinct()
             .order_by("name")
         )
 
@@ -488,19 +487,30 @@ class Scene(models.Model):
     def get_absolute_url(self):
         return reverse("game:scene", kwargs={"pk": self.pk})
 
+    @transaction.atomic
     def close(self):
-        self.finished = True
+        if self.pk is None or self._state.adding:
+            raise ValueError("Save the scene before closing it.")
+        scene = (
+            type(self)
+            .objects.select_for_update(no_key=connection.features.has_select_for_no_key_update)
+            .only("finished")
+            .get(pk=self.pk)
+        )
+        if scene.finished:
+            self.finished = True
+            return
+
         latest_post_time = Post.objects.filter(scene=self).aggregate(
             latest=Max("datetime_created")
         )["latest"]
-        from_date = latest_post_time.date() if latest_post_time is not None else date.today()
+        sunday_date = get_next_sunday(localdate(latest_post_time))
+        week, _ = Week.objects.get_or_create(end_date=sunday_date)
+        week.characters.add(*self.characters.values_list("pk", flat=True))
 
-        sunday_date = get_next_sunday(from_date)
-
-        week, created = Week.objects.get_or_create(end_date=sunday_date)
-        week.characters.add(*self.characters.all())
-
-        self.save()
+        scene.finished = True
+        scene.save(update_fields=["finished"])
+        self.finished = True
 
     def total_characters(self):
         return self.characters.count()
@@ -841,6 +851,14 @@ class WeeklyXPAlreadyApproved(ValueError):
 
 
 class WeeklyXPRequest(ValidatedSaveMixin, models.Model):
+    CRITERIA = (
+        ("finishing", None, "finishing"),
+        ("learning", "learning_scene", "learning"),
+        ("rp", "rp_scene", "RP"),
+        ("focus", "focus_scene", "focus"),
+        ("standingout", "standingout_scene", "standing out"),
+    )
+
     week = models.ForeignKey(Week, on_delete=models.SET_NULL, null=True)
     character = models.ForeignKey("characters.CharacterModel", on_delete=models.SET_NULL, null=True)
     finishing = models.BooleanField(default=True)
@@ -879,26 +897,27 @@ class WeeklyXPRequest(ValidatedSaveMixin, models.Model):
     def __str__(self):
         return f"{self.character.name} request for {self.week}"
 
+    @classmethod
+    def criterion_fields(cls):
+        claims = [criterion for criterion, _, _ in cls.CRITERIA]
+        scenes = [scene for _, scene, _ in cls.CRITERIA if scene]
+        return (*claims, *scenes)
+
     def clean(self):
         """Validate that scenes are provided when XP is claimed for those categories."""
         super().clean()
         errors = {}
-        if self.learning and not self.learning_scene:
-            errors["learning_scene"] = "Learning scene required when learning XP is claimed"
-        if self.rp and not self.rp_scene:
-            errors["rp_scene"] = "RP scene required when RP XP is claimed"
-        if self.focus and not self.focus_scene:
-            errors["focus_scene"] = "Focus scene required when focus XP is claimed"
-        if self.standingout and not self.standingout_scene:
-            errors["standingout_scene"] = (
-                "Standing out scene required when standing out XP is claimed"
-            )
+        for criterion, scene, label in self.CRITERIA:
+            if scene and getattr(self, criterion) and getattr(self, f"{scene}_id") is None:
+                errors[scene] = (
+                    f"{label[0].upper()}{label[1:]} scene required when {label} XP is claimed"
+                )
         if errors:
             raise ValidationError(errors)
 
     def total_xp(self):
         """Calculate total XP for this request."""
-        return sum([self.finishing, self.learning, self.rp, self.focus, self.standingout])
+        return sum(getattr(self, criterion) for criterion, _, _ in self.CRITERIA)
 
     @transaction.atomic
     def approve(self, xp_data=None):
@@ -906,8 +925,7 @@ class WeeklyXPRequest(ValidatedSaveMixin, models.Model):
         Approve this XP request and award XP to the character atomically.
 
         Args:
-            xp_data: Optional dict with XP category values to update before approval.
-                     Keys can be: finishing, learning, rp, focus, standingout.
+            xp_data: Optional changes to the declared criteria and paired scene fields.
 
         Returns:
             The total XP awarded.
@@ -924,17 +942,7 @@ class WeeklyXPRequest(ValidatedSaveMixin, models.Model):
 
         # Update XP categories and scene fields if provided
         if xp_data:
-            for field in [
-                "finishing",
-                "learning",
-                "learning_scene",
-                "rp",
-                "rp_scene",
-                "focus",
-                "focus_scene",
-                "standingout",
-                "standingout_scene",
-            ]:
+            for field in self.criterion_fields():
                 if field in xp_data:
                     setattr(locked, field, xp_data[field])
 

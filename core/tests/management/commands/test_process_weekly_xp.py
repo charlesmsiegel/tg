@@ -1,13 +1,13 @@
 """Tests for the process_weekly_xp management command."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from io import StringIO
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.test import TestCase
-from django.utils.timezone import make_aware
+from django.utils.timezone import make_aware, override
 
 from accounts.dashboard import ProfileDashboard
 from characters.models.core.human import Human
@@ -22,8 +22,8 @@ class ProcessWeeklyXPTests(TestCase):
         self.staff = User.objects.create_user("staff", password="x", is_staff=True)
         player = User.objects.create_user("player", password="x")
         self.character = Human.objects.create(name="Player Character", owner=player)
-        scene = Scene.objects.create(name="Played", finished=True)
-        scene.characters.add(self.character)
+        scene = Scene.objects.create(name="Played")
+        scene.add_character(self.character)
         Post.objects.create(
             scene=scene,
             character=self.character,
@@ -31,6 +31,8 @@ class ProcessWeeklyXPTests(TestCase):
             message="Done.",
             datetime_created=make_aware(datetime(2026, 9, 25, 20, 0)),
         )
+        scene.close()
+        self.week = Week.objects.get(end_date=WEEK_ENDING)
 
     def run_command(self, *args):
         out = StringIO()
@@ -39,10 +41,10 @@ class ProcessWeeklyXPTests(TestCase):
         )
         return out.getvalue()
 
-    def test_new_week_records_its_characters(self):
+    def test_creates_a_request_for_an_enrolled_character(self):
         self.run_command()
-        week = Week.objects.get(end_date=WEEK_ENDING)
-        self.assertEqual(list(week.characters.all()), [self.character])
+        self.assertEqual(list(self.week.characters.all()), [self.character])
+        self.assertTrue(WeeklyXPRequest.objects.filter(week=self.week, character=self.character))
 
     def test_created_request_reaches_the_storyteller_queue(self):
         self.run_command()
@@ -50,11 +52,21 @@ class ProcessWeeklyXPTests(TestCase):
         queue = ProfileDashboard(self.staff.profile).get_unfulfilled_weekly_xp_requests_to_approve()
         self.assertEqual(queue, [(self.character, week)])
 
-    def test_existing_week_gains_missing_characters(self):
-        week = Week.objects.create(end_date=WEEK_ENDING)
+    def test_scene_history_does_not_add_to_an_existing_enrollment(self):
+        other = Human.objects.create(name="Not enrolled", owner=self.character.owner)
+        scene = Scene.objects.create(name="Legacy", finished=True)
+        scene.characters.add(other)
+        Post.objects.create(
+            scene=scene,
+            character=other,
+            datetime_created=make_aware(datetime(2026, 9, 25, 20, 0)),
+        )
+
         self.run_command()
-        self.assertEqual(list(week.characters.all()), [self.character])
-        self.assertTrue(WeeklyXPRequest.objects.filter(week=week, character=self.character))
+
+        self.assertTrue(self.week.finished_scenes().filter(pk=scene.pk).exists())
+        self.assertEqual(list(self.week.characters.all()), [self.character])
+        self.assertFalse(WeeklyXPRequest.objects.filter(week=self.week, character=other).exists())
 
     def test_auto_approve_awards_xp_through_the_request(self):
         xp_before = self.character.xp
@@ -67,7 +79,7 @@ class ProcessWeeklyXPTests(TestCase):
     def test_dry_run_writes_nothing(self):
         output = self.run_command("--dry-run")
         self.assertIn("Would create XP request for Player Character", output)
-        self.assertFalse(Week.objects.exists())
+        self.assertEqual(Week.objects.count(), 1)
         self.assertFalse(WeeklyXPRequest.objects.exists())
 
     def test_rerun_skips_existing_requests(self):
@@ -91,3 +103,23 @@ class DefaultWeekEndingTests(TestCase):
         with patch("core.management.commands.process_weekly_xp.now", return_value=today):
             call_command("process_weekly_xp", stdout=StringIO())
         self.assertTrue(Week.objects.filter(end_date=date(2026, 9, 27)).exists())
+
+    def test_default_does_not_advance_to_sunday_while_locally_still_saturday(self):
+        today = datetime(2026, 9, 27, 3, tzinfo=timezone.utc)
+        with (
+            override("America/Los_Angeles"),
+            patch("core.management.commands.process_weekly_xp.now", return_value=today),
+        ):
+            call_command("process_weekly_xp", stdout=StringIO())
+
+        self.assertEqual(list(Week.objects.values_list("end_date", flat=True)), [date(2026, 9, 20)])
+
+    def test_dry_run_does_not_create_a_missing_week(self):
+        call_command(
+            "process_weekly_xp",
+            "--week-ending",
+            WEEK_ENDING.isoformat(),
+            "--dry-run",
+            stdout=StringIO(),
+        )
+        self.assertFalse(Week.objects.exists())
