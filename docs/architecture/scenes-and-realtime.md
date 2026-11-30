@@ -91,7 +91,7 @@ consumer and the HTTP fallback both use it:
 `create_post()` reports a storyteller note as "Message sent to the storyteller."
 It converts malformed commands to `ActionFailed` with the parser's user-facing
 notice. A successful transcript post calls
-`broadcast(scene.pk, POST_CREATED, post_id=post.pk)`.
+`broadcast` with `POST_CREATED`, the post id and its same-scene predecessor id.
 
 ## Dice commands and the roll strip
 
@@ -243,7 +243,7 @@ handshake reaches the browser as code 1006, which the ws extension retries forev
 | Close code | When |
 |------------|------|
 | `4400` (`CLOSE_OUTDATED`) | The query string is not `v=2` (a page from an older protocol) |
-| `4403` (`CLOSE_DENIED`) | The scene is missing or the viewer cannot read it (`can_view_scene`); also sent later if the viewer loses access |
+| `4403` (`CLOSE_DENIED`) | The scene is missing or excluded by `filter_scenes`. Also sent later if the viewer loses access. |
 | `1000` (`CLOSE_NORMAL`) | After the scene closes |
 
 Otherwise the connection joins the channel group `scene_<id>` (`scene_chat.group_name`).
@@ -259,9 +259,9 @@ The client sends JSON text frames; binary frames, invalid JSON and frames larger
   reply is a fresh message-field region and a notice; the post itself arrives through its
   broadcast, like everyone else's.
 - `{"action": "sync", "after": <post id>}` (a JSON number) returns the posts after that id.
-  `scene-chat.js` sends it on every (re)connect with the highest post id on the page, so
-  posts made while the socket was down are filled in. If more than 100 posts were missed
-  the reply is a notice with a reload link instead.
+  A nonempty reply carries the requested cursor as `data-scene-sync-after` on the
+  posts wrapper. If more than 100 posts were missed, the reply is a notice with a reload
+  link and no sync acknowledgment.
 
 ### Group events carry ids, not markup
 
@@ -271,17 +271,15 @@ channel-layer failure is caught and logged on `game.scene_chat` without failing 
 
 | Event type | Data | Sent by | Consumer handler |
 |------------|------|---------|------------------|
-| `scene.post` (`POST_CREATED`) | `post_id` | `create_post` | `scene_post` |
+| `scene.post` (`POST_CREATED`) | `post_id`, `previous_post_id` in the same scene (`0` if none) | `create_post` | `scene_post` |
 | `scene.characters` (`CHARACTER_JOINED`) | `character_id` | `SceneAddCharacterView` | `scene_characters` |
 | `scene.closed` (`SCENE_CLOSED`) | none | `SceneCloseView` | `scene_closed` |
 
-Each connection re-reads the scene and re-checks `can_view_scene` for its own viewer on
-every event, then renders the HTML for that viewer: `game/scene/ws/_posts.html` (the new
-posts, appended out of band to `#posts-container`, rendered with the viewer's id so "you"
-markers are right), `_cast.html` and the viewer's own form fields for a join, and
-`ws/_closed.html` plus a notice for a close. Because the event holds only ids, one viewer's
-rendering never reaches another connection, and a viewer who has lost access is
-disconnected with 4403 instead of receiving the post.
+Each connection fetches the scene through `filter_scenes` in one fresh query for every
+event. The consumer renders `game/scene/ws/_posts.html` with the viewer's id for the
+"you" markers, `_cast.html` and the viewer's own form fields for a join, or
+`ws/_closed.html` and a notice for a close. A viewer who has lost access is disconnected
+with 4403 before rendering.
 
 `_post.html` never reads `request`, so the page and the consumer render identical markup.
 
@@ -291,6 +289,12 @@ disconnected with 4403 instead of receiving the post.
 
 - shows the connection state (`#connection-status`) and the message for the close codes
   above;
+- requests `sync` on connection, when the document becomes visible and every 30 seconds
+  while visible on an open socket;
+- checks the preceding same-scene post id on each broadcast. If that post is ahead of
+  the displayed cursor, the client shows the broadcast and requests sync from a separate
+  repair cursor before the gap. It keeps that cursor across reconnects until a sync
+  reply starts at or before it and reaches the highest broadcast received during repair;
 - drops a post already on the page (a sync reply and a broadcast can carry the same post)
   and inserts posts in id order;
 - folds consecutive posts by the same speaker into one turn, scrolls to the newest post or

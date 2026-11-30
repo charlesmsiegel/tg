@@ -89,15 +89,19 @@ HTTP fallback.
 
 ### `sync`
 
-Sent by `scene-chat.js` on every (re)connect with the highest post id on the page:
+Sent by `scene-chat.js` on reconnect and while checking for missed broadcasts.
+The `after` cursor is the latest displayed post unless a known gap needs repair.
+In that case it stays at the last post before the gap.
 
 ```json
 {"action": "sync", "after": 431}
 ```
 
-`after` must be a JSON number (a string is an error). The consumer replies with the
-posts after that id (`selectors.scene_posts_after`, up to 100). If more than 100 were
-missed, it sends an informational notice with a "Reload the scene" link instead.
+`after` must be a JSON number (a string is an error). A nonempty reply carries the
+posts after that id (`selectors.scene_posts_after`, up to 100) and repeats the
+requested cursor on its wrapper as `data-scene-sync-after`. An empty result sends
+no frame. If more than 100 posts were missed, the consumer sends an informational
+notice with a "Reload the scene" link and no sync acknowledgment.
 
 Any other `action` gets "Unknown action.". An unexpected exception is logged and
 answered with "Could not process message.".
@@ -110,18 +114,21 @@ channel layer, so no event describes a row that may still roll back. A channel-l
 failure is caught and logged with its traceback on the `game.scene_chat` logger (so it
 reaches the `game` log handlers in every environment) without failing the action.
 
-Events carry ids, never markup. Each consumer re-checks its own viewer with
-`visible_scene()` (`can_view_scene`) and renders the event for that viewer, so a
-rendering meant for one user never reaches another connection, and a viewer who has
-lost access is closed with `4403`.
+Events carry ids. For each event, `visible_scene()` fetches the scene with the
+`filter_scenes()` audience filter in the same query. Scene visibility, cast membership
+and chronicle roles are checked fresh for the connected viewer. Each consumer renders
+its own reply and closes with `4403` if the viewer has lost access.
 
 | Event type | Sent by | Data | Consumer method | Sends |
 |------------|---------|------|-----------------|-------|
-| `scene.post` | `scene_chat.create_post` (HTTP and socket posts) | `post_id` | `scene_post` | `ws/_posts.html` with the post, appended to `#posts-container` |
+| `scene.post` | `scene_chat.create_post` (HTTP and socket posts) | `post_id`, `previous_post_id` | `scene_post` | `ws/_posts.html` with the post, appended to `#posts-container` |
 | `scene.characters` | `actions.SceneAddCharacterView` | `character_id` | `scene_characters` | A "<name> joined the scene." notice and the refreshed `_cast.html`; for signed-in viewers of an open scene, the refreshed add-character select and, for the character's owner, the post-as select |
 | `scene.closed` | `actions.SceneCloseView` | none | `scene_closed` | `ws/_closed.html` (replaces the composer, clears the cover actions, sets the badge to "Closed") and a notice, then closes with `1000` |
 
 Channels maps a type such as `scene.post` to the method `scene_post`.
+The predecessor id is the immediately preceding post in that scene, or `0` for its
+first post. Other scenes can use intervening ids. The consumer calculates the
+predecessor for events from older workers that omit it.
 
 ### Read markers on delivery
 
@@ -139,7 +146,7 @@ extension swaps into the page by id. Keep these ids stable (the comment at the t
 
 | Template | Target |
 |----------|--------|
-| `game/scene/ws/_posts.html` | `beforeend:#posts-container` |
+| `game/scene/ws/_posts.html` | `beforeend:#posts-container`. The wrapper carries `data-scene-previous-post-id` for a broadcast or `data-scene-sync-after` for a nonempty sync reply. |
 | `game/scene/ws/_notice.html` | `#scene-chat-notice` (inner HTML; empty clears it) |
 | `game/scene/ws/_closed.html` | `#scene-actions`, `#scene-cover-actions`, `#scene-live-badge` |
 | `game/scene/_post_message_fields.html` | `#post-message-fields` |
@@ -156,11 +163,18 @@ markup. It:
 
 - shows the connection state in `#connection-status` from the `htmx:wsConnecting`,
   `wsOpen` and `wsClose` events, using the close-code texts above;
-- sends `sync` on every `htmx:wsOpen`;
+- sends `sync` on every `htmx:wsOpen`, when the document becomes visible, and
+  every 30 seconds while the document is visible and the socket is open. This
+  recovers the latest missed broadcast even if no newer one arrives;
 - posts the form over plain HTTP (`form.submit()` to `game:scene_post`) while the socket
   is down, instead of queueing the message;
 - disables the Post button until the reply containing the notice region arrives;
-- drops a post that is already on the page and inserts out-of-order posts by id
+- uses each broadcast's predecessor id to detect a gap. If the predecessor is
+  ahead of the displayed cursor, the client keeps the broadcast on screen and
+  requests `sync` from a separate repair cursor before the gap. That cursor survives
+  reconnects. It clears once a sync reply starts at or before the repair cursor and
+  reaches the highest broadcast received during the repair;
+- drops a post already on the page and inserts out-of-order posts by id
   (`htmx:oobBeforeSwap`), since a `sync` reply and a broadcast can carry the same post;
 - groups consecutive posts by the same speaker into one turn (`is-cont`) after each
   swap, restarting at the unread divider;

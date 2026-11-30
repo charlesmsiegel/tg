@@ -30,7 +30,7 @@ from core.actions import ActionFailed
 from game import scene_chat
 from game.forms import AddCharForm, PostForm
 from game.models import Scene, UserSceneReadStatus
-from game.security import can_view_scene
+from game.security import filter_scenes
 from game.selectors import scene_cast, scene_post, scene_posts_after
 from game.text import straighten_quotes
 
@@ -177,13 +177,13 @@ class SceneChatConsumer(ScopedWebsocketConsumer):
                 level="info",
                 reload_url=scene.get_absolute_url(),
             )
-        return self.render_posts(scene, posts)
+        return self.render_posts(scene, posts, sync_after=after)
 
     # Group events ----------------------------------------------------------
 
     async def scene_post(self, event):
         """A post was committed."""
-        await self.deliver(await self.post_html(event["post_id"]))
+        await self.deliver(await self.post_html(event["post_id"], event.get("previous_post_id")))
 
     async def scene_characters(self, event):
         """A character joined the scene."""
@@ -199,12 +199,16 @@ class SceneChatConsumer(ScopedWebsocketConsumer):
         await self.close(code=CLOSE_NORMAL)
 
     @database_sync_to_async
-    def post_html(self, post_id):
+    def post_html(self, post_id, previous_post_id=None):
         scene = self.visible_scene()
         if scene is None:
             return None
         post = scene_post(scene, post_id)
-        return self.render_posts(scene, [post]) if post is not None else ""
+        if post is None:
+            return ""
+        if previous_post_id is None:  # A broadcast from an older worker.
+            previous_post_id = scene_chat.previous_post_id(scene, post.pk)
+        return self.render_posts(scene, [post], previous_post_id=previous_post_id)
 
     @database_sync_to_async
     def characters_html(self, character_id):
@@ -251,12 +255,8 @@ class SceneChatConsumer(ScopedWebsocketConsumer):
 
     def visible_scene(self):
         """The scene if this viewer may still read it (checked on every event)."""
-        scene = (
-            Scene.objects.select_related("chronicle", "location").filter(pk=self.scene_id).first()
-        )
-        if scene is None or not can_view_scene(self.user, scene):
-            return None
-        return scene
+        scenes = Scene.objects.select_related("chronicle", "location").filter(pk=self.scene_id)
+        return filter_scenes(scenes, self.user).first()
 
     @database_sync_to_async
     def can_view(self):
@@ -294,7 +294,7 @@ class SceneChatConsumer(ScopedWebsocketConsumer):
     def add_characters(self, scene):
         return list(AddCharForm(user=self.user, scene=scene).fields["character_to_add"].queryset)
 
-    def render_posts(self, scene, posts):
+    def render_posts(self, scene, posts, *, previous_post_id=None, sync_after=None):
         """New posts for this viewer, who has now seen them. Their read marker moves
         unless unread posts before these are still unloaded on their page."""
         if not posts:
@@ -304,7 +304,13 @@ class SceneChatConsumer(ScopedWebsocketConsumer):
                 scene, self.viewer_id, posts[-1], shown_from=posts[0]
             )
         return render_to_string(
-            "game/scene/ws/_posts.html", {"posts": posts, "viewer_id": self.viewer_id}
+            "game/scene/ws/_posts.html",
+            {
+                "posts": posts,
+                "viewer_id": self.viewer_id,
+                "previous_post_id": previous_post_id,
+                "sync_after": sync_after,
+            },
         )
 
     @staticmethod

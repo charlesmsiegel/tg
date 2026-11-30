@@ -8,6 +8,7 @@ broadcast, which is how these tests create "missed" posts. Needs the
 skip without them. Never run ``playwright install``.
 """
 
+import json
 import os
 import socket
 import subprocess
@@ -203,6 +204,26 @@ class SceneChatBrowserTests(TransactionTestCase):
             scene=self.scene, character=self.narrator, display_name="Narrator", message=text
         )
 
+    def track_sync_requests(self, page, *, hold_first_repair=False):
+        connections, cursors = [], []
+
+        def proxy(ws):
+            connections.append(ws)
+            server = ws.connect_to_server()
+
+            def forward(message):
+                payload = json.loads(message)
+                if payload.get("action") == "sync":
+                    cursors.append(payload["after"])
+                    if hold_first_repair and len(cursors) == 2:
+                        return
+                server.send(message)
+
+            ws.on_message(forward)
+
+        page.route_web_socket("**/ws/scene/**", proxy)
+        return connections, cursors
+
     # Tests -----------------------------------------------------------------
 
     def test_a_post_from_one_player_appears_for_the_other(self):
@@ -304,10 +325,19 @@ class SceneChatBrowserTests(TransactionTestCase):
         self.open(bob)
         self.say(alice, "First")
         self.wait_for_post(bob, "First")
-        late = self.create_post("Late")  # committed before Second, delivered after it
-        self.say(alice, "Second")
+        first = Post.objects.get(scene=self.scene)
+        late = self.create_post("Late")
+        second = self.create_post("Second")
+
+        # A sync frame has no predecessor marker. Deliver Second ahead of Late
+        # to exercise insertion into the middle of posts already on the page.
+        routes[0].send(
+            render_to_string(
+                "game/scene/ws/_posts.html", {"posts": [scene_post(self.scene, second.pk)]}
+            )
+        )
         self.wait_for_post(bob, "Second")
-        first, second = Post.objects.exclude(pk=late.pk).order_by("pk")
+        self.assertEqual(self.post_ids(bob), [first.pk, second.pk])
 
         # One frame with a post Bob already has and the late one, as a sync
         # reply racing a broadcast would deliver them.
@@ -318,6 +348,119 @@ class SceneChatBrowserTests(TransactionTestCase):
         routes[0].send(frame)
         self.wait_for_post(bob, "Late")
         self.assertEqual(self.post_ids(bob), [first.pk, late.pk, second.pk])
+        self.assertEqual(self.errors, [])
+
+    def test_later_broadcast_recovers_a_missed_post_without_reconnecting(self):
+        alice, bob = self.browser_for(self.alice), self.browser_for(self.bob)
+        connections, cursors = self.track_sync_requests(bob)
+        self.open(alice)
+        self.open(bob)
+        self.say(alice, "Already displayed")
+        self.wait_for_post(bob, "Already displayed")
+        first = Post.objects.get(scene=self.scene)
+        missed = self.create_post("Missed broadcast")
+        self.say(alice, "Following broadcast")
+
+        self.wait_for_post(bob, "Missed broadcast")
+        self.wait_for_post(bob, "Following broadcast")
+        following = Post.objects.get(scene=self.scene, message="Following broadcast")
+        self.assertEqual(self.post_ids(bob), [first.pk, missed.pk, following.pk])
+        self.assertEqual(cursors, [0, first.pk])
+
+        elsewhere = Scene.objects.create(chronicle=self.chronicle)
+        Post.objects.create(scene=elsewhere, message="An unrelated post")
+        self.say(alice, "After an unrelated primary key")
+        self.wait_for_post(bob, "After an unrelated primary key")
+        last = Post.objects.get(scene=self.scene, message="After an unrelated primary key")
+        self.assertEqual(self.post_ids(bob), [first.pk, missed.pk, following.pk, last.pk])
+        self.assertEqual(cursors, [0, first.pk])
+        self.assertEqual(len(connections), 1)
+        self.assertEqual(self.errors, [])
+
+    def test_periodic_sync_recovers_a_missed_tail_on_an_open_socket(self):
+        alice, bob = self.browser_for(self.alice), self.browser_for(self.bob)
+        connections, cursors = self.track_sync_requests(bob)
+        bob.clock.install()
+        self.open(alice)
+        self.open(bob)
+        self.say(alice, "Already displayed")
+        self.wait_for_post(bob, "Already displayed")
+        first = Post.objects.get(scene=self.scene)
+        missed = self.create_post("Missed tail")
+        self.assertEqual(self.post_ids(bob), [first.pk])
+
+        bob.clock.fast_forward(31_000)
+
+        self.wait_for_post(bob, "Missed tail")
+        self.assertEqual(self.post_ids(bob), [first.pk, missed.pk])
+        self.assertEqual(cursors, [0, first.pk])
+
+        # Headless Chromium does not hide this page when another tab is active.
+        bob.evaluate(
+            """() => {
+                Object.defineProperty(document, 'hidden', {configurable: true, value: true});
+                document.dispatchEvent(new Event('visibilitychange'));
+            }"""
+        )
+        hidden_tail = self.create_post("Missed while hidden")
+        bob.clock.fast_forward(31_000)
+        self.assertEqual(self.post_ids(bob), [first.pk, missed.pk])
+        self.assertEqual(cursors, [0, first.pk])
+
+        bob.evaluate(
+            """() => {
+                delete document.hidden;
+                document.dispatchEvent(new Event('visibilitychange'));
+            }"""
+        )
+        self.wait_for_post(bob, "Missed while hidden")
+        self.assertEqual(self.post_ids(bob), [first.pk, missed.pk, hidden_tail.pk])
+        self.assertEqual(cursors, [0, first.pk, missed.pk])
+        self.assertEqual(len(connections), 1)
+        self.assertEqual(self.errors, [])
+
+    def test_close_while_repair_is_in_flight_keeps_delivered_post(self):
+        alice, bob = self.browser_for(self.alice), self.browser_for(self.bob)
+        connections, cursors = self.track_sync_requests(alice, hold_first_repair=True)
+        self.open(alice)
+        self.open(bob)
+        self.say(bob, "First displayed post")
+        self.wait_for_post(alice, "First displayed post")
+        first = Post.objects.get(scene=self.scene)
+        self.create_post("Missed middle post")
+        self.say(bob, "Delivered before close")
+        self.wait_until(lambda: cursors == [0, first.pk])
+        later = Post.objects.get(scene=self.scene, message="Delivered before close")
+
+        with bob.expect_navigation():
+            bob.click('button:has-text("Close scene")')
+
+        alice.wait_for_selector('[data-ws-state="closed"]', state="attached")
+        self.assertIn(later.pk, self.post_ids(alice))
+        self.assertEqual(len(connections), 1)
+        self.assertEqual(self.errors, [])
+
+    def test_reconnect_repairs_the_earlier_gap_after_a_later_post_appears(self):
+        alice, bob = self.browser_for(self.alice), self.browser_for(self.bob)
+        connections, cursors = self.track_sync_requests(bob, hold_first_repair=True)
+        self.open(alice)
+        self.open(bob)
+        self.say(alice, "First displayed post")
+        self.wait_for_post(bob, "First displayed post")
+        first = Post.objects.get(scene=self.scene)
+        missed = self.create_post("Missed before reconnect")
+        self.say(alice, "Displayed before reconnect")
+        self.wait_until(lambda: cursors == [0, first.pk])
+        self.wait_for_post(bob, "Displayed before reconnect")
+        later = Post.objects.get(scene=self.scene, message="Displayed before reconnect")
+        self.assertEqual(self.post_ids(bob), [first.pk, later.pk])
+
+        connections[0].close(code=1012, reason="Service restart")
+        self.wait_for_post(bob, "Missed before reconnect")
+
+        self.assertEqual(cursors, [0, first.pk, first.pk])
+        self.assertEqual(len(connections), 2)
+        self.assertEqual(self.post_ids(bob), [first.pk, missed.pk, later.pk])
         self.assertEqual(self.errors, [])
 
     def test_posting_falls_back_to_http_when_the_socket_is_refused(self):

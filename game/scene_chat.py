@@ -51,6 +51,14 @@ def post_cursor(value):
     return None
 
 
+def previous_post_id(scene, post_id):
+    """The predecessor in this scene's transcript, or zero at its beginning."""
+    return (
+        scene.post_set.filter(pk__lt=post_id).order_by("-pk").values_list("pk", flat=True).first()
+        or 0
+    )
+
+
 def can_post(user, scene):
     """Players post as one of their own characters in an open scene (Step 0)."""
     return bool(
@@ -82,7 +90,9 @@ def create_post(scene, form):
         raise ActionFailed(exc.user_message) from exc
     if post is None:
         return ServiceResult.ok("Message sent to the storyteller.")
-    broadcast(scene.pk, POST_CREATED, post_id=post.pk)
+    broadcast(
+        scene.pk, POST_CREATED, post_id=post.pk, previous_post_id=previous_post_id(scene, post.pk)
+    )
     return ServiceResult.ok("Post added successfully!", obj=post)
 
 
