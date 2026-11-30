@@ -16,7 +16,7 @@ subforms' classes.
 <div id="wonder_creation" class="tl-itemform">
     <div class="tl-formgrid">
         {% include "core/tl/field.html" with field=form.wonder_type label="Type" %}
-        {% include "core/tl/field.html" with field=form.rank label="Rank" %}
+        {% include "core/tl/field.html" with field=form.rank %}
         {% include "core/tl/field.html" with field=form.arete label="Arete" help="Charms and Talismans: at least the rank." %}
         <div class="tl-field--full">{% include "core/tl/field.html" with field=form.name %}</div>
         <div class="tl-field--full">{% include "core/tl/field.html" with field=form.description %}</div>

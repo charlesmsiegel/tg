@@ -134,7 +134,8 @@ class Grimoire(Wonder):
     def set_rotes(self, rotes):
         self.rotes.set(rotes)
 
-    def has_rotes(self):
+    def contents_complete(self):
+        """Return whether the contents fill exactly rank + 3 slots."""
         tot = (
             self.rotes.count()
             + self.practices.count()

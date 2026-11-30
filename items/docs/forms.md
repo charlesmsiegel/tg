@@ -100,46 +100,50 @@ these fields.
 
 Source: [`items/forms/mage/wonder.py`](../forms/mage/wonder.py).
 
-`WonderForm` is a plain `Form` that creates or edits a Charm, Artifact or Talisman
-together with its Resonance ratings and powers. It backs the Wonder create and edit
-pages and the Wonder step of Mage, MtA human and Companion character creation
-(`characters.views.mage.mage`, `mtahuman` and `companion`).
+`WonderForm` is owned by the `items` app. It creates Charms, Artifacts and Talismans
+and edits existing Wonders, including their Resonance ratings and powers. The item
+pages and the Mage, MtA human and Companion character creation steps use the same
+form. The `characters` app supplies the Effect selector, Effect and Resonance traits.
 
 ### Fields and formsets
 
 | Field | Notes |
 |-------|-------|
-| `wonder_type` | `charm`, `artifact` or `talisman`; picks the class in `wonder_classes` |
+| `wonder_type` | Chooses the class on create. On edit it displays the existing subtype and is disabled. |
 | `name`, `description` | Required |
-| `rank` | Required integer (its label reads "Arete") |
-| `arete` | Optional integer |
-| `resonance_formset` | `WonderResonanceRatingFormSet`, prefix `resonance`: an inline formset of `WonderResonanceRatingForm` rows (`resonance` as free text with autocomplete suggestions, `rating` 0–5). `clean_resonance()` `get_or_create`s the Resonance by name. |
-| `effect_formset` | `characters.forms.mage.effect.EffectCreateOrSelectFormSet`, prefix `effects`: each row selects an existing `Effect` or defines a new one from Sphere ratings |
+| `rank` | Required integer from 0 to 10, labeled "Rank" |
+| `arete` | Optional integer. The edit form fills it from subtypes that store Arete. |
+| `resonance_formset` | `WonderResonanceRatingFormSet`, prefix `resonance`. A new or changed positive rating requires a trait name. New rating values range from 0 to 5, and an existing higher rating can be kept. |
+| `effect_formset` | `WonderPowerFormSet`, prefix `effects`. Each `characters.forms.mage.effect.EffectCreateOrSelectForm` row selects an existing Effect or defines a new one from Sphere ratings. |
 
 Constructor keyword arguments: `instance` (an existing Wonder to edit) and `rank`
-(stored on the form, default 0). `is_valid()` requires the form and both formsets to
-be valid.
+(stored on the form, default 0). The instance supplies the initial name, description,
+rank, Arete, Resonance rows and selected powers. An edit must include the existing
+power rows, even when the description is the only changed value. `is_valid()` requires
+the form and both formsets to be valid.
 
 ### Validation rules (`clean()`)
 
 With `rank` as R:
 
 1. `rank` is required.
-2. Charms and Talismans need `arete`, and `arete` must be at least R.
+2. Charms and Talismans need `arete`, and `arete` must be at least R. A Periapt edit
+   also checks that its Arete covers the rank.
 3. The Resonance ratings must total at least R.
-4. A Talisman may have up to R powers; a Charm or Artifact may have one.
+4. A Charm or Artifact requires one power. A Talisman may have up to R powers.
 5. No single power may cost more than R (Charm) or 2R (Artifact, Talisman). A power's
    cost is the selected Effect's `cost()` or the sum of the Sphere ratings of a new one.
-6. Extra Resonance (total minus R), plus Arete above R (Charms and Artifacts only),
+   Blank ratings on a new Effect count as zero.
+6. Extra Resonance (total minus R), plus Arete above R for Charms, Artifacts and Periapts,
    plus the cost of every power must not exceed 3R.
 
 ### Saving
 
-`save(commit=True)` uses `instance` when given, otherwise a new object of the chosen
-class, and copies `name`, `description`, `rank` and (when set) `arete`. With
-`commit=True` it saves the Wonder, saves the Resonance formset against it, saves the
-effect formset, then sets `power` to the first effect (Charm, Artifact) or adds every
-effect to `powers` (Talisman), and saves again. It returns the Wonder.
+`save(commit=True)` updates the supplied instance or creates the chosen subtype. It
+saves the Wonder, its Resonance ratings and its power links in one transaction.
+New trait names are resolved when saving the ratings. Selecting an existing Effect
+reuses that record. An Effect created in a power row is saved separately before the
+form attaches it to the Wonder. The form returns the Wonder.
 
 Because the concrete class is known only after validation, `_WonderCreateView` calls
 `form.save(commit=False)` to get an instance before `prepare_created_object()` runs;

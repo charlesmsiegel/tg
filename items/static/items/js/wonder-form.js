@@ -86,13 +86,12 @@
         var wonderTypeSelect = document.getElementById('id_wonder_type');
         var wonderEffectAdd = document.getElementById('add-power');
         if (wonderTypeSelect && wonderEffectAdd) {
+            wonderEffectAdd.classList.toggle('d-none', wonderTypeSelect.value !== 'talisman');
             wonderTypeSelect.addEventListener('change', function() {
                 var selectedValue = this.value;
+                wonderEffectAdd.classList.toggle('d-none', selectedValue !== 'talisman');
                 if (['artifact', 'charm'].includes(selectedValue)) {
-                    wonderEffectAdd.classList.add('d-none');
                     resetEffectsFormset();
-                } else {
-                    wonderEffectAdd.classList.remove('d-none');
                 }
             });
         }

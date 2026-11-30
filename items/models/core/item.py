@@ -38,15 +38,7 @@ class DerivedBackgroundCostMixin:
         )
 
 
-class ItemQuerySet(ModelQuerySet):
-    """Custom queryset for ItemModel with chainable query patterns."""
-
-    # Inherits all methods from ModelQuerySet
-    pass
-
-
-# Create ItemModelManager from ModelManager to inherit polymorphic_ctype optimization
-ItemModelManager = ModelManager.from_queryset(ItemQuerySet)
+ItemModelManager = ModelManager.from_queryset(ModelQuerySet)
 
 
 class ItemModel(RegistryURLMixin, Model):

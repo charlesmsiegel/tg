@@ -139,6 +139,7 @@ class Node(MeritFlawBlock, LocationModel):
         return 0
 
     def filter_resonance(self, minimum=0, maximum=5, sphere=None):
+        """Return a queryset of Resonance traits by rating bounds and optional sphere."""
         all_res = Resonance.objects.all()
         if sphere is None:
             q = Q()

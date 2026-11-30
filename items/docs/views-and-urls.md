@@ -185,12 +185,13 @@ registry, so the declared policy still applies first.
 | `_ItemUpdateView` | [`views/core/item.py`](../views/core/item.py) | `EditPermissionMixin`. Scoped editors get the action's full form. Other editors, such as the owner, get `LimitedItemEditForm` (`description`, `public_info`, `image`). |
 | `_VampireArtifactCreateView` | [`views/vampire/__init__.py`](../views/vampire/__init__.py) | Form is `VampireArtifactForm`; the owner comes from `prepare_created_object()` as for other items |
 | `_VampireArtifactUpdateView` | [`views/vampire/__init__.py`](../views/vampire/__init__.py) | Scoped editors get `VampireArtifactForm`; other editors get `LimitedVampireArtifactEditForm` (`description`, `history`) |
-| `_WonderCreateView` | [`views/mage/wonder.py`](../views/mage/wonder.py) | `WonderForm` chooses the concrete class (Charm, Artifact or Talisman) only after validation, so the view builds `form.instance` with `form.save(commit=False)` before calling `prepare_created_object()` |
+| `_WonderCreateView` | [`views/mage/wonder.py`](../views/mage/wonder.py) | Builds the concrete Charm, Artifact or Talisman with `form.save(commit=False)` before `MessageMixin` sets its ownership. |
+| `_WonderUpdateView` | [`views/mage/wonder.py`](../views/mage/wonder.py) | Edits the existing subtype. Both Wonder views return model validation errors on the bound form. |
 | `_WonderDetailView`, `_ArtifactDetailView`, `_CharmDetailView`, `_PeriaptDetailView`, `_TalismanDetailView` | [`views/mage/`](../views/mage/) | Use `WonderResonanceContextMixin` from [`views/mage/resonance.py`](../views/mage/resonance.py) to add the item's `WonderResonanceRating` rows as `resonance`, ordered by Resonance name. `select_related("resonance")` loads each related name in the same query. |
 | `_GrimoireDetailView` | [`views/mage/grimoire.py`](../views/mage/grimoire.py) | Adds the practices, instruments, abilities, spheres and rotes lists, the faction's paradigms, `faction_chain` (the faction and its parents, outermost first), `year` (`abs(date_written)`) and `contents` |
 
 `grimoire_contents(rank, is_primer, practices, spheres, abilities, rotes)` in
-[`views/mage/grimoire.py`](../views/mage/grimoire.py) turns the `Grimoire.has_rotes()`
+[`views/mage/grimoire.py`](../views/mage/grimoire.py) turns the `Grimoire.contents_complete()`
 rule into the header numbers, a state (`complete`, `under` or `over`) and one cell per
 slot in `CONTENTS_ORDER` (Primer, Practices, Spheres, Abilities, Rotes). Cells past
 `rank + 3` are marked `over`.

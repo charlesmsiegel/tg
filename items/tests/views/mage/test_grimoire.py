@@ -15,7 +15,7 @@ from items.views.mage.grimoire import faction_chain, grimoire_contents
 
 
 class GrimoireContentsTest(SimpleTestCase):
-    """grimoire_contents mirrors Grimoire.has_rotes: rotes + practices + spheres +
+    """grimoire_contents mirrors Grimoire.contents_complete: rotes + practices + spheres +
     abilities (+1 for a primer) against rank + 3."""
 
     def test_complete_grimoire_fills_every_slot_in_order(self):
@@ -87,10 +87,10 @@ class GrimoireDetailViewTest(TestCase):
     def setUp(self):
         self.client.force_login(self.user)
 
-    def test_contents_agree_with_has_rotes(self):
+    def test_contents_agree_with_contents_complete(self):
         response = self.client.get(self.grimoire.get_absolute_url())
         contents = response.context["contents"]
-        self.assertTrue(self.grimoire.has_rotes())
+        self.assertTrue(self.grimoire.contents_complete())
         self.assertEqual(contents["state"], "complete")
         self.assertEqual((contents["filled"], contents["total"]), (7, 7))
         self.assertContains(response, "7 of 7 filled")

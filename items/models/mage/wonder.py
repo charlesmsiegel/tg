@@ -84,6 +84,7 @@ class Wonder(ItemModel):
         return 0
 
     def filter_resonance(self, minimum=0, maximum=5):
+        """Return a queryset of Resonance traits using this Wonder's rating bounds."""
         all_res = Resonance.objects.all()
 
         maxed_resonance = [

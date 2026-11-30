@@ -9,7 +9,7 @@ CONTENTS_ORDER = ("Primer", "Practices", "Spheres", "Abilities", "Rotes")
 
 
 def grimoire_contents(rank, is_primer, practices, spheres, abilities, rotes):
-    """The slots of ``Grimoire.has_rotes``: rotes + practices + spheres + abilities,
+    """The slots of ``Grimoire.contents_complete``: rotes + practices + spheres + abilities,
     plus one for a primer, must equal rank + 3.
 
     Takes the counts and returns the header numbers, the state ("complete", "under"

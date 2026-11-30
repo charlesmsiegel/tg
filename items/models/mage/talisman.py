@@ -18,5 +18,6 @@ class Talisman(Wonder):
         self.powers.add(power)
         return True
 
-    def has_powers(self):
+    def has_full_powers(self):
+        """Return whether the Talisman has exactly its rank in powers."""
         return self.powers.count() == self.rank
