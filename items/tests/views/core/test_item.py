@@ -11,6 +11,7 @@ from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from characters.models.core.human import Human
 from game.models import Chronicle, ObjectType
 from items.models.changeling.treasure import Treasure
 from items.models.core.item import ItemModel
@@ -25,6 +26,7 @@ from items.models.mummy.relic import MummyRelic
 from items.models.vampire.artifact import VampireArtifact
 from items.models.werewolf import Fetish
 from items.models.wraith.artifact import WraithArtifact
+from locations.models.core import LocationModel
 
 
 @contextmanager
@@ -95,6 +97,181 @@ class TestItemCreateOwner(TestCase):
     def test_anonymous_post_is_denied(self):
         self.client.post(self.url, {"name": "Lantern", "description": "Brass"})
         self.assertFalse(ItemModel.objects.filter(name="Lantern").exists())
+
+
+class TestItemCreatePlacement(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        users = get_user_model()
+        cls.player = users.objects.create_user("inventory_player")
+        other = users.objects.create_user("inventory_other")
+        cls.chronicle = Chronicle.objects.create(name="Glass District")
+        cls.other_chronicle = Chronicle.objects.create(name="Harbor District")
+        cls.inaccessible_chronicle = Chronicle.objects.create(name="Hidden District")
+        cls.other_holder = Human.objects.create(
+            name="Glass Rival", owner=other, chronicle=cls.chronicle, visibility="PRI"
+        )
+        cls.holder = Human.objects.create(
+            name="Glass Runner", owner=cls.player, chronicle=cls.chronicle
+        )
+        cls.harbor_holder = Human.objects.create(
+            name="Harbor Runner", owner=cls.player, chronicle=cls.other_chronicle
+        )
+        cls.location = LocationModel.objects.create(
+            name="Glass Workshop", chronicle=cls.chronicle, owner=other, visibility="CHR"
+        )
+        cls.other_location = LocationModel.objects.create(
+            name="Harbor Workshop", chronicle=cls.other_chronicle, owner=other, visibility="CHR"
+        )
+        cls.private_location = LocationModel.objects.create(
+            name="Hidden Workshop", chronicle=cls.chronicle, owner=other, visibility="PRI"
+        )
+
+    def setUp(self):
+        self.client.force_login(self.player)
+        self.url = reverse("items:create:weapon")
+        self.fields = {
+            "name": "Glass Knife",
+            "description": "Fine workshop blade",
+            "difficulty": 6,
+            "damage": 4,
+            "damage_type": "L",
+            "conceal": "P",
+        }
+
+    def test_plain_create_offers_readable_chronicles_without_selecting_one(self):
+        response = self.client.get(self.url)
+
+        for field in ("chronicle", "owned_by", "located_at"):
+            self.assertContains(response, f'name="placement-{field}"')
+        form = response.context["item_placement_form"]
+        self.assertIsNone(form["chronicle"].value())
+        self.assertCountEqual(
+            form.fields["chronicle"].queryset, [self.chronicle, self.other_chronicle]
+        )
+        for choice in (self.holder, self.harbor_holder, self.location, self.other_location):
+            self.assertContains(response, choice.name)
+        for choice in (self.other_holder, self.private_location, self.inaccessible_chronicle):
+            self.assertNotContains(response, choice.name)
+
+    def test_scoped_create_shows_only_eligible_holders_and_locations(self):
+        response = self.client.get(self.url, {"chronicle": self.chronicle.pk})
+
+        self.assertContains(response, self.holder.name)
+        self.assertContains(response, self.location.name)
+        self.assertNotContains(response, self.harbor_holder.name)
+        self.assertNotContains(response, self.other_holder.name)
+        self.assertNotContains(response, self.other_location.name)
+        self.assertNotContains(response, self.private_location.name)
+
+    def test_create_records_chronicle_holder_and_location(self):
+        response = self.client.post(
+            self.url,
+            {
+                **self.fields,
+                "placement-chronicle": self.chronicle.pk,
+                "placement-owned_by": self.holder.pk,
+                "placement-located_at": self.location.pk,
+            },
+        )
+
+        weapon = Weapon.objects.get(name=self.fields["name"])
+        self.assertRedirects(response, weapon.get_absolute_url(), fetch_redirect_response=False)
+        self.assertEqual(weapon.chronicle_id, self.chronicle.pk)
+        self.assertEqual(weapon.owner_id, self.player.pk)
+        self.assertQuerySetEqual(weapon.owned_by.all(), [self.holder])
+        self.assertQuerySetEqual(weapon.located_at.all(), [self.location])
+        detail = self.client.get(weapon.get_absolute_url())
+        self.assertContains(detail, self.location.name)
+        self.assertContains(detail, self.holder.name)
+
+    def test_create_rejects_ineligible_placement(self):
+        self.assertEqual(self.client.get(self.private_location.get_absolute_url()).status_code, 404)
+        disallowed_values = (
+            ("owned_by", self.other_holder.pk),
+            ("located_at", self.other_location.pk),
+            ("located_at", self.private_location.pk),
+            ("chronicle", self.inaccessible_chronicle.pk),
+        )
+        for field, value in disallowed_values:
+            with self.subTest(field=field, value=value):
+                name = f"Attempted placement {field} {value}"
+                response = self.client.post(
+                    self.url,
+                    {
+                        **self.fields,
+                        "name": name,
+                        "placement-chronicle": self.chronicle.pk,
+                        f"placement-{field}": value,
+                    },
+                )
+
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(field, response.context["item_placement_form"].errors)
+                self.assertFalse(Weapon.objects.filter(name=name).exists())
+
+    def test_detail_only_displays_readable_locations_from_existing_links(self):
+        public_location = LocationModel.objects.create(name="Open Atrium", visibility="PUB")
+        owned_location = LocationModel.objects.create(
+            name="Personal Cache", chronicle=self.chronicle, owner=self.player, visibility="PRI"
+        )
+        weapon = Weapon.objects.create(
+            name="Stored Knife", owner=self.player, chronicle=self.chronicle
+        )
+        weapon.located_at.add(self.private_location, public_location, owned_location)
+
+        response = self.client.get(weapon.get_absolute_url())
+
+        for location in (public_location, owned_location):
+            self.assertContains(
+                response,
+                f'<a href="{location.get_absolute_url()}">{location.name}</a>',
+                html=True,
+            )
+        self.assertNotContains(response, self.private_location.name)
+        self.assertNotContains(response, self.private_location.get_absolute_url())
+
+    def test_existing_holder_links_only_display_readable_characters(self):
+        weapon = Weapon.objects.create(
+            name="Stored Knife", owner=self.player, chronicle=self.chronicle
+        )
+        weapon.owned_by.add(self.other_holder, self.holder)
+        self.assertEqual(self.client.get(self.other_holder.get_absolute_url()).status_code, 404)
+        routes = (
+            (weapon.get_absolute_url(), {}),
+            (self.chronicle.get_absolute_url(), {"tab": "items"}),
+        )
+
+        for url, params in routes:
+            with self.subTest(url=url):
+                response = self.client.get(url, params)
+
+                self.assertContains(response, weapon.name)
+                self.assertNotContains(response, self.other_holder.name)
+                self.assertNotContains(response, self.other_holder.get_absolute_url())
+                self.assertContains(
+                    response,
+                    f'<a href="{self.holder.get_absolute_url()}">{self.holder.name}</a>',
+                    html=True,
+                )
+
+    def test_legacy_chronicle_launch_still_sets_chronicle(self):
+        response = self.client.post(f"{self.url}?chronicle={self.chronicle.pk}", self.fields)
+
+        weapon = Weapon.objects.get(name=self.fields["name"])
+        self.assertRedirects(response, weapon.get_absolute_url(), fetch_redirect_response=False)
+        self.assertEqual(weapon.chronicle_id, self.chronicle.pk)
+        self.assertFalse(weapon.owned_by.exists())
+        self.assertFalse(weapon.located_at.exists())
+
+    def test_plain_create_accepts_intentionally_blank_placement(self):
+        response = self.client.post(self.url, {**self.fields, "placement-chronicle": ""})
+
+        weapon = Weapon.objects.get(name=self.fields["name"])
+        self.assertRedirects(response, weapon.get_absolute_url(), fetch_redirect_response=False)
+        self.assertIsNone(weapon.chronicle_id)
+        self.assertFalse(weapon.owned_by.exists())
+        self.assertFalse(weapon.located_at.exists())
 
 
 class TestItemIndexGrouping(TestCase):

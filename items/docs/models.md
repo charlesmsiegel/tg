@@ -35,6 +35,12 @@ Every item therefore inherits:
 | `owned_by` | M2M `characters.CharacterModel` | Characters who hold the item (reverse accessor `itemmodel_set`) |
 | `located_at` | M2M `locations.LocationModel` | Places where the item is kept (reverse accessor `itemmodel_set`) |
 
+`owned_by` records character holders independently of the account in `owner`.
+The registry create flow saves these two relations with the item. It requires every
+selected character and location to share the item's chronicle, including when the
+item has no chronicle. Full item detail pages link the holders and locations the
+viewer may open. See [item placement](forms.md#item-placement-on-create).
+
 `owned_by_list()` returns `list(self.owned_by.all())`. The class attribute
 `type = "item"`; `gameline` is inherited as `"wod"`.
 

@@ -1,10 +1,8 @@
 # Item forms
 
-This page covers the forms the `items` app uses: the fields of the forms the registry
-generates for each type, the item-type chooser, the owner-limited edit forms, the
-Wonder form shared with Mage character creation, the Vampire artifact forms and the
-Sorcerer artifact chooser. It is for developers changing what an item page accepts and
-for agents submitting item forms.
+The `items` app uses registry-generated forms, a type chooser, placement on create,
+and owner-limited edit forms. It also provides the Wonder form used by Mage
+character creation, the Vampire artifact forms and the Sorcerer artifact chooser.
 
 ## Generated forms
 
@@ -65,14 +63,33 @@ index and the public items list to pick a type to create.
 |-------|-------|
 | `gameline` | `ChainedChoiceField`; choices are the `GameLine.CHOICES` that have at least one creatable type |
 | `item_type` | `ChainedChoiceField` whose options depend on `gameline`; values are registry slugs, labels are `ModelSpec.menu_label` |
-| `name` | Optional; not rendered by `items/index.html` |
-| `rank` | Integer, initial 1, maximum 5; not rendered by `items/index.html` |
 
 Pass the user: `ItemCreationForm(user=request.user)`. Without an authenticated user
 the choices stay empty. The choices come from `registry.menu(user)`, so ordinary
 players see only Mage types (see
 [views and URLs](views-and-urls.md#creating-an-item-from-a-menu)). The form is
-submitted with GET to `core:object_type_redirect`; it is never validated or saved.
+submitted with GET to `core:object_type_redirect`. The chooser also sends an
+explicitly selected, readable `?chronicle=<pk>` as hidden context when present.
+The staff index's automatic listing scope leaves the create context empty.
+
+## Item placement on create
+
+The create page for each registry `ItemModel` type renders a separate
+[`ItemPlacementForm`](../forms/core/placement.py) with prefix `placement`.
+All three fields are optional.
+
+| Field | Choices |
+|-------|---------|
+| `chronicle` | Readable chronicles, with **No chronicle** as the default. A readable chronicle carried in the create URL preselects and locks this field. |
+| `owned_by` (Held by) | The signed-in user's characters. Staff and superusers can also select other users' characters. |
+| `located_at` (Located at) | Locations the user can open in full or see as a public detail card. Card access covers Public locations and Chronicle Only locations in a readable chronicle. |
+
+Each holder and location must match the item's selected chronicle. Choosing
+**No chronicle** requires standalone holders and locations. A readable launch
+chronicle also narrows both lists to that chronicle. Validation reports an error
+on the holder or location field when its selection belongs to a different scope.
+The chronicle page's creation shortcut has its own chooser and can launch the
+same typed create page.
 
 ## `LimitedItemEditForm`
 

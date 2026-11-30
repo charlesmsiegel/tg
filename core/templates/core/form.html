@@ -60,6 +60,7 @@ form_scripts; the approval actions render after the form.
         {% endblock image %}
         <div class="tl-formbody">
             {% block contents %}{% endblock contents %}
+            {% if additional_fields_template %}{% include additional_fields_template %}{% endif %}
         </div>
         {% block buttons %}
             <div class="tl-actions tl-formactions">

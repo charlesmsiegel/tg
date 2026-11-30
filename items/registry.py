@@ -2,6 +2,8 @@
 
 from core.model_registry import ActionSpec, ModelRegistry, ModelSpec
 
+from .registry_views import ItemRegistryViewMixin
+
 _ITEM_TEXT_PLACEHOLDERS = {
     "name": {"attrs": {"placeholder": "Enter name here"}},
     "description": {"attrs": {"placeholder": "Enter description here"}},
@@ -49,7 +51,12 @@ _GRIMOIRE_FIELDS = (
     "rotes",
 )
 
-registry = ModelRegistry(
+
+class ItemRegistry(ModelRegistry):
+    view_mixin = ItemRegistryViewMixin
+
+
+registry = ItemRegistry(
     "items",
     [
         ModelSpec(

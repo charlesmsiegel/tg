@@ -44,16 +44,14 @@ Item detail shell (Spread C9–C12). Every item type extends this and overrides 
     <div class="tl-facts">
         {% block cover_facts %}
             {% block owned_by %}
-                {% with owners=object.owned_by_list %}
-                    {% if owners %}
-                        <div class="tl-facts__row">
-                            <span class="tl-facts__k">Owned by</span>
-                            <span class="tl-facts__v">
-                                {% for owner in owners %}<a href="{{ owner.get_absolute_url }}">{{ owner }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
-                            </span>
-                        </div>
-                    {% endif %}
-                {% endwith %}
+                {% if item_holders %}
+                    <div class="tl-facts__row">
+                        <span class="tl-facts__k">Held by</span>
+                        <span class="tl-facts__v">
+                            {% for holder in item_holders %}<a href="{{ holder.get_absolute_url }}">{{ holder }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+                        </span>
+                    </div>
+                {% endif %}
             {% endblock owned_by %}
             {% block owner %}
                 {% if object.owner %}
@@ -78,6 +76,16 @@ Item detail shell (Spread C9–C12). Every item type extends this and overrides 
                 {% endfor %}
             {% endblock sources %}
         {% endblock cover_facts %}
+        {% if item_locations %}
+            <div class="tl-facts__row">
+                <span class="tl-facts__k">Located at</span>
+                <span class="tl-facts__v">
+                    {% for location in item_locations %}
+                        <a href="{{ location.get_absolute_url }}">{{ location }}</a>{% if not forloop.last %}, {% endif %}
+                    {% endfor %}
+                </span>
+            </div>
+        {% endif %}
     </div>
 {% endblock cover_body %}
 {% block cover_actions %}

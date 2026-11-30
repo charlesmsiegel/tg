@@ -50,38 +50,10 @@ class TestItemCreationFormSetup(TestCase):
 class TestItemCreationFormBasics(TestItemCreationFormSetup):
     """Test basic ItemCreationForm structure and fields."""
 
-    def test_form_has_required_fields(self):
-        """Test that form has all required fields."""
+    def test_form_declares_only_the_two_rendered_selectors(self):
         form = ItemCreationForm(user=self.regular_user)
 
-        self.assertIn("gameline", form.fields)
-        self.assertIn("item_type", form.fields)
-        self.assertIn("name", form.fields)
-        self.assertIn("rank", form.fields)
-
-    def test_name_field_is_optional(self):
-        """Test that name field is not required."""
-        form = ItemCreationForm(user=self.regular_user)
-
-        self.assertFalse(form.fields["name"].required)
-
-    def test_name_field_max_length(self):
-        """Test that name field has correct max_length."""
-        form = ItemCreationForm(user=self.regular_user)
-
-        self.assertEqual(form.fields["name"].max_length, 100)
-
-    def test_rank_field_default_value(self):
-        """Test that rank field has correct initial value."""
-        form = ItemCreationForm(user=self.regular_user)
-
-        self.assertEqual(form.fields["rank"].initial, 1)
-
-    def test_rank_field_max_value(self):
-        """Test that rank field has correct max_value."""
-        form = ItemCreationForm(user=self.regular_user)
-
-        self.assertEqual(form.fields["rank"].max_value, 5)
+        self.assertEqual(list(form.fields), ["gameline", "item_type"])
 
     def test_gameline_field_uses_chained_select(self):
         """Test that gameline field uses ChainedSelect widget."""
@@ -276,54 +248,15 @@ class TestItemCreationFormEdgeCases(TestItemCreationFormSetup):
         # Form should still initialize
         self.assertIsNotNone(form)
 
-    def test_form_preserves_initial_data(self):
-        """Test that form correctly handles initial data."""
-        initial_data = {
-            "gameline": "mta",
-            "item_type": "periapt",
-            "name": "Test Item",
-            "rank": 3,
-        }
-
-        form = ItemCreationForm(data=initial_data, user=self.regular_user)
-
-        # Form should be bound
-        self.assertTrue(form.is_bound)
-
     def test_form_validates_with_valid_data(self):
-        """Test that form validates with complete valid data."""
-        form_data = {
-            "gameline": "mta",
-            "item_type": "periapt",
-            "name": "Test Periapt",
-            "rank": 2,
-        }
-
+        form_data = {"gameline": "mta", "item_type": "periapt"}
         form = ItemCreationForm(data=form_data, user=self.regular_user)
 
         self.assertTrue(form.is_valid())
+        self.assertEqual(form.cleaned_data, form_data)
 
     def test_form_invalid_without_required_fields(self):
         """Test that form is invalid without required fields."""
-        form_data = {
-            "name": "Test Item",
-            # Missing gameline, item_type
-        }
-
-        form = ItemCreationForm(data=form_data, user=self.regular_user)
+        form = ItemCreationForm(data={}, user=self.regular_user)
 
         self.assertFalse(form.is_valid())
-
-    def test_rank_exceeding_max_invalid(self):
-        """Test that rank > 5 is invalid."""
-        form_data = {
-            "gameline": "mta",
-            "item_type": "periapt",
-            "name": "Test Item",
-            "rank": 10,
-        }
-
-        form = ItemCreationForm(data=form_data, user=self.regular_user)
-
-        self.assertFalse(form.is_valid())
-        self.assertIn("rank", form.errors)

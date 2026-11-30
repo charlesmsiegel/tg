@@ -84,6 +84,12 @@ requires a logged-in user, checks the chosen chronicle is readable, sets `owner`
 the user (or leaves it empty when a storyteller or admin posts `shared=1`) and sets
 `status` to `Un` for everyone except admins.
 
+[`ItemRegistryViewMixin`](../registry_views.py) validates the separate placement
+form for `ItemModel` creates. It sets the chronicle before ordinary creation
+checks and saves the holders and locations in the same transaction as the item.
+The success message is sent after commit. `Material` and `Medium` have their own
+reference-data forms.
+
 ## Access policies
 
 Every item action names one of these policies. The evaluator is
@@ -123,19 +129,33 @@ detail route (for example `/items/mage/charm/<pk>/`) remains available and calls
 the declared view directly. `Material` and `Medium` are reference models with
 direct canonical detail routes at `items:material` and `items:medium`.
 
+The full item detail page shows **Held by** and **Located at** for readable
+holders and locations. Each link uses the related object's ordinary detail route,
+which admits users with full permission and viewers who qualify for its public
+card.
+
 ## Creating an item from a menu
 
-Creation starts from a type chooser rather than a per-type link:
+The item index chooser opens the typed create page.
 
 1. `items.forms.core.ItemCreationForm` lists the gameline and item type choices from
    `registry.menu(user)` (see [forms](forms.md#itemcreationform)).
 2. The form submits with GET to `core:object_type_redirect` with `kind="item"` and
    `action="create"` (`/types/item/create/`), implemented by
-   `core.views.object_type_redirect.ObjectTypeRedirectView`.
+   `core.views.object_type_redirect.ObjectTypeRedirectView`. An explicitly selected,
+   readable `?chronicle=<pk>` from the staff index or signed-in public list travels
+   as hidden context.
 3. That view calls `core.create_redirects.resolve_object_type_url("obj", item_type,
    "create", gameline)`, which resolves the slug through `registry.resolve()` and
    redirects to `registry.selection_url()`: the create route whose URL name equals the
-   slug when there is one, otherwise the model's `model_urls["create"]`.
+   slug when there is one, otherwise the model's `model_urls["create"]`. The redirect
+   carries the chronicle parameter when supplied.
+4. The typed item create page defaults to **No chronicle**. A readable launch
+   chronicle is locked on the form. The request can also set eligible character
+   holders and locations in the same scope. See [item placement](forms.md#item-placement-on-create).
+
+The chronicle page has a separate `ChronicleItemCreationForm` shortcut that can
+launch a typed create page with its own chronicle context.
 
 `registry.menu(user)` returns nothing for anonymous users. Staff, superusers and
 storytellers (`user.profile.is_st()`) see every type; other players see only Mage
@@ -155,6 +175,7 @@ Relic, Hunter Relic, Mummy Relic and Wraith Relic.
   chronicle, including an empty one, and `?chronicle=none` selects unassigned
   items. The default uses counts from `ItemModel.objects.visible()` to pick the
   first chronicle with visible items, or the unassigned scope when none has any.
+  That automatic list selection leaves item creation unscoped.
 - The service counts the selected scope by content type. The totals describe
   the selected chronicle across all pages. Tabs start
   with All lines, then populated lines in `IMPLEMENTED_GAMELINES` order,

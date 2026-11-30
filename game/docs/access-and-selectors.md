@@ -80,7 +80,7 @@ into its context:
 | `character_list`, `retired_characters`, `deceased_characters`, `npc_characters` | Player characters by status and active NPCs of the chronicle, in group order, with owner and profile joined |
 | `active_by_gameline`, `retired_by_gameline`, `deceased_by_gameline`, `npc_by_gameline` | The same grouped by gameline (`core.services.ChronicleDataService`) |
 | `top_locations`, `locations_by_gameline` | Top-level locations of the chronicle |
-| `items`, `items_by_gameline` | Items of the chronicle |
+| `items`, `items_by_gameline` | Items of the chronicle, with readable holders prefetched for the Items tab |
 | `all_scenes_by_gameline`, `active_scenes_by_gameline`, `completed_scenes_by_gameline`, `active_scenes` | Scenes filtered by `filter_scenes`, newest first |
 | `setting_elements_by_gameline` | The chronicle's common knowledge |
 

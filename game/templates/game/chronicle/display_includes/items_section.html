@@ -21,17 +21,17 @@ a ghost button.
                         <thead>
                             <tr>
                                 <th scope="col">Item</th>
-                                <th scope="col">Owner</th>
+                                <th scope="col">Held by</th>
                                 <th scope="col">Type</th>
                                 <th scope="col">Status</th>
                             </tr>
                         </thead>
                         <tbody>
                             {% for item in gl_data.items %}
-                                {% with owner=item.owned_by.first %}
+                                {% with holder=item.readable_holders.0 %}
                                     <tr>
                                         <td class="tl-name"><a href="{{ item.get_absolute_url }}">{{ item.name }}</a></td>
-                                        <td>{% if owner %}<a href="{{ owner.get_absolute_url }}">{{ owner.name }}</a>{% else %}—{% endif %}</td>
+                                        <td>{% if holder %}<a href="{{ holder.get_absolute_url }}">{{ holder.name }}</a>{% else %}—{% endif %}</td>
                                         <td>{{ item.get_type }}</td>
                                         <td><span class="tl-status{% if item.status == 'Dec' %} tl-status--dec{% endif %}">{{ item.get_status_display }}</span></td>
                                     </tr>

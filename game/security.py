@@ -19,6 +19,30 @@ def readable_chronicles(user):
     ).distinct()
 
 
+def _filter_detail_audience(user, queryset, full_view_filter):
+    """Keep linked objects with full detail or public-card access."""
+    if user.is_authenticated and (user.is_staff or user.is_superuser):
+        return queryset
+    full_view = full_view_filter(user, queryset).order_by()
+    return queryset.filter(
+        Q(pk__in=full_view.values("pk"))
+        | Q(visibility="PUB")
+        | Q(visibility="CHR", chronicle_id__in=readable_chronicles(user).values("pk"))
+    )
+
+
+def filter_readable_characters(user, queryset):
+    return _filter_detail_audience(
+        user, queryset, PermissionManager.filter_full_view_characters_for_user
+    )
+
+
+def filter_readable_locations(user, queryset):
+    return _filter_detail_audience(
+        user, queryset, PermissionManager.filter_full_view_locations_for_user
+    )
+
+
 def staffed_chronicles(user):
     """Chronicles where a user has a full ST read role."""
     return Chronicle.objects.staffed_by(user)

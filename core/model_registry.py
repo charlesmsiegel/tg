@@ -147,6 +147,8 @@ class RegistryViewMixin(PermissionContextMixin):
 
 
 class ModelRegistry:
+    view_mixin = RegistryViewMixin
+
     def __init__(self, app, entries):
         self.app = app
         self.entries = tuple(entries)
@@ -219,7 +221,7 @@ class ModelRegistry:
             attrs["form_class"] = import_string(attrs["form_class"])
         if action == "list":
             attrs.setdefault("ordering", ["name"])
-        bases = [RegistryViewMixin]
+        bases = [self.view_mixin]
         base = (
             custom
             or {"detail": DetailView, "list": ListView, "create": CreateView, "update": UpdateView}[
