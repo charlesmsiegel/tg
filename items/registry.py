@@ -1194,6 +1194,7 @@ registry = ModelRegistry(
                 "update": ActionSpec(
                     view_path="items.views.mage.wonder.WonderUpdateView",
                     policy="OBJECT_WRITE",
+                    custom="items.views.mage.wonder._WonderUpdateView",
                     options={
                         "error_message": "Failed to update wonder. Please correct the errors below.",
                     },

@@ -462,6 +462,7 @@ class Mage(MtAHuman):
         return ResRating.objects.get(mage=self, resonance=resonance).rating
 
     def filter_resonance(self, minimum=0, maximum=5):
+        """Return a queryset of Resonance traits for the requested rating bounds."""
         if minimum > 0:
             all_res = Resonance.objects.filter(mage__name__contains=self.name)
         else:

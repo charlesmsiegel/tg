@@ -38,8 +38,8 @@ Every item therefore inherits:
 `owned_by_list()` returns `list(self.owned_by.all())`. The class attribute
 `type = "item"`; `gameline` is inherited as `"wod"`.
 
-The manager is `ItemModelManager`, built from `core.models.ModelManager` with an
-`ItemQuerySet` that adds nothing of its own, so all `ModelQuerySet` helpers
+The manager is `ItemModelManager`, built from `core.models.ModelManager` and
+`ModelQuerySet`. The inherited queryset helpers
 (`visible()`, `for_chronicle()`, `owned_by()` and so on) are available.
 
 ### URL methods
@@ -152,8 +152,9 @@ Methods:
 - `add_resonance(resonance)` accepts a `Resonance` or a name (a name is
   `get_or_create`d), creates the rating row if needed and raises it by one. It returns
   `False` without changing anything when the rating is already 5.
-- `resonance_rating(resonance)`, `total_resonance()`, `filter_resonance(minimum,
-  maximum)`.
+- `resonance_rating(resonance)` and `total_resonance()` return rating values.
+  `filter_resonance(minimum, maximum)` returns a queryset of `Resonance` traits filtered
+  by this Wonder's rating bounds.
 - `has_resonance()` is true when the total Resonance is at least `rank`.
 - `set_rank()` / `has_rank()` (non-zero).
 
@@ -163,7 +164,7 @@ Methods:
 |-------|--------|------|-----------|
 | `Artifact` | `artifact` | `power` (FK `characters.Effect`) | `set_power()` saves; `has_power()` |
 | `Charm` | `charm` | `arete` (int), `power` (FK Effect) | `set_power()` does not save |
-| `Talisman` | `talisman` | `arete` (int), `powers` (M2M Effect) | `add_power()`; `has_powers()` is true when the number of powers equals `rank` |
+| `Talisman` | `talisman` | `arete` (int), `powers` (M2M Effect) | `add_power()` adds an effect. `has_full_powers()` is true when the number of powers equals `rank`. |
 | `Periapt` | `periapt` | `arete` (0–10), `power` (FK Effect), `max_charges` (1–100, default 1), `current_charges` (0–100, default 1), `is_consumable` (default `True`) | See below |
 | `Grimoire` | `grimoire` | See [Grimoire](#grimoire) | |
 
@@ -192,7 +193,7 @@ A `Grimoire` is a Wonder that is a book of magical teaching.
 | `is_primer` | bool |
 | `length` | int (pages) |
 
-**Contents rule.** `has_rotes()` is true when
+**Contents rule.** `contents_complete()` is true when
 `rotes + practices + spheres + abilities (+ 1 if is_primer) == rank + 3`. The detail
 view renders the same rule as a contents strip; see
 [views and URLs](views-and-urls.md#custom-views).

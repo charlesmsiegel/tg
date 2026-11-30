@@ -50,9 +50,9 @@ chainable methods:
 | `for_user_chronicles(user)` | Objects in chronicles from `game.security.staffed_chronicles(user)`; staff also get objects with no chronicle. |
 | `pending_approval_for_user(user)` | The same scope, `status="Sub"`, ordered by name, with owner and chronicle joined. |
 
-Each tree extends this: `CharacterQuerySet` adds `npcs()`, `player_characters()`, `active()`
+`CharacterQuerySet` adds `npcs()`, `player_characters()`, `active()`
 (`Un`, `Sub`, `App`), `retired()`, `deceased()`, `with_group_ordering()` and
-`at_freebie_step()`; `LocationQuerySet` adds `top_level()`; `ItemQuerySet` adds nothing.
+`at_freebie_step()`. `LocationQuerySet` adds `top_level()`. Items use `ModelQuerySet`.
 
 ### Other base classes in `core.models`
 

@@ -19,13 +19,15 @@ class TestTalisman(TestCase):
         talisman.add_power(self.effect2)
         self.assertEqual(talisman.powers.count(), 2)
 
-    def test_has_powers(self):
+    def test_has_full_powers_requires_exact_rank(self):
         talisman = Talisman.objects.create(name="Test Talisman 2", rank=2)
-        self.assertFalse(talisman.has_powers())
+        self.assertFalse(talisman.has_full_powers())
         talisman.add_power(self.effect1)
-        self.assertFalse(talisman.has_powers())
+        self.assertFalse(talisman.has_full_powers())
         talisman.add_power(self.effect2)
-        self.assertTrue(talisman.has_powers())
+        self.assertTrue(talisman.has_full_powers())
+        talisman.add_power(self.effect3)
+        self.assertFalse(talisman.has_full_powers())
 
 
 class TestTalismanDetailView(TestCase):

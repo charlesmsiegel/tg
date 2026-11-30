@@ -167,15 +167,17 @@ class TestGrimoire(TestCase):
         self.assertIsNone(self.grimoire.set_rotes(self.rotes))
         self.assertEqual(set(self.grimoire.rotes.all()), set(self.rotes))
 
-    def test_has_rotes(self):
+    def test_contents_complete_requires_exact_slot_count(self):
         self.grimoire.rank = 4
         self.grimoire.save()
         self.grimoire.practices.add(Practice.objects.get(name="Test Practice 0"))
         self.grimoire.abilities.add(Ability.objects.get(name="Science"))
         self.grimoire.spheres.add(Sphere.objects.get(name="Forces"))
-        self.assertFalse(self.grimoire.has_rotes())
+        self.assertFalse(self.grimoire.contents_complete())
         self.grimoire.set_rotes(self.rotes)
-        self.assertTrue(self.grimoire.has_rotes())
+        self.assertTrue(self.grimoire.contents_complete())
+        self.grimoire.practices.add(self.practices[1])
+        self.assertFalse(self.grimoire.contents_complete())
 
 
 class TestGrimoireDetailView(TestCase):
@@ -350,8 +352,8 @@ class TestGrimoireSpheresValidation(TestCase):
         self.assertEqual(list(self.grimoire.spheres.all()), [existing])
 
 
-class TestGrimoireHasRotesLogic(TestCase):
-    """Test has_rotes calculation with various combinations."""
+class TestGrimoireContentsCompleteLogic(TestCase):
+    """Test contents_complete calculation with various combinations."""
 
     def setUp(self):
         self.grimoire = Grimoire.objects.create(name="Rotes Test Grimoire")
@@ -367,7 +369,7 @@ class TestGrimoireHasRotesLogic(TestCase):
             ability=self.ability,
         )
 
-    def test_has_rotes_formula_rank_4_one_each(self):
+    def test_contents_complete_formula_rank_4_one_each(self):
         """Rank 4 + 3 = 7 total needed. 1 practice + 1 sphere + 1 ability + 4 rotes = 7."""
         self.grimoire.rank = 4
         self.grimoire.save()
@@ -376,7 +378,7 @@ class TestGrimoireHasRotesLogic(TestCase):
         self.grimoire.abilities.add(self.ability)
 
         # Without rotes: 1 + 1 + 1 = 3, need 7
-        self.assertFalse(self.grimoire.has_rotes())
+        self.assertFalse(self.grimoire.contents_complete())
 
         # Add 4 rotes
         for i in range(4):
@@ -389,9 +391,9 @@ class TestGrimoireHasRotesLogic(TestCase):
             )
             self.grimoire.rotes.add(rote)
 
-        self.assertTrue(self.grimoire.has_rotes())
+        self.assertTrue(self.grimoire.contents_complete())
 
-    def test_has_rotes_with_primer_subtracts_one(self):
+    def test_contents_complete_with_primer_subtracts_one(self):
         """is_primer counts as 1 toward the total."""
         self.grimoire.rank = 3  # 3 + 3 = 6 total needed
         self.grimoire.is_primer = True
@@ -402,7 +404,7 @@ class TestGrimoireHasRotesLogic(TestCase):
 
         # With primer: 1 + 1 + 1 + 1 (primer) = 4, need 6
         # Need 2 more rotes
-        self.assertFalse(self.grimoire.has_rotes())
+        self.assertFalse(self.grimoire.contents_complete())
 
         for i in range(2):
             effect = Effect.objects.create(name=f"Primer Effect {i}")
@@ -414,9 +416,9 @@ class TestGrimoireHasRotesLogic(TestCase):
             )
             self.grimoire.rotes.add(rote)
 
-        self.assertTrue(self.grimoire.has_rotes())
+        self.assertTrue(self.grimoire.contents_complete())
 
-    def test_has_rotes_with_multiple_spheres(self):
+    def test_contents_complete_with_multiple_spheres(self):
         """Multiple spheres each contribute to the total."""
         sphere2 = Sphere.objects.create(name="Matter", property_name="matter")
         self.grimoire.rank = 3  # 3 + 3 = 6 total
@@ -438,7 +440,7 @@ class TestGrimoireHasRotesLogic(TestCase):
             )
             self.grimoire.rotes.add(rote)
 
-        self.assertTrue(self.grimoire.has_rotes())
+        self.assertTrue(self.grimoire.contents_complete())
 
 
 class TestGrimoireRandomMethods(TestCase):

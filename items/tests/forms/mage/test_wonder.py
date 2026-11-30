@@ -1,5 +1,7 @@
 """Tests for WonderForm forms."""
 
+from unittest.mock import patch
+
 from django.test import TestCase
 
 from characters.models.mage.effect import Effect
@@ -178,6 +180,134 @@ class TestWonderFormValidation(TestCase):
 
         self.assertFalse(form.is_valid())
         self.assertIn("Resonance total must match or exceed rank", str(form.errors))
+
+    def test_charm_and_artifact_reject_an_empty_power_form(self):
+        for wonder_type, model in (("charm", Charm), ("artifact", Artifact)):
+            with self.subTest(wonder_type=wonder_type):
+                data = self._get_basic_form_data(wonder_type=wonder_type)
+                data["effects-TOTAL_FORMS"] = "0"
+                data["resonance-0-resonance"] = f"New {wonder_type} resonance"
+                del data["effects-0-select"]
+                del data["effects-0-name"]
+                form = WonderForm(data=data)
+
+                self.assertFalse(form.is_valid())
+                self.assertIn("Choose or create a power", form.non_field_errors()[0])
+                with self.assertRaises(ValueError):
+                    form.save()
+                self.assertFalse(model.objects.exists())
+                self.assertFalse(
+                    Resonance.objects.filter(name=data["resonance-0-resonance"]).exists()
+                )
+
+    def test_new_power_with_blank_spheres_costs_zero_and_can_be_saved(self):
+        data = self._get_basic_form_data()
+        del data["effects-0-select"]
+        data["effects-0-select_or_create"] = "on"
+        data["effects-0-name"] = "Blank spheres"
+        for sphere in (
+            "correspondence",
+            "time",
+            "spirit",
+            "matter",
+            "life",
+            "forces",
+            "entropy",
+            "mind",
+            "prime",
+        ):
+            data[f"effects-0-{sphere}"] = ""
+        form = WonderForm(data=data)
+
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.effect_formset.forms[0].cost(), 0)
+        self.assertEqual(form.save().power.cost(), 0)
+
+    def test_initial_uses_the_existing_charm_and_its_power(self):
+        charm = Charm.objects.create(
+            name="Charm to edit",
+            description="Stored description",
+            rank=2,
+            arete=3,
+            power=self.effect,
+        )
+        WonderResonanceRating.objects.create(wonder=charm, resonance=self.resonance, rating=2)
+
+        form = WonderForm(instance=charm)
+
+        self.assertEqual(form.fields["rank"].label, "Rank")
+        self.assertEqual(form["name"].value(), charm.name)
+        self.assertEqual(form["description"].value(), charm.description)
+        self.assertEqual(form["rank"].value(), charm.rank)
+        self.assertEqual(form["arete"].value(), charm.arete)
+        self.assertEqual(form["wonder_type"].value(), charm.type)
+        self.assertEqual(form.effect_formset.initial_form_count(), 1)
+        self.assertEqual(form.effect_formset.forms[0]["select"].value(), self.effect.pk)
+        self.assertEqual(form.resonance_formset.forms[0]["resonance"].value(), self.resonance.name)
+
+    def test_missing_management_rows_cannot_clear_a_talismans_powers(self):
+        second = Effect.objects.create(name="Another effect", mind=1)
+        talisman = Talisman.objects.create(name="Existing Talisman", rank=2, arete=2)
+        talisman.powers.add(self.effect, second)
+        data = self._get_basic_form_data(
+            wonder_type="talisman",
+            rank=2,
+            arete=2,
+            **{"effects-TOTAL_FORMS": "0", "resonance-0-rating": "2"},
+        )
+        form = WonderForm(data=data, instance=talisman)
+
+        display = WonderForm(instance=talisman)
+        self.assertCountEqual(
+            [row["select"].value() for row in display.effect_formset.initial_forms],
+            [self.effect.pk, second.pk],
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("Include the Wonder's existing powers", form.non_field_errors()[0])
+        with self.assertRaises(ValueError):
+            form.save()
+        self.assertCountEqual(talisman.powers.all(), [self.effect, second])
+
+    def test_create_mode_budgets_the_new_power_even_with_an_existing_selection(self):
+        charm = Charm.objects.create(name="Existing Charm", rank=1, arete=1, power=self.effect)
+        data = self._get_basic_form_data(
+            **{
+                "effects-INITIAL_FORMS": "1",
+                "effects-0-select_or_create": "on",
+                "effects-0-name": "Replacement",
+                "effects-0-entropy": "2",
+            }
+        )
+
+        form = WonderForm(data=data, instance=charm)
+        self.assertFalse(form.is_valid())
+        self.assertIn("maximum cost is 1", form.non_field_errors()[0])
+
+        data["effects-0-entropy"] = "1"
+        form = WonderForm(data=data, instance=charm)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.save().power.name, "Replacement")
+        self.effect.refresh_from_db()
+        self.assertEqual(self.effect.name, "Test Effect")
+
+    def test_power_failure_rolls_back_a_new_wonder_and_resonance(self):
+        data = self._get_basic_form_data(
+            **{
+                "resonance-0-resonance": "New resonance",
+                "effects-0-select_or_create": "on",
+                "effects-0-name": "New power",
+            }
+        )
+        form = WonderForm(data=data)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertFalse(Resonance.objects.filter(name="New resonance").exists())
+
+        with patch.object(Effect, "save", side_effect=ValueError("Power could not be saved")):
+            with self.assertRaisesMessage(ValueError, "Power could not be saved"):
+                form.save()
+
+        self.assertFalse(Charm.objects.exists())
+        self.assertFalse(Resonance.objects.filter(name="New resonance").exists())
 
 
 class TestWonderFormSave(TestCase):

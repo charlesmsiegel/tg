@@ -108,7 +108,9 @@ Extends `core/tl_base.html`. Children set `title`, `gameline`, `eyebrow`, `headi
 [forms](forms.md#wonderform)): type, rank, Arete, the Resonance rows
 (`resonance_row.html`) and the power subforms (`effect_subform.html`). It loads
 [`static/items/js/wonder-form.js`](../static/items/js/wonder-form.js), which
-switches each power between "select an Effect" and "create an Effect".
+switches each power between "select an Effect" and "create an Effect". The
+script shows Add Power when the form's current type is Talisman, including on
+the edit page with already-selected powers.
 
 Keep these hooks when editing it:
 

@@ -208,7 +208,7 @@ class GrimoireGeneratorTest(TestCase):
         grimoire.save()
         grimoire.random_rotes()
         self.assertEqual(list(grimoire.practices.all()), [practice])
-        self.assertTrue(grimoire.has_rotes())
+        self.assertTrue(grimoire.contents_complete())
 
     def test_library_random_book(self):
         library = Library.objects.create(name="Athenaeum", rank=3, faction=self.faction)

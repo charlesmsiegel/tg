@@ -4,23 +4,23 @@ from django.forms import modelformset_factory
 from characters.models.mage.effect import Effect
 from widgets import CreateOrSelectField, CreateOrSelectMixin
 
+SPHERE_FIELDS = (
+    "correspondence",
+    "time",
+    "spirit",
+    "matter",
+    "life",
+    "forces",
+    "entropy",
+    "mind",
+    "prime",
+)
+
 
 class EffectForm(forms.ModelForm):
     class Meta:
         model = Effect
-        fields = [
-            "name",
-            "description",
-            "correspondence",
-            "time",
-            "spirit",
-            "matter",
-            "life",
-            "forces",
-            "entropy",
-            "mind",
-            "prime",
-        ]
+        fields = ["name", "description", *SPHERE_FIELDS]
 
 
 EffectFormSet = modelformset_factory(Effect, form=EffectForm, extra=1, can_delete=False)
@@ -40,42 +40,26 @@ class EffectCreateOrSelectForm(CreateOrSelectMixin, forms.ModelForm):
 
     class Meta:
         model = Effect
-        fields = [
-            "select_or_create",
-            "select",
-            "name",
-            "description",
-            "correspondence",
-            "time",
-            "spirit",
-            "matter",
-            "life",
-            "forces",
-            "entropy",
-            "mind",
-            "prime",
-        ]
+        fields = ["select_or_create", "select", *EffectForm.Meta.fields]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.keys():
             self.fields[field].required = False
 
-    def cost(self):
+    def clean(self):
         cleaned_data = super().clean()
-        if cleaned_data.get("select"):
-            return cleaned_data.get("select").cost()
-        return (
-            cleaned_data.get("correspondence", 0)
-            + cleaned_data.get("time", 0)
-            + cleaned_data.get("spirit", 0)
-            + cleaned_data.get("matter", 0)
-            + cleaned_data.get("life", 0)
-            + cleaned_data.get("forces", 0)
-            + cleaned_data.get("entropy", 0)
-            + cleaned_data.get("mind", 0)
-            + cleaned_data.get("prime", 0)
-        )
+        if cleaned_data.get("select_or_create"):
+            for sphere in SPHERE_FIELDS:
+                if sphere in cleaned_data and cleaned_data[sphere] is None:
+                    cleaned_data[sphere] = 0
+        return cleaned_data
+
+    def cost(self):
+        selected = self.get_selected_object()
+        if selected is not None:
+            return selected.cost()
+        return sum(self.cleaned_data.get(sphere) or 0 for sphere in SPHERE_FIELDS)
 
 
 EffectCreateOrSelectFormSet = modelformset_factory(

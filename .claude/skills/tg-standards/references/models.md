@@ -14,7 +14,7 @@ reference is in [core/docs/models.md](../../../../core/docs/models.md) and
 |----------------|----------|------|
 | A character type | `characters.models.core.human.Human` (or a gameline human such as `VtMHuman`); `CharacterModel` only for non-human sheets such as `SpiritCharacter` | Stats blocks, chargen, sheet, `npc`, `xp`, status machine |
 | A player group (coterie, pack, cabal) | `characters.models.core.group.Group` | Members, ownership, approval |
-| An item | `items.models.core.item.ItemModel` | Registry URLs (`RegistryURLMixin`), `ItemQuerySet` |
+| An item | `items.models.core.item.ItemModel` | Registry URLs (`RegistryURLMixin`), `ModelQuerySet` |
 | A location | `locations.models.core.location.LocationModel` | Registry URLs, `parent`, `LocationQuerySet.top_level()` |
 | Reference data or another owned object (clan, tribe, gift, rote) | `core.models.Model` | `name`, `owner`, `chronicle`, `status`, `sources`, `description`, `public_info`, `image`, `visibility`, `observers` |
 | A ratable trait (discipline, sphere, ability) | `characters.models.core.statistic.Statistic` | `name`, `property_name`, polymorphism |

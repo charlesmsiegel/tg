@@ -127,6 +127,10 @@ Location and item forms used by Mage background steps (`NodeForm`, `LibraryForm`
 `SanctumForm`, `WonderForm`, `ArtifactCreateOrSelectForm`, `ChantrySelectOrCreateForm`)
 belong to the `locations` and `items` apps.
 
+The Mage, MtA human and Companion wizards use the item app's `WonderForm` and its
+shared template. This app supplies the Effect selector and Resonance traits used
+by the form. See [WonderForm](../../items/docs/forms.md#wonderform).
+
 ## Freebie forms
 
 Freebie forms have the fields `category`, `example`, `value`, `note` and `pooled`. They do
