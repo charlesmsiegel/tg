@@ -36,6 +36,7 @@ from core.models import HouseRule
 from core.permission_context import get_object_permissions, prepare_permission_objects
 from core.permissions import Permission, PermissionManager
 from game import scene_chat, xp_spend
+from game.commands import ROLLABLE_STAT_POOLS
 from game.forms import (
     AddCharForm,
     ChronicleCharacterCreationForm,
@@ -59,7 +60,6 @@ from game.forms import (
 )
 from game.freebie_records import file_freebie_record
 from game.models import (
-    ROLLABLE_STAT_POOLS,
     Chronicle,
     FreebieSpendingRecord,
     Journal,

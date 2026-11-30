@@ -146,8 +146,11 @@ class JournalWriteTests(ActionAudienceMixin, TestCase):
     def test_plain_prose_preserves_text_date_and_never_calls_native_commands(self):
         self.login_as("owner")
         message = "  Café [quote]hello[/quote]\nhttps://example.test/path #journal <b>text</b>  "
-        with patch(
-            "game.models.message_processing", side_effect=AssertionError("Parser must not run")
+        with (
+            patch("game.models.process_message", side_effect=AssertionError("Parser must not run")),
+            patch(
+                "game.commands.process_message", side_effect=AssertionError("Parser must not run")
+            ),
         ):
             response = self.post(data={"date": "2026-10-17", "message": message})
         self.assertEqual(response.status_code, 201)

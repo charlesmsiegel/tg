@@ -1,12 +1,12 @@
 """The scene's roll strip (Spread C4): a post's stored roll data, ready to render.
 
-``Post.roll`` holds what ``game.models.roll_record`` wrote when the dice command
+``Post.roll`` holds what ``game.commands.roll_record`` wrote when the dice command
 was parsed. ``roll_strip`` turns it into the rows ``_post.html`` draws, or
 returns ``None`` for posts without it (older rolls, plain posts, damaged data),
 which then show their message text as before.
 """
 
-KINDS = {"roll", "stat", "rolls", "extended"}
+from game.commands import COMMAND_KINDS as KINDS
 
 
 def plural(count, word, plural_word=None):

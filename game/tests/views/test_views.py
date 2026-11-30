@@ -11,6 +11,12 @@ from django.utils import timezone
 from characters.models.core import CharacterModel
 from characters.models.core.attribute_block import Attribute
 from characters.models.core.human import Human
+from game.commands import (
+    EXTENDED_MAX_ROLLS,
+    extended_roll_results,
+    format_extended_roll,
+    process_message,
+)
 from game.models import (
     Chronicle,
     FreebieSpendingRecord,
@@ -26,8 +32,6 @@ from game.models import (
     Week,
     WeeklyXPRequest,
     XPSpendingRequest,
-    extended_roll,
-    message_processing,
 )
 from game.views import SceneDetailView
 from locations.models.core import LocationModel
@@ -387,21 +391,24 @@ class TestExtendedRoll(TestCase):
 
     def test_extended_roll_returns_html(self):
         """Test that extended roll returns formatted HTML."""
-        result = extended_roll(5, 10, difficulty=6)
+        rolls = extended_roll_results(5, 10, difficulty=6)
+        result = format_extended_roll(rolls, 10, EXTENDED_MAX_ROLLS)
         self.assertIn("Extended Roll:", result)
         self.assertIn("<br>", result)
         self.assertIn("<b>", result)
 
     def test_extended_roll_shows_cumulative_totals(self):
         """Test that extended roll shows cumulative success totals."""
-        result = extended_roll(5, 10, difficulty=6)
+        rolls = extended_roll_results(5, 10, difficulty=6)
+        result = format_extended_roll(rolls, 10, EXTENDED_MAX_ROLLS)
         self.assertIn("Total:", result)
         self.assertIn("Roll 1:", result)
 
     def test_extended_roll_success_message(self):
         """Test that successful extended roll shows success message."""
         # Use high dice pool and low target to ensure success
-        result = extended_roll(10, 5, difficulty=4)
+        rolls = extended_roll_results(10, 5, difficulty=4)
+        result = format_extended_roll(rolls, 5, EXTENDED_MAX_ROLLS)
         self.assertIn("SUCCESS!", result)
         self.assertIn("Target of 5 reached", result)
 
@@ -409,7 +416,8 @@ class TestExtendedRoll(TestCase):
         """Test that extended roll respects max_rolls limit or ends on botch."""
         # Use impossible target with very few max rolls
         # Result can be INCOMPLETE (max rolls reached) or BOTCH (catastrophic failure)
-        result = extended_roll(1, 1000, difficulty=10, max_rolls=3)
+        rolls = extended_roll_results(1, 1000, difficulty=10, max_rolls=3)
+        result = format_extended_roll(rolls, 1000, 3)
         # Either we hit max rolls (INCOMPLETE) or botched before reaching max
         self.assertTrue(
             "INCOMPLETE:" in result or "BOTCH!" in result,
@@ -418,12 +426,14 @@ class TestExtendedRoll(TestCase):
 
     def test_extended_roll_with_specialty(self):
         """Test extended roll with specialty parameter."""
-        result = extended_roll(5, 10, difficulty=6, specialty=True)
+        rolls = extended_roll_results(5, 10, difficulty=6, specialty=True)
+        result = format_extended_roll(rolls, 10, EXTENDED_MAX_ROLLS)
         self.assertIn("Extended Roll:", result)
 
     def test_extended_roll_with_high_difficulty(self):
         """Test extended roll with high difficulty."""
-        result = extended_roll(5, 5, difficulty=9)
+        rolls = extended_roll_results(5, 5, difficulty=9)
+        result = format_extended_roll(rolls, 5, EXTENDED_MAX_ROLLS)
         self.assertIn("Extended Roll:", result)
 
 
@@ -443,7 +453,7 @@ class TestExtendedRollMessageProcessing(TestCase):
     def test_extended_command_basic(self):
         """Test basic /extended command parsing."""
         msg = "Researching /extended 4 target 12"
-        result = message_processing(self.char, msg)
+        result = process_message(self.char, msg)[0]
         self.assertIn("extended roll of 4 dice", result)
         self.assertIn("targeting 12 successes", result)
         self.assertIn("Extended Roll:", result)
@@ -451,38 +461,38 @@ class TestExtendedRollMessageProcessing(TestCase):
     def test_extended_command_with_difficulty(self):
         """Test /extended command with difficulty."""
         msg = "Complex task /extended 5 target 10 difficulty 7"
-        result = message_processing(self.char, msg)
+        result = process_message(self.char, msg)[0]
         self.assertIn("difficulty 7", result)
         self.assertIn("targeting 10 successes", result)
 
     def test_extended_command_with_specialty(self):
         """Test /extended command with specialty."""
         msg = "Expert work /extended 6 target 15 difficulty 6 True"
-        result = message_processing(self.char, msg)
+        result = process_message(self.char, msg)[0]
         self.assertIn("with relevant specialty", result)
 
     def test_extended_command_default_difficulty(self):
         """Test that /extended defaults to difficulty 6."""
         msg = "Simple task /extended 4 target 8"
-        result = message_processing(self.char, msg)
+        result = process_message(self.char, msg)[0]
         self.assertIn("difficulty 6", result)
 
     def test_extended_command_preserves_text(self):
         """Test that text before /extended is preserved."""
         msg = "Working on a complex ritual /extended 5 target 10"
-        result = message_processing(self.char, msg)
+        result = process_message(self.char, msg)[0]
         self.assertIn("Working on a complex ritual:", result)
 
     def test_extended_command_invalid_format_raises_error(self):
         """Test that invalid /extended format raises ValueError."""
         msg = "Invalid /extended 5"  # Missing target
         with self.assertRaises(ValueError):
-            message_processing(self.char, msg)
+            process_message(self.char, msg)
 
     def test_extended_command_case_insensitive(self):
         """Test that target keyword is case insensitive."""
         msg = "Test /extended 4 TARGET 10 DIFFICULTY 7 TRUE"
-        result = message_processing(self.char, msg)
+        result = process_message(self.char, msg)[0]
         self.assertIn("difficulty 7", result)
         self.assertIn("with relevant specialty", result)
 
@@ -509,7 +519,7 @@ class TestStatRollMessageProcessing(TestCase):
     def test_stat_command_two_stats(self):
         """Test basic /stat command with two stats."""
         msg = "Shooting /stat Dexterity + Firearms"
-        result = message_processing(self.char, msg)
+        result = process_message(self.char, msg)[0]
         self.assertIn("Dexterity (3)", result)
         self.assertIn("Firearms (2)", result)
         self.assertIn("= 5 dice", result)
@@ -518,7 +528,7 @@ class TestStatRollMessageProcessing(TestCase):
     def test_stat_command_three_stats(self):
         """Test /stat command with three stats."""
         msg = "Complex action /stat Strength + Brawl + 2"
-        result = message_processing(self.char, msg)
+        result = process_message(self.char, msg)[0]
         self.assertIn("Strength (4)", result)
         self.assertIn("Brawl (3)", result)
         self.assertIn("2", result)
@@ -527,46 +537,46 @@ class TestStatRollMessageProcessing(TestCase):
     def test_stat_command_with_difficulty(self):
         """Test /stat command with custom difficulty."""
         msg = "Difficult shot /stat Dexterity + Firearms difficulty 8"
-        result = message_processing(self.char, msg)
+        result = process_message(self.char, msg)[0]
         self.assertIn("difficulty 8", result)
         self.assertIn("= 5 dice", result)
 
     def test_stat_command_with_specialty(self):
         """Test /stat command with specialty."""
         msg = "Expert shot /stat Dexterity + Firearms difficulty 6 True"
-        result = message_processing(self.char, msg)
+        result = process_message(self.char, msg)[0]
         self.assertIn("with relevant specialty", result)
 
     def test_stat_command_preserves_text(self):
         """Test that text before /stat is preserved."""
         msg = "I take aim and fire /stat Dexterity + Firearms"
-        result = message_processing(self.char, msg)
+        result = process_message(self.char, msg)[0]
         self.assertIn("I take aim and fire:", result)
 
     def test_stat_command_case_insensitive(self):
         """Test that stat names are case insensitive."""
         msg = "Shooting /stat dexterity + firearms"
-        result = message_processing(self.char, msg)
+        result = process_message(self.char, msg)[0]
         self.assertIn("= 5 dice", result)
 
     def test_stat_command_invalid_stat_raises_error(self):
         """Test that invalid stat names raise ValueError."""
         msg = "Invalid /stat InvalidStat + Firearms"
         with self.assertRaises(ValueError) as context:
-            message_processing(self.char, msg)
+            process_message(self.char, msg)
         self.assertIn("not found", str(context.exception))
 
     def test_stat_command_single_stat(self):
         """Test /stat command with single stat."""
         msg = "Raw strength /stat Strength"
-        result = message_processing(self.char, msg)
+        result = process_message(self.char, msg)[0]
         self.assertIn("Strength (4)", result)
         self.assertIn("= 4 dice", result)
 
     def test_stat_command_default_difficulty(self):
         """Test that /stat defaults to difficulty 6."""
         msg = "Attack /stat Strength + Brawl"
-        result = message_processing(self.char, msg)
+        result = process_message(self.char, msg)[0]
         self.assertIn("difficulty 6", result)
 
 

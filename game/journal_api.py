@@ -11,8 +11,8 @@ from game.models import JournalEntry
 
 MAX_TEXT = 10_000
 MAX_BODY = 65_536
-# Native process_message recognizes these substrings anywhere, not just at start.
-# Reject case variants too instead of silently changing future/native interpretation.
+# The prose-only API rejects these substrings at any position, including case variants.
+# This conservative check is independent of the native parser in game.commands.
 RESERVED = re.compile(r"#(?:WP|Q-?\d+|P-?\d+|-?\d+[BLA])|/(?:extended|rolls|roll|stat)", re.I)
 
 

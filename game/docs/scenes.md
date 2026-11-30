@@ -72,8 +72,8 @@ with `scene_chat.create_post(scene, form)` inside a transaction.
 4. On success, schedules a `scene.post` broadcast for after the commit and returns
    `ServiceResult.ok("Post added successfully!", obj=post)` for a transcript post.
    A storyteller note reports success without a post or a broadcast.
-5. Raises `core.actions.ActionFailed("Command does not match the expected format.")` for
-   a malformed dice command; nothing is saved.
+5. Raises `core.actions.ActionFailed` with the parser's user-facing notice if the
+   command fails. No post or point change is saved.
 
 `Scene.add_post`:
 
@@ -92,8 +92,10 @@ with `scene_chat.create_post(scene, form)` inside a transaction.
 
 ## Dice and point commands
 
-`game.models.process_message(character, message)` handles both, inside one
-transaction. The user-facing reference is the Commands page
+[`game.commands`](../commands.py) owns the `DICE_COMMANDS` registry and the
+`POINT_POOLS` and `DAMAGE_HANDLERS` tables. Its `process_message(character, message)`
+applies tags and rolls dice inside one transaction. Existing imports from
+`game.models` use the re-export. The user-facing reference is the Commands page
 (`game:commands`, template `game/scene/commands.html`).
 
 ### Point tags
@@ -152,8 +154,9 @@ A command post stores two things:
   `difficulty`, `specialty`, `willpower`, `rolls`, `roll_count`, `successes`, `botch`,
   and per-kind extras (`target`, `max_rolls`, `complete`, `requested_rolls`).
 
-`game.rolls.roll_strip(post.roll)` (exposed as `Post.roll_strip`) turns the dict into
-the rows, label, pool, result and die faces that `game/scene/_post.html` draws. It
+`game.rolls.roll_strip(post.roll)` (exposed as `Post.roll_strip`) reads its accepted
+roll kinds from the command registry. It turns the dict into the rows, label, pool,
+result and die faces that `game/scene/_post.html` draws. It
 returns `None` for posts without roll data or with malformed data, and the template
 then shows `message` instead. Keep both fields in step when changing a command.
 

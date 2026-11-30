@@ -584,6 +584,13 @@ class D7RemovedTests(SimpleTestCase):
         )
 
 
+class GameCommandRemovalTests(RemovalAssertions, SimpleTestCase):
+    def test_obsolete_dice_formatting_wrappers_are_removed(self):
+        wrappers = ("message_processing", "roll_once", "rolls", "extended_roll")
+        for module in ("game.models", "game.commands"):
+            self.assertAttributesRemoved(module, *wrappers)
+
+
 class D8RemovedTests(SimpleTestCase):
     """Unit D8: URL and index hygiene."""
 
