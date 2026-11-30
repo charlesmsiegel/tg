@@ -113,18 +113,28 @@ The spent tags are summarised (for example `#WP, #3L`) and written into the roll
 
 ### Dice commands
 
-At most one command is used per message. The text before it becomes the post's prose.
-Checked in this order:
+Use one dice command at the end of a scene post or journal entry. The exact slash
+word must start the message or follow whitespace. The text before it becomes the
+post's prose, and point tags can appear before or after the command. Words such as
+`/status` and slash segments inside URLs stay in the prose. A message with two dice
+commands is refused.
 
 | Command | Syntax | Result |
 |---------|--------|--------|
 | `/extended` | `/extended <dice> target <successes> [difficulty <d>] [True\|False]` | Rolls until the running total reaches the target, a roll botches, or 100 rolls |
 | `/rolls` | `/rolls <n> rolls @ <dice> [difficulty <d>] [True\|False]` | `n` rolls; a roll with no successes raises the next roll's difficulty by 1; a botch stops the sequence |
-| `/stat` | `/stat <Trait> + <Trait> [+ <number>] [difficulty <d> [True\|False]]` | Pool from the character's traits plus flat numbers. Each name is lowercased, spaces become underscores, and the result is read as an attribute of the character (`dexterity`, `firearms`, `arete`). An unknown name or a pool below 1 is an error. |
+| `/stat` | `/stat <Trait> [+ <Trait or number>] [difficulty <d> [True\|False]]` | Adds allowed sheet ratings and flat dice modifiers. The pool must be at least 1. |
 | `/roll` | `/roll <dice> [difficulty <d>] [True\|False]` | One roll |
 
-Difficulty defaults to 6. The trailing `True` means a relevant specialty. A command that
-does not match its pattern raises `MalformedDiceCommand`. The transaction rolls back
+For `/stat`, use the character's attributes and abilities such as Dexterity,
+Firearms and Animal Ken. Other accepted ratings, when the character has them,
+are Arete, Banality, Conscience, Conviction, Courage, Faith, Glamour, Gnosis,
+Humanity, Instinct, Ka Rating, Pathos, Rage, Sekhem, Self Control and Willpower.
+Names ignore case and accept spaces, underscores or hyphens between words. The
+notice names an unavailable trait, and the post can be corrected and resubmitted.
+
+Difficulty defaults to 6. The trailing `True` means a relevant specialty.
+A malformed command raises `MalformedDiceCommand`. The transaction rolls back
 point changes and keeps the caller's character instance at its original values.
 
 Each roll is `roll_result(...)`: `{"dice": [...], "difficulty", "successes", "botch"}`,

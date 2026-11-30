@@ -7,7 +7,8 @@ from django.urls import reverse
 
 from characters.models.core.human import Human
 from characters.models.mummy.mummy import Mummy
-from game.models import Post, Scene, process_message
+from characters.models.werewolf.wtahuman import WtAHuman
+from game.models import MalformedDiceCommand, Post, Scene, process_message
 from game.rolls import roll_strip
 from game.selectors import scene_post
 from game.tests.test_scene_chat import SceneChatBase
@@ -31,6 +32,33 @@ class RollParsingTests(SceneChatBase):
 
     def test_plain_message_has_no_roll(self):
         self.assertEqual(self.process("Just talking."), ("Just talking.", None))
+
+    def test_command_like_words_and_url_segments_are_prose(self):
+        for message in ("the /status quo holds", "See https://example.invalid/roll"):
+            with self.subTest(message=message):
+                self.assertEqual(self.process(message), (message, None))
+
+    def test_two_commands_are_refused_with_an_explicit_message(self):
+        with self.assertRaisesMessage(MalformedDiceCommand, "Use one dice command per message."):
+            self.process("Aim /roll 2 /roll 3")
+
+    def test_dice_command_rejects_prose_after_its_arguments(self):
+        with self.assertRaises(MalformedDiceCommand):
+            process_message(self.character, "Aim /roll 2 and wait")
+
+    def test_malformed_stat_syntax_uses_the_format_notice(self):
+        for message in (
+            "/stat Strength +",
+            "/stat Strength + difficulty 6",
+            "/stat Strength+difficulty 6",
+            "/stat Strength True",
+            "/stat Strength difficulty 6 maybe",
+        ):
+            with self.subTest(message=message):
+                with self.assertRaisesMessage(
+                    MalformedDiceCommand, "Command does not match the expected format."
+                ):
+                    process_message(self.character, message)
 
     def test_roll(self):
         message, roll = self.process("I shoot /roll 5 difficulty 7", 8, 7, 3, 1, 10)
@@ -90,6 +118,50 @@ class RollParsingTests(SceneChatBase):
         self.assertEqual(roll["pool"], 6)
         self.assertEqual(roll["pool_label"], "Dexterity (3) + Firearms (2) + 1")
         self.assertEqual(roll["successes"], 6)
+
+    def test_attribute_ability_and_numeric_modifier_use_their_own_values(self):
+        self.character.strength = 2
+        self.character.brawl = 1
+        for command, label, difficulty in (
+            ("/stat Dexterity + Firearms", "Dexterity (3) + Firearms (2)", 6),
+            ("/stat Strength + Brawl + 2 difficulty 7", "Strength (2) + Brawl (1) + 2", 7),
+        ):
+            with self.subTest(command=command):
+                _, roll = self.process(command, *([8] * 5))
+                self.assertEqual((roll["pool"], roll["difficulty"]), (5, difficulty))
+                self.assertEqual(roll["pool_label"], label)
+
+    def test_stats_refuse_non_trait_model_attributes(self):
+        self.character.xp = 5
+        for operand in ("xp", "pk", "name", "add_bashing", "owner"):
+            with self.subTest(operand=operand):
+                with self.assertRaisesMessage(
+                    MalformedDiceCommand, f"Stat '{operand}' not found on character"
+                ):
+                    process_message(self.character, f"/stat {operand}")
+
+    def test_a_rollable_name_still_needs_an_integer_rating(self):
+        self.character.willpower = True
+        with self.assertRaisesMessage(
+            MalformedDiceCommand, "Stat 'Willpower' not found on character"
+        ):
+            process_message(self.character, "/stat Willpower")
+
+    def test_stats_accept_sheet_ability_names_and_permanent_willpower(self):
+        character = WtAHuman(animal_ken=1, primal_urge=1, willpower=2)
+        for operand, label in (("Animal_Ken", "Animal Ken"), ("Primal-Urge", "Primal-Urge")):
+            with self.subTest(operand=operand), dice_sequence(7, 7, 7):
+                _, roll = process_message(character, f"/stat {operand} + Willpower")
+                self.assertEqual(roll["pool"], 3)
+                self.assertEqual(roll["pool_label"], f"{label} (1) + Willpower (2)")
+
+    def test_point_tag_can_follow_roll_arguments(self):
+        self.character.temporary_willpower = 3
+        self.character.save()
+        _, roll = self.process("/roll 1 False #WP", 7)
+        self.assertEqual(roll["pool"], 1)
+        self.assertTrue(roll["willpower"])
+        self.assertEqual(self.character.temporary_willpower, 2)
 
     def test_rolls_raise_difficulty_after_a_failure(self):
         message, roll = self.process("/rolls 3 rolls @ 2", 2, 3, 7, 8, 9, 2)

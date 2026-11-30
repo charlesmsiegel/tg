@@ -1137,6 +1137,9 @@ class TestCommandsView(TestCase):
         response = self.client.get("/game/commands/")
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "game/scene/commands.html")
+        self.assertContains(response, "Put one dice command after any prose")
+        self.assertContains(response, "Dexterity, Firearms or Animal Ken")
+        self.assertContains(response, "Instinct, Ka Rating, Pathos")
 
 
 class TestJournalListView(TestCase):

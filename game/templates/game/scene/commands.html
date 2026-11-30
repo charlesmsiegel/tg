@@ -12,6 +12,7 @@
         <div class="tl-section__head">
             <h2 class="tl-section__title">Scene commands</h2>
         </div>
+        <p>Put one dice command after any prose, using its exact slash word at the start or after a space. Finish with the roll arguments. Point tags can go before or after the command.</p>
         <div class="tl-scroll">
             <table class="tl-table tl-table--commands">
                 <thead>
@@ -26,25 +27,25 @@
                     <tr>
                         <td class="tl-nowrap"><code>/roll</code></td>
                         <td><code>/roll 5 difficulty 6 True</code></td>
-                        <td><code>/roll &lt;num_dice&gt; difficulty &lt;diff&gt; &lt;specialty&gt;</code></td>
-                        <td class="tl-explain">Mostly self explanatory, noting that &lt;specialty&gt; is True or False. Specialty and difficulty can be left off and default to False and "difficulty 6." Can be used at the end of a post.</td>
+                        <td><code>/roll &lt;num_dice&gt; [difficulty &lt;diff&gt;] [True|False]</code></td>
+                        <td class="tl-explain">Rolls the given number of dice. Difficulty defaults to 6. Add True for a relevant specialty.</td>
                     </tr>
                     <tr>
                         <td class="tl-nowrap"><code>/stat</code></td>
                         <td><code>/stat Dexterity + Firearms difficulty 6</code></td>
-                        <td><code>/stat &lt;stat&gt; + &lt;stat&gt; [+ ...] difficulty &lt;diff&gt; &lt;specialty&gt;</code></td>
-                        <td class="tl-explain">Rolls dice based on character statistics. Can combine 1-3 stats (e.g., "Dexterity + Firearms" or "Strength + Brawl + 2"). Displays the dice pool and individual stat values. Difficulty and specialty are optional (default: 6 and False). Can be used at the end of a post.</td>
+                        <td><code>/stat &lt;stat&gt; [+ &lt;stat or number&gt; ...] [difficulty &lt;diff&gt; [True|False]]</code></td>
+                        <td class="tl-explain">Add attributes and abilities from your sheet, such as Dexterity, Firearms or Animal Ken. Flat numbers add dice. You can also use these ratings if your character has them. {{ rollable_stat_pools|join:", " }}.</td>
                     </tr>
                     <tr>
                         <td class="tl-nowrap"><code>/rolls</code></td>
                         <td><code>/rolls 3 rolls @ 5 difficulty 6 True</code></td>
-                        <td><code>/roll &lt;num_rolls&gt; rolls @ &lt;num_dice&gt; difficulty &lt;diff&gt; &lt;specialty&gt;</code></td>
-                        <td class="tl-explain">Runs the /roll command num_rolls times. Can be used at the end of a post.<br><strong>Warning</strong>: this will roll until botching or finished and increases difficulty on failures automatically.</td>
+                        <td><code>/rolls &lt;num_rolls&gt; rolls @ &lt;num_dice&gt; [difficulty &lt;diff&gt;] [True|False]</code></td>
+                        <td class="tl-explain">Rolls the requested number of times or stops at a botch. A failed roll raises the next difficulty by 1.</td>
                     </tr>
                     <tr>
                         <td class="tl-nowrap"><code>/extended</code></td>
                         <td><code>/extended 5 target 10 difficulty 7 True</code></td>
-                        <td><code>/extended &lt;num_dice&gt; target &lt;target_successes&gt; difficulty &lt;diff&gt; &lt;specialty&gt;</code></td>
+                        <td><code>/extended &lt;num_dice&gt; target &lt;target_successes&gt; [difficulty &lt;diff&gt;] [True|False]</code></td>
                         <td class="tl-explain">Extended roll that accumulates successes until reaching the target number. Keeps rolling until target is reached or a botch occurs. Shows each roll and cumulative total. Difficulty and specialty are optional (default: 6 and False).</td>
                     </tr>
                     <tr>
@@ -84,9 +85,9 @@
                         <td class="tl-explain">If you include #P&lt;number&gt; in a post, it will gain paradox. Positive numbers <strong>add</strong> paradox and negative numbers <strong>remove</strong> paradox.</td>
                     </tr>
                     <tr>
-                        <td class="tl-nowrap"><code>#B/#L/#A</code></td>
+                        <td class="tl-nowrap"><code>#&lt;n&gt;B/#&lt;n&gt;L/#&lt;n&gt;A</code></td>
                         <td><code>"I've been hit for #3L"</code></td>
-                        <td><code>#B&lt;number&gt;/#L&lt;number&gt;/#A&lt;number&gt;</code></td>
+                        <td><code>#&lt;number&gt;B/#&lt;number&gt;L/#&lt;number&gt;A</code></td>
                         <td class="tl-explain">These tags cause the character to take Bashing, Lethal, or Aggravated damage respectively. (Healing coming soon)</td>
                     </tr>
                 </tbody>

@@ -59,6 +59,7 @@ from game.forms import (
 )
 from game.freebie_records import file_freebie_record
 from game.models import (
+    ROLLABLE_STAT_POOLS,
     Chronicle,
     FreebieSpendingRecord,
     Journal,
@@ -358,6 +359,11 @@ class SceneDetailView(DetailView):
 
 class CommandsView(LoginRequiredMixin, TemplateView):
     template_name = "game/scene/commands.html"
+    extra_context = {
+        "rollable_stat_pools": tuple(
+            name.replace("_", " ").title() for name in ROLLABLE_STAT_POOLS
+        ),
+    }
 
 
 class JournalDetailView(SpecialUserMixin, ViewPermissionMixin, CharacterContextMixin, DetailView):

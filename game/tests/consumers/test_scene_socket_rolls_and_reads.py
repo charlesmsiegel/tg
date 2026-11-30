@@ -1,7 +1,11 @@
 """Live posts over the scene socket carry the roll strip and move read markers (C4)."""
 
 import asyncio
+from html import unescape
 from unittest import mock
+
+from asgiref.sync import async_to_sync
+from channels.db import database_sync_to_async
 
 from game.consumers import SceneChatConsumer
 from game.models import Post, UserSceneReadStatus
@@ -50,6 +54,58 @@ class LiveRollStripTests(SocketTestBase):
 
         with mock.patch.object(SceneChatConsumer, "post_html", delayed):
             self._assert_live_roll_strip()
+
+    def test_non_trait_stat_commands_are_refused_without_disrupting_live_chat(self):
+        async def scenario(operand):
+            owner = await self.open("owner")
+            witness = await self.open("st")
+            try:
+                await self.send(owner, action="post", message=f"/stat {operand}")
+                refusal = await self.receive_until(
+                    owner, lambda frames: 'id="scene-chat-notice"' in self.text(frames)
+                )
+                witness_during_refusal = await self.drain(witness)
+                posts_during_refusal = await database_sync_to_async(
+                    Post.objects.filter(scene=self.scene).count
+                )()
+
+                await self.send(owner, action="post", message="Still playing")
+                owner_after = await self.receive_until(
+                    owner, lambda frames: "Still playing" in self.text(frames)
+                )
+                witness_after = await self.receive_until(
+                    witness, lambda frames: "Still playing" in self.text(frames)
+                )
+                return (
+                    refusal,
+                    witness_during_refusal,
+                    posts_during_refusal,
+                    owner_after,
+                    witness_after,
+                )
+            finally:
+                await witness.disconnect()
+                await owner.disconnect()
+
+        run_scenario = async_to_sync(scenario)
+        for operand in ("xp", "pk", "name", "add_bashing", "owner"):
+            with self.subTest(operand=operand):
+                before = len(self.posts())
+                refusal, witness_before, count_before, owner_after, witness_after = run_scenario(
+                    operand
+                )
+
+                notice = unescape(self.text(refusal))
+                self.assertIn('class="tl-message tl-message--error"', notice)
+                self.assertIn(f"Stat '{operand}' not found on character", notice)
+                self.assertNotIn("post-message-fields", notice)
+                self.assertEqual(witness_before, [])
+                self.assertEqual(count_before, before)
+                posts = self.posts()
+                self.assertEqual(len(posts), before + 1)
+                self.assertEqual(posts[-1].message, "Still playing")
+                self.assertIn(self.expected_post_html(posts[-1], "owner"), self.text(owner_after))
+                self.assertEqual(self.text(witness_after), self.expected_post_html(posts[-1], "st"))
 
     def test_synced_old_roll_renders_as_text(self):
         old = Post.objects.create(
