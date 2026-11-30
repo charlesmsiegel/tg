@@ -222,8 +222,9 @@ One row per `(user, scene)`: whether the user has read the scene and how far.
 
 Unique on `(user, scene)` (`unique_user_scene_read_status`), indexed on the pair.
 The reverse foreign key `scene.user_read_statuses` exposes a scene's rows.
-Scene chat and profile writes go through `UserSceneReadStatusManager` using `enroll`, `record_post`,
-`mark_read` and `mark_read_through`. See [read markers](scenes.md#read-markers).
+Scene chat, profile actions and admin cast edits use `UserSceneReadStatusManager`
+to write read markers through `enroll`, `record_post`, `mark_read` and
+`mark_read_through`. See [read markers](scenes.md#read-markers).
 
 ## Weeks and weekly XP
 

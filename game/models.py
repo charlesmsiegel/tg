@@ -596,6 +596,7 @@ class UserSceneReadStatusManager(models.Manager):
         row, _ = self.get_or_create(
             scene=scene,
             user_id=user_id,
+            # Inspect the transcript only when the user needs a new marker.
             defaults={"read": lambda: not Post.objects.filter(scene=scene).exists()},
         )
         return row

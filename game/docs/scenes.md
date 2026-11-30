@@ -189,12 +189,13 @@ dashboard's unread-scene count and the "New" divider on the scene page come from
 
 ### Writing
 
-Scene chat and profile read-marker writes go through `UserSceneReadStatusManager`.
+Scene chat, profile actions and admin cast edits use `UserSceneReadStatusManager`
+to write read markers.
 
 - `enroll(scene, user_id)` starts tracking the owner of a character added to the cast.
-  A new row starts unread when the scene has posts and read when it is empty. The
-  marker starts empty. Enrolling another character for the same owner keeps their
-  existing read state and marker.
+  A new row starts unread when the scene has posts and read when it is empty.
+  Its `last_read_post` starts null. Enrolling another character for the same owner
+  keeps their existing read state and marker.
 - `UserSceneReadStatusManager.record_post(scene, post, author)` runs for every new
   post. Every user who owns a character in the scene gets a row (created if missing).
   The author's row is marked read through `post`; every other participant's row is set

@@ -16,6 +16,7 @@ from characters.models.core.human import Human
 from game.models import Post, UserSceneReadStatus
 from game.selectors import SCENE_POST_WINDOW, scene_post, scene_read_marker, unread_divider
 from game.tests.test_scene_chat import SceneChatBase
+from locations.models.core import LocationModel
 
 DIVIDER = re.compile(r'<div class="tl-unread" id="unread-divider"[^>]*>New · (\d+)</div>')
 
@@ -93,6 +94,51 @@ class ReaderEnrollmentTests(ReadMarkerBase):
         self.assertFalse(
             UserSceneReadStatus.objects.filter(scene=self.scene, user=self.users["player"]).exists()
         )
+
+    def test_enrolling_by_name_returns_the_character_and_creates_a_marker(self):
+        character = Human.objects.create(
+            name="Named cast member", owner=self.users["player"], chronicle=self.chronicle
+        )
+
+        self.assertEqual(self.scene.add_character(character.name), character)
+        self.assertTrue(self.status("player").read)
+
+    def test_enrolling_an_ownerless_character_creates_no_marker(self):
+        character = Human.objects.create(name="Ownerless NPC", chronicle=self.chronicle)
+
+        self.scene.add_character(character)
+
+        self.assertIn(character, self.scene.characters.all())
+        self.assertFalse(self.scene.user_read_statuses.exists())
+
+    def test_admin_cast_edit_enrolls_the_new_owner(self):
+        self.post(self.st_character, "Old transcript")
+        character = Human.objects.create(
+            name="Admin-added cast member", owner=self.users["player"], chronicle=self.chronicle
+        )
+        location = LocationModel.objects.create(name="Crossroads", chronicle=self.chronicle)
+        admin = get_user_model().objects.create_superuser("scene-admin")
+        self.client.force_login(admin)
+
+        response = self.client.post(
+            reverse("admin:game_scene_change", args=[self.scene.pk]),
+            {
+                "name": self.scene.name,
+                "visibility": self.scene.visibility,
+                "chronicle": self.chronicle.pk,
+                "characters": [self.character.pk, self.st_character.pk, character.pk],
+                "location": location.pk,
+                "st_message": "Waiting for the cast.",
+                "gameline": self.scene.gameline,
+                "_save": "Save",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(character, self.scene.characters.all())
+        status = self.status("player")
+        self.assertFalse(status.read)
+        self.assertIsNone(status.last_read_post)
 
 
 class RecordPostTests(ReadMarkerBase):
