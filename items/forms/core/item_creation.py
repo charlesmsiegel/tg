@@ -8,8 +8,6 @@ from widgets import ChainedChoiceField, ChainedSelectMixin
 class ItemCreationForm(ChainedSelectMixin, forms.Form):
     gameline = ChainedChoiceField(choices=[], label="Game Line")
     item_type = ChainedChoiceField(parent_field="gameline", choices_map={}, label="Item Type")
-    name = forms.CharField(max_length=100, required=False)
-    rank = forms.IntegerField(initial=1, max_value=5)
 
     def _format_label(self, name):
         return name.replace("_", " ").title()

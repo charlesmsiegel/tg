@@ -1,0 +1,6 @@
+<fieldset class="tl-formgrid">
+    <legend>Placement</legend>
+    {% for field in item_placement_form.visible_fields %}
+        {% include "core/tl/field.html" with field=field %}
+    {% endfor %}
+</fieldset>

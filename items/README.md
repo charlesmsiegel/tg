@@ -10,8 +10,9 @@ working in the app; the detailed reference lives in [`docs/`](docs/).
 - **`ItemModel`** ([`models/core/item.py`](models/core/item.py)) is the polymorphic
   base of every item. It extends `core.models.Model`, so each item has an owner,
   chronicle, status, visibility, sources, description, public info and image, and
-  its `save()` runs `full_clean()`. Items add two relations: `owned_by`
-  (characters) and `located_at` (locations).
+  its `save()` runs `full_clean()`. An item can have character holders
+  (`owned_by`) and locations (`located_at`). The item create page records both
+  in the selected chronicle or in the standalone scope.
 - **Gameline subclasses** live under `models/<gameline>/` (for example
   `models/mage/wonder.py`). Each sets a `type` string and a `gameline` code.
   See [models](docs/models.md).
@@ -30,6 +31,7 @@ working in the app; the detailed reference lives in [`docs/`](docs/).
 |------|----------------|
 | [`models/`](models/) | `ItemModel` and its subclasses, grouped by gameline (`core`, `changeling`, `demon`, `hunter`, `mage`, `mummy`, `vampire`, `werewolf`, `wraith`) |
 | [`registry.py`](registry.py) | One `ModelSpec` per routable model: slug, gameline, URL routes, policies, fields, templates |
+| [`registry_views.py`](registry_views.py) | Applies item placement on create and supplies readable locations to full detail pages |
 | [`views/`](views/) | View classes built by the registry, plus the custom behaviour they wrap (`_ItemUpdateView`, `_WonderCreateView`, grimoire context) and the staff index |
 | [`urls/`](urls/) | URL modules; each one asks the registry for its routes |
 | [`forms/`](forms/) | Item-type chooser, owner-limited edit forms, `WonderForm`, the Vampire artifact forms and the Sorcerer artifact chooser |
@@ -51,10 +53,11 @@ working in the app; the detailed reference lives in [`docs/`](docs/).
   statistics (spheres, practices, instruments, rotes, factions); several items link
   to `characters.Effect`, `characters.Resonance`, `characters.DemonHouse` and
   `characters.Mummy`.
-- **locations**: `ItemModel.located_at` points at `locations.LocationModel`, and a
-  Mage `Library` holds `Grimoire` books.
-- **game**: items belong to a `game.Chronicle`; the chronicle page offers its own
-  item-creation form (`game.forms.ChronicleItemCreationForm`).
+- **Locations** linked through `ItemModel.located_at` appear on the full item
+  detail page when the viewer can open them. A Mage `Library` holds `Grimoire` books.
+- **Chronicles** are optional at item creation. The chronicle page has its own
+  shortcut (`game.forms.ChronicleItemCreationForm`). See
+  [item placement](docs/forms.md#item-placement-on-create).
 - **populate_db**: loads `Material`, `Medium`, weapons and example items (see
   [`populate_db/README.md`](../populate_db/README.md)).
 
@@ -91,7 +94,7 @@ and conventions.
 |------|----------|
 | [docs/models.md](docs/models.md) | Every item model, grouped by gameline, with fields, computed values and invariants |
 | [docs/views-and-urls.md](docs/views-and-urls.md) | The registry, access policies, custom views and the full URL table |
-| [docs/forms.md](docs/forms.md) | The item-type chooser, limited edit forms, `WonderForm` and the Vampire artifact forms |
+| [docs/forms.md](docs/forms.md) | The item-type chooser, create placement, limited edit forms, `WonderForm` and the Vampire artifact forms |
 | [docs/templates.md](docs/templates.md) | Template layout, shared shells and blocks, fallbacks and chargen includes |
 
 ## See also

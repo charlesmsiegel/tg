@@ -6,6 +6,9 @@ Cover "create" form that redirects to the chosen type's create view.
       method="get"
       action="{% url 'core:object_type_redirect' kind 'create' %}">
     <span class="tl-field__label">{{ label }}</span>
+    {% if chronicle_id %}
+        <input type="hidden" name="chronicle" value="{{ chronicle_id }}">
+    {% endif %}
     {% for field in create_form %}
         <div class="tl-field{% if 'select' in field.widget_type %} tl-field--select{% endif %}">
             <label class="tl-sr" for="{{ field.id_for_label }}">{{ field.label }}</label>

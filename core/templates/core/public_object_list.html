@@ -11,7 +11,7 @@
         {% include "characters/tl/create_forms.html" %}
     {% endif %}
     {% if item_form %}
-        {% include "core/tl/create_form.html" with create_form=item_form kind="item" label="Create an item" %}
+        {% include "core/tl/create_form.html" with create_form=item_form kind="item" label="Create an item" chronicle_id=create_chronicle_id %}
     {% endif %}
     {% if location_form %}
         {% include "core/tl/create_form.html" with create_form=location_form kind="location" label="Create a location" %}

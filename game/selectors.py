@@ -5,12 +5,12 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db.models import Max, OuterRef, Q, Subquery
+from django.db.models import Max, OuterRef, Prefetch, Q, Subquery
 
-from characters.models.core.character import Character
+from characters.models.core.character import Character, CharacterModel
 from core.services import ChronicleDataService
 from game.models import Post, Scene, STRelationship, UserSceneReadStatus
-from game.security import filter_scenes, staffed_chronicles
+from game.security import filter_readable_characters, filter_scenes, staffed_chronicles
 from items.models.core import ItemModel
 from locations.models.core import LocationModel
 
@@ -37,7 +37,12 @@ def chronicle_overview(chronicle, user):
     retired = characters(Character.objects.retired().player_characters())
     deceased = characters(Character.objects.deceased().player_characters())
     npcs = characters(Character.objects.active().npcs())
-    items = ItemModel.objects.for_chronicle(chronicle).order_by("name")
+    holders = filter_readable_characters(user, CharacterModel.objects.order_by("name", "pk"))
+    items = (
+        ItemModel.objects.for_chronicle(chronicle)
+        .order_by("name")
+        .prefetch_related(Prefetch("owned_by", queryset=holders, to_attr="readable_holders"))
+    )
 
     if not staffed_chronicles(user).filter(pk=chronicle.pk).exists():
         # Location rows recurse through children in the template, so a

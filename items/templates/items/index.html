@@ -54,6 +54,9 @@ Non-staff visitors get core/public_object_list.html from the same view.
           action="{% url 'core:object_type_redirect' 'item' 'create' %}"
           novalidate>
         <span class="tl-field__label">New item</span>
+        {% if create_chronicle_id %}
+            <input type="hidden" name="chronicle" value="{{ create_chronicle_id }}">
+        {% endif %}
         <div class="tl-fieldrow">
             <div class="tl-field tl-field--select">
                 <label class="tl-sr" for="{{ form.gameline.id_for_label }}">Game line</label>

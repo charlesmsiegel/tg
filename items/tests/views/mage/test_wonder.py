@@ -1,21 +1,26 @@
 """Tests for wonder views."""
 
 from pathlib import Path
+from unittest.mock import patch
 
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.models import User
 from django.contrib.staticfiles import finders
-from django.db import connection
+from django.db import IntegrityError, connection
 from django.template import loader
 from django.test import Client, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from characters.models.core.human import Human
 from characters.models.mage.effect import Effect
 from characters.models.mage.resonance import Resonance
+from game.models import Chronicle
+from items.models.core.item import ItemModel
 from items.models.mage import Charm, Periapt, Wonder, WonderResonanceRating
 from items.views.mage.wonder import WonderCreateView, WonderUpdateView
+from locations.models.core import LocationModel
 
 
 def wonder_form_data(form):
@@ -84,10 +89,15 @@ class TestWonderCreateView(TestCase):
         view.object = obj
         self.assertEqual(view.get_success_url(), obj.get_absolute_url())
 
-    def test_valid_charm_create_records_authenticated_owner(self):
+    def test_valid_charm_create_records_owner_and_placement(self):
         owner = User.objects.create_user("wonder_creator")
         self.client.force_login(owner)
         power = Effect.objects.create(name="Find True North", mind=1)
+        chronicle = Chronicle.objects.create(name="North District")
+        holder = Human.objects.create(name="Navigator", owner=owner, chronicle=chronicle)
+        location = LocationModel.objects.create(
+            name="Compass Workshop", owner=owner, chronicle=chronicle
+        )
         url = reverse("items:mage:create:wonder")
         data = wonder_form_data(self.client.get(url).context["form"])
         data.update(
@@ -100,15 +110,85 @@ class TestWonderCreateView(TestCase):
                 "effects-0-select": power.pk,
                 "resonance-0-resonance": "Seeking",
                 "resonance-0-rating": "1",
+                "placement-chronicle": chronicle.pk,
+                "placement-owned_by": holder.pk,
+                "placement-located_at": location.pk,
             }
         )
 
-        response = self.client.post(url, data)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url, data)
 
         charm = Charm.objects.get(name="New Compass")
         self.assertRedirects(response, charm.get_absolute_url(), fetch_redirect_response=False)
         self.assertEqual(charm.owner_id, owner.pk)
         self.assertEqual(charm.power_id, power.pk)
+        self.assertEqual(charm.chronicle_id, chronicle.pk)
+        self.assertQuerySetEqual(charm.owned_by.all(), [holder])
+        self.assertQuerySetEqual(charm.located_at.all(), [location])
+        self.assertIn(
+            messages.SUCCESS,
+            [message.level for message in messages.get_messages(response.wsgi_request)],
+        )
+
+    def test_failed_location_write_rolls_back_wonder_and_does_not_flash_success(self):
+        owner = User.objects.create_user("wonder_creator")
+        self.client.force_login(owner)
+        self.client.raise_request_exception = False
+        holder = Human.objects.create(name="Navigator", owner=owner)
+        location = LocationModel.objects.create(name="Compass Workshop", owner=owner)
+        url = reverse("items:mage:create:wonder")
+        data = wonder_form_data(self.client.get(url).context["form"])
+        data.update(
+            {
+                "wonder_type": "charm",
+                "name": "Unfinished Compass",
+                "description": "A compass",
+                "rank": "1",
+                "arete": "1",
+                "effects-0-select_or_create": "on",
+                "effects-0-name": "New Compass Effect",
+                "effects-0-mind": "1",
+                "resonance-0-resonance": "New Compass Resonance",
+                "resonance-0-rating": "1",
+                "placement-owned_by": holder.pk,
+                "placement-located_at": location.pk,
+            }
+        )
+
+        def fail_location_write(manager, *locations):
+            charm = Charm.objects.get(name="Unfinished Compass")
+            self.assertEqual(manager.instance, charm)
+            self.assertEqual(locations, (location,))
+            self.assertEqual(charm.power.name, "New Compass Effect")
+            self.assertTrue(charm.resonance.filter(name="New Compass Resonance").exists())
+            self.assertQuerySetEqual(charm.owned_by.all(), [holder])
+            raise IntegrityError("Injected location relation write failure")
+
+        with patch.object(
+            Charm.located_at.related_manager_cls,
+            "add",
+            autospec=True,
+            side_effect=fail_location_write,
+        ) as add_location:
+            response = self.client.post(url, data)
+
+        add_location.assert_called_once()
+        self.assertEqual(response.status_code, 500)
+        self.assertIs(response.exc_info[0], IntegrityError)
+        self.assertEqual(str(response.exc_info[1]), "Injected location relation write failure")
+        self.assertFalse(ItemModel.objects.filter(name="Unfinished Compass").exists())
+        self.assertFalse(Effect.objects.filter(name="New Compass Effect").exists())
+        self.assertFalse(Resonance.objects.filter(name="New Compass Resonance").exists())
+        self.assertFalse(WonderResonanceRating.objects.exists())
+        self.assertEqual(
+            [
+                str(message)
+                for message in messages.get_messages(response.wsgi_request)
+                if message.level == messages.SUCCESS
+            ],
+            [],
+        )
 
     def test_charm_and_artifact_require_a_power(self):
         self.client.force_login(User.objects.create_user("wonder_creator"))

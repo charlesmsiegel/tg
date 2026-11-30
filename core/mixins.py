@@ -326,8 +326,11 @@ class SuccessMessageMixin:
         if self.success_message:
             message = self.get_success_message(form.cleaned_data)
             if message:
-                messages.success(self.request, message)
+                self._send_success_message(message)
         return response
+
+    def _send_success_message(self, message):
+        messages.success(self.request, message)
 
     def get_success_message(self, cleaned_data):
         """
