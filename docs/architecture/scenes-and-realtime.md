@@ -88,14 +88,15 @@ consumer and the HTTP fallback both use it:
 - creates the `Post` and calls `UserSceneReadStatus.objects.record_post()`.
 
 `create_post()` reports a storyteller note as "Message sent to the storyteller."
-It converts malformed commands to `ActionFailed("Command does not match the
-expected format.")`. A successful transcript post calls
+It converts malformed commands to `ActionFailed` with the parser's user-facing
+notice. A successful transcript post calls
 `broadcast(scene.pk, POST_CREATED, post_id=post.pk)`.
 
 ## Dice commands and the roll strip
 
-`process_message(character, message)` in `game/models.py` runs inside a transaction and
-returns `(text_to_store, roll_data)`. If the dice command is malformed it raises
+[`game.commands`](../../game/commands.py) defines the dice command registry and the
+point and damage tags. Its `process_message(character, message)` runs inside a
+transaction and returns `(text_to_store, roll_data)`. A malformed command raises
 `MalformedDiceCommand`, a subclass of `ValueError`. The point update and dice roll
 share a transaction. A refusal rolls back the database update and leaves the caller's
 character instance unchanged.
@@ -134,7 +135,8 @@ structured outcome goes into `Post.roll` via `roll_record()` (versioned by
 difficulty, successes, botch) and totals.
 
 `Post.roll_strip` (a cached property) passes that data to
-[`game/rolls.py`](../../game/rolls.py) `roll_strip()`, which returns the rows, label, pool,
+[`game/rolls.py`](../../game/rolls.py) `roll_strip()`, which takes its accepted kinds
+from the command registry and returns the rows, label, pool,
 per-die tiles (hit, one) and result that `game/scene/_post.html` draws as the roll strip.
 It returns `None` for a post without roll data or with data it cannot read, and the
 template then shows the message text instead.

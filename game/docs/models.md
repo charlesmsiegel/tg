@@ -316,19 +316,19 @@ storyteller's answer; empty until answered), `date` (in-game date as a datetime)
 
 ## Module-level functions
 
-`game/models.py` also holds the dice-command engine used by scenes and journals:
+[`game.commands`](../commands.py) holds the dice-command engine used by scenes and
+journals. `game.models` re-exports `process_message` for existing callers.
 
 | Function | Purpose |
 |----------|---------|
-| `process_message(character, message)` | Applies point tags and rolls a dice command inside one transaction; returns `(stored_text, roll_record or None)` or raises `ValueError` |
-| `message_processing(character, message)` | `process_message(...)[0]` |
+| `process_message(character, message)` | Applies point tags and rolls a dice command in one transaction. Returns `(stored_text, roll_record or None)` or raises `MalformedDiceCommand` |
 | `roll_record(kind, text, spent, *, pool, difficulty, specialty, results, **extra)` | Builds the `Post.roll` dict (`version` `ROLL_DATA_VERSION = 1`) |
 | `roll_result(n, difficulty=6, specialty=False, willpower=False)` | One roll: `{"dice", "difficulty", "successes", "botch"}` using `core.utils.dice` |
 | `rolls_results`, `extended_roll_results` | Repeated and extended rolls |
-| `format_roll`, `format_rolls`, `format_extended_roll`, `roll_once`, `rolls`, `extended_roll` | The HTML text written into the message |
-| `get_next_sunday(date)` | The Sunday on or after `date` |
+| `format_roll`, `format_rolls`, `format_extended_roll` | Format the roll results as HTML for the stored message |
 
 The commands themselves are described in [scenes](scenes.md#dice-and-point-commands).
+`game.models.get_next_sunday(date)` returns the Sunday on or after `date`.
 
 ## See also
 

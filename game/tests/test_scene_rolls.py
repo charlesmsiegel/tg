@@ -8,7 +8,8 @@ from django.urls import reverse
 from characters.models.core.human import Human
 from characters.models.mummy.mummy import Mummy
 from characters.models.werewolf.wtahuman import WtAHuman
-from game.models import MalformedDiceCommand, Post, Scene, process_message
+from game.commands import MalformedDiceCommand, process_message
+from game.models import Post, Scene
 from game.rolls import roll_strip
 from game.selectors import scene_post
 from game.tests.test_scene_chat import SceneChatBase

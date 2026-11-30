@@ -8,6 +8,7 @@ from characters.services.result import ServiceResult
 from core.actions import ActionFailed, ObjectActionView
 from core.permissions import Permission, PermissionManager
 from game import scene_chat
+from game.commands import MalformedDiceCommand
 from game.forms import (
     AddCharForm,
     JournalEntryForm,
@@ -16,7 +17,7 @@ from game.forms import (
     StoryForm,
     STResponseForm,
 )
-from game.models import Chronicle, Journal, JournalEntry, MalformedDiceCommand, Scene
+from game.models import Chronicle, Journal, JournalEntry, Scene
 from game.security import can_read_private_record, can_view_scene, readable_chronicles
 from game.views import ChronicleDetailView, can_close_scene, can_create_scene
 

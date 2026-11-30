@@ -32,7 +32,8 @@ Terms such as ST, gameline, freebies and botch are defined in the
 
 | Path | Responsibility |
 |------|----------------|
-| [`models.py`](models.py) | All models, the scene querysets and managers, and the dice-command parser (`process_message`, `roll_record`, `roll_result`) |
+| [`models.py`](models.py) | Game models, scene querysets and managers. Re-exports `process_message` for existing callers |
+| [`commands.py`](commands.py) | Dice command arguments, point and damage tags, the message parser, and roll results and formatting |
 | [`views.py`](views.py) | Page views: chronicle, scene, story, week, journal, XP and freebie records, setting elements |
 | [`actions.py`](actions.py) | POST-only action views: close a scene, add a character, post, journal entry and response, create a story or scene from a chronicle |
 | [`forms.py`](forms.py) | Scene, post, journal, chronicle, story, weekly XP, XP spend and freebie forms; chronicle object-creation forms |
@@ -104,6 +105,7 @@ Tests live in [`tests/`](tests/) and run with `python manage.py test game`. See
 | `tests/forms/test_forms.py` | Scene, post, story, journal and weekly XP forms |
 | `tests/integration/test_integration.py` | `XPSpendingRequest` and `FreebieSpendingRecord` behaviour, the XP spending system, indexes and edge cases |
 | `tests/test_scene_chat.py`, `test_scene_rolls.py`, `test_scene_unread.py` | Posting path and post windows; roll parsing and strips; read markers and the unread divider |
+| `tests/test_commands.py` | Parser import compatibility and shared command kinds |
 | `tests/consumers/` | `SceneChatConsumer` authorization, posting, sync, events, live rolls and read markers |
 | `tests/browser/test_scene_chat.py` | Real-browser live chat through Daphne and Playwright; skipped when Playwright or Chromium is missing |
 | `tests/urls/test_url_patterns.py` | URL names and paths |

@@ -15,7 +15,7 @@ from django.db import transaction
 from characters.services.result import ServiceResult
 from core.actions import ActionFailed
 from core.permissions import PermissionManager
-from game.models import MalformedDiceCommand
+from game.commands import MalformedDiceCommand
 from game.text import straighten_quotes
 
 logger = logging.getLogger(__name__)
